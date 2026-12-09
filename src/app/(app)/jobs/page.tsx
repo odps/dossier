@@ -4,6 +4,7 @@ import { listProfiles } from "@/lib/profiles";
 import { isAiUsable } from "@/lib/ai/config";
 import { handsOffToClaude } from "@/lib/connector/handoff";
 import { enabledPortals, loadJobSearchConfig, portalSetup } from "@/lib/job-search/config";
+import { ATS_BOARDS, boardsIn, type AtsPortal } from "@/lib/job-search/company-sites";
 import { COUNTRIES } from "@/lib/job-search/countries";
 import { defaultSearch, EMPTY_QUERY, foundSearchIds, latestRole, libraryFromParams, queryFromParams, searchQuerySchema } from "@/lib/job-search/search";
 import { countLibrary, listLibrary } from "@/lib/library";
@@ -28,13 +29,14 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const params = await searchParams;
   const filters = libraryFromParams(params);
   const typed = queryFromParams(params);
-  const [config, timeZone, counts, scoreInClaude, settings, profiles] = await Promise.all([
+  const [config, timeZone, counts, scoreInClaude, settings, profiles, cityField] = await Promise.all([
     loadJobSearchConfig(),
     userTimeZone(),
     countLibrary(),
     isAiUsable().then(handsOffToClaude),
     loadSettings(),
     listProfiles(),
+    prisma.profileField.findFirst({ where: { key: "city" }, select: { value: true } }),
   ]);
   const now = new Date();
   // "Found by the agent" is all its searches at once, not one to show (E22-8).
@@ -67,6 +69,9 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       counts={counts}
       archiveDays={settings.archiveAfterDays}
       today={now.toISOString()}
+      homeCity={cityField?.value.trim() ?? ""}
+      // The companies' boards listed on Greenhouse, Lever and Ashby: "Apply on the company's site" (audit §3).
+      boards={(Object.keys(ATS_BOARDS) as AtsPortal[]).flatMap((id) => boardsIn(id, portalSetup(config, id)?.fields.boards ?? ""))}
     />
   );
 }

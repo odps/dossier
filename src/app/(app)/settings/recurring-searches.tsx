@@ -14,10 +14,13 @@ import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
 import { agentSearchInputSchema, MAX_AGENT_SEARCHES, type SavedAgentSearch } from "@/lib/agent/search";
 import type { Country } from "@/lib/job-search/countries";
-import { EMPTY_QUERY, searchHref, type JobSource, type SearchQuery } from "@/lib/job-search/search";
+import { EMPTY_QUERY, searchHref, type JobSource, type SearchQuery, type SearchSort } from "@/lib/job-search/search";
 
 import { deleteRecurringSearch, moveRecurringSearch, saveRecurringSearch, setRecurringSearchEnabled } from "../agent/actions";
 import { RemoteOnlyField, SearchFields } from "../jobs/search-fields";
+
+/** What a new agent search starts with (audit §3): the past 3 days, newest first. */
+const AGENT_SEARCH_DEFAULTS: Partial<SearchQuery> = { postedWithin: "3days", sort: "date" };
 
 /** A profile a search can be tied to (E24-6), with the filters a search for it starts with. */
 export type SearchProfile = { id: string; name: string; defaults: Partial<SearchQuery> };
@@ -173,7 +176,8 @@ function SearchEditor({ search, suggestedQuery, sort, sources, countries, profil
   // Or every profile (E25-5): the filters stay as they are.
   const [allProfiles, setAllProfiles] = useState(search?.allProfiles ?? false);
   const startsWith = (id: string | null) => profiles.find((profile) => profile.id === id)?.defaults ?? {};
-  const [query, setQuery] = useState<SearchQuery>(search?.query ?? { ...(suggestedQuery ?? EMPTY_QUERY), ...startsWith(profileId) });
+  // A new search looks at the past 3 days, newest first (audit §3): applying early gets more answers.
+  const [query, setQuery] = useState<SearchQuery>(search?.query ?? { ...(suggestedQuery ?? EMPTY_QUERY), ...AGENT_SEARCH_DEFAULTS, ...startsWith(profileId) });
   const [enabled, setEnabled] = useState(search?.enabled ?? true);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -226,6 +230,15 @@ function SearchEditor({ search, suggestedQuery, sort, sources, countries, profil
        )}
        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
          <SearchFields value={query} onChange={patch} sources={sources} countries={countries} />
+         <Select
+           label="Order"
+           hint={query.postedWithin === "any" ? "With Posted set to a few days, it also looks past the first page when its daily requests allow." : "It also looks past the first page when its daily requests allow."}
+           value={query.sort ?? "date"}
+           onChange={(event) => patch({ sort: event.target.value as SearchSort })}
+         >
+           <option value="date">Newest first</option>
+           <option value="relevance">Best match</option>
+         </Select>
        </div>
       <RemoteOnlyField value={query} onChange={patch} sources={sources} />
       <Toggle label="Enable this search" checked={enabled} onCheckedChange={setEnabled} />

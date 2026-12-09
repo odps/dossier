@@ -6,6 +6,7 @@ import { cached, remember } from "@/lib/job-search/cache";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
 import { readLimited } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
+import { remoteFromText } from "@/lib/job-search/text";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
 import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
 
@@ -123,6 +124,8 @@ function queryValues(query: SearchQuery): Record<string, string> {
     postedDays: days ? String(days) : "",
     // A portal's own level filter takes one; a range is matched on the server (fitsExperience) instead (E24-6).
     level: (experienceRangeAskedFor(query) ?? []).length === 1 ? experienceAskedFor(query)! : "",
+    // "date" for newest first, "relevance", or "" for the portal's own order (audit §3).
+    sort: query.sort ?? "",
   };
 }
 
@@ -148,6 +151,11 @@ function requestFor(config: PortalConfig, request: Request, values: TemplateValu
   for (const field of config.fields) {
     if (field.type !== "choice") continue;
     for (const [name, template] of Object.entries(choiceOf(field, fields).headers ?? {})) headers[name] = fill(template, values, config.maps);
+  }
+  if (config.basicAuth) {
+    const { user, password } = config.basicAuth;
+    const pair = [fill(user, values, config.maps), fill(password, values, config.maps)].join(":");
+    headers.Authorization = "Basic " + Buffer.from(pair).toString("base64");
   }
   return { url, headers };
 }
@@ -275,7 +283,8 @@ function postingOf(config: PortalConfig, item: unknown, values: TemplateValues):
     title: text("title", 500),
     company: text("company", 300),
     place: text("place", 300),
-    remote: flag(read(item, spec.remote, context)),
+    // When the portal doesn't say, the place or title may: "Remote - Spain", "100% remoto" (audit §3).
+    remote: flag(read(item, spec.remote, context)) ?? remoteFromText(text("place", 300), text("title", 500)),
     salary: salaryOf(item, spec.salary, context),
     postedAt: dateOf(read(item, spec.postedAt, context)),
     url: safeLink(text("url", 2000)).slice(0, 2000),

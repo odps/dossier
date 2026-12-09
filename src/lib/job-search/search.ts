@@ -15,8 +15,8 @@ export { isJobSource } from "./sources";
 // job ad is a "posting".
 
 /** The job sources Dossier can search (E14-1 to E14-3, FreeHire), in the order Settings lists them; one is chosen there. */
-/** The built-in portals' ids. */
-export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "FREEHIRE", "ARBEITSAGENTUR"] as const;
+/** The built-in portals' ids. InfoJobs and the companies' boards on Greenhouse, Lever and Ashby are this fork's (audit §3). */
+export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "INFOJOBS", "FREEHIRE", "ARBEITSAGENTUR", "GREENHOUSE", "LEVER", "ASHBY"] as const;
 /** A portal's id: a built-in's, or one the user added (E23-3). */
 export type JobSource = string;
 
@@ -58,6 +58,10 @@ export const EXPERIENCE_LEVELS = [
 export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number]["value"];
 const LEVEL_VALUES = EXPERIENCE_LEVELS.map((option) => option.value) as [ExperienceLevel, ...ExperienceLevel[]];
 
+/** The orders a search can ask for (audit §3): newest first, or the portal's best match. */
+export const SEARCH_SORTS = ["date", "relevance"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
+
 /** One search, as every source gets it. */
 export const searchQuerySchema = z.object({
   keywords: z.string().trim().max(200),
@@ -77,6 +81,12 @@ export const searchQuerySchema = z.object({
   experience: z.enum(LEVEL_VALUES).optional(),
   /** The highest level, when the search asks for a range from `experience` (E24-6), such as a profile's "Senior to Lead or director". */
   experienceTo: z.enum(LEVEL_VALUES).optional(),
+  /**
+   * The order to ask portals for: the newest first ("date"), or their best
+   * match ("relevance"). Missing is each portal's own order; the job agent
+   * reads it as newest first (audit §3).
+   */
+  sort: z.enum(SEARCH_SORTS).optional(),
 });
 export type SearchQuery = z.output<typeof searchQuerySchema>;
 
@@ -453,6 +463,18 @@ export function latestRole(experience: readonly Role[]): string {
 /** The first search on Find jobs (E14-6): that role, in the profile's city and country. */
 export function defaultSearch({ role, city, country }: { role: string; city: string; country: string }): SearchQuery {
   return { ...EMPTY_QUERY, keywords: role.trim().slice(0, 200), place: city.trim().slice(0, 200), country: countryCodeFor(country) };
+}
+
+/**
+ * Whether a posting is as recent as the search's Posted within asks (audit
+ * §3): for the portals that can't ask for it, or only for a longer span
+ * (InfoJobs has a week, not three days). One without a date stays.
+ */
+export function postedRecently(posting: Pick<FoundPosting, "postedAt">, query: Pick<SearchQuery, "postedWithin">, now: Date): boolean {
+  const days = POSTED_WITHIN.find((option) => option.value === query.postedWithin)?.days;
+  if (!days || !posting.postedAt) return true;
+  const posted = Date.parse(posting.postedAt);
+  return Number.isNaN(posted) || now.getTime() - posted <= days * 86_400_000;
 }
 
 /** "Today", "Yesterday", "3 days ago", "2 weeks ago", or the date for older postings; "" without a date. */

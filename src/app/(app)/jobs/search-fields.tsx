@@ -136,7 +136,11 @@ export function RemoteOnlyField({ value, onChange, sources }: { value: SearchQue
       label="Remote only"
       checked={value.remoteOnly}
       onChange={(event) => onChange({ remoteOnly: event.target.checked })}
-      hint={sources.includes("ADZUNA") && value.remoteOnly ? "Adzuna has no remote filter, so this adds “remote” to your search." : undefined}
+      hint={
+        sources.includes("ADZUNA") && value.remoteOnly
+          ? `Adzuna has no remote filter, so this asks for “remote”${value.country === "es" || value.country === "mx" ? ", “remoto” or “teletrabajo”" : ""} in the posting too.`
+          : undefined
+      }
     />
   );
 }

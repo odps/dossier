@@ -226,3 +226,140 @@ export const freehireLastPage = {
   ],
   meta: { total: 21, limit: 20, offset: 20 },
 };
+
+/** An InfoJobs offer list (api/9/offer), shaped as its documentation shows it; made-up companies. */
+export const infojobsPage = {
+  currentPage: 1,
+  pageSize: 50,
+  totalResults: 120,
+  currentResults: 3,
+  totalPages: 3,
+  availableSortingMethods: ["updated-desc", "relevancia-desc"],
+  sortBy: "updated-desc",
+  sinceDate: "_7_DAYS",
+  offers: [
+    {
+      id: "a1b2c3d4e5f6",
+      title: "Desarrollador/a  Frontend  React",
+      province: { id: 46, value: "Valencia/València" },
+      city: "Paterna",
+      link: "https://www.infojobs.net/paterna/desarrollador-frontend-react/of-ia1b2c3d4e5f6",
+      category: { id: 150, value: "Informática y telecomunicaciones" },
+      contractType: { id: 1, value: "Indefinido" },
+      salaryMin: { id: 0, value: "30.000 €" },
+      salaryMax: { id: 0, value: "38.000 €" },
+      salaryPeriod: { id: 3, value: "Bruto/año" },
+      salaryDescription: "30.000€ - 38.000€ Bruto/año",
+      experienceMin: { id: 6, value: "Al menos 2 años" },
+      workDay: { id: 1, value: "Jornada completa" },
+      teleworking: { id: 3, value: "Híbrido" },
+      requirementMin: "Al menos 2 años de experiencia con React y TypeScript.",
+      author: { id: "1234567890", name: "Huerta Digital, S.L.", uri: "https://www.infojobs.net/huerta-digital", logoUrl: "" },
+      published: "2026-12-08T09:30:00.000Z",
+      updated: "2026-12-09T07:00:00.000Z",
+      bold: false,
+      applications: "12",
+    },
+    {
+      id: "b2c3d4e5f6a1",
+      title: "Programador Java (100% remoto)",
+      province: { id: 28, value: "Madrid" },
+      city: "Madrid",
+      link: "https://www.infojobs.net/madrid/programador-java/of-ib2c3d4e5f6a1",
+      salaryDescription: "",
+      teleworking: { id: 2, value: "Solo teletrabajo" },
+      requirementMin: "",
+      author: { id: "222", name: "Naranjo Software SA" },
+      published: "2026-12-07T11:00:00.000Z",
+      updated: "2026-12-07T11:00:00.000Z",
+    },
+    {
+      id: "c3d4e5f6a1b2",
+      title: "Técnico de soporte",
+      province: { id: 46, value: "Valencia/València" },
+      city: "Valencia",
+      link: "javascript:alert(1)",
+      teleworking: { id: 1, value: "Presencial" },
+      author: { id: "333", name: "Albufera Servicios" },
+      published: "not a date",
+    },
+  ],
+};
+
+/** One InfoJobs offer (api/7/offer/{id}), its whole text. */
+export const infojobsOffer = {
+  id: "a1b2c3d4e5f6",
+  title: "Desarrollador/a Frontend React",
+  description: "<p>Buscamos una persona para nuestro equipo de producto.</p><p>Trabajarás con diseño.</p>",
+  minRequirements: "Al menos 2 años con React.",
+  desiredRequirements: "Experiencia con Next.js.",
+  link: "https://www.infojobs.net/paterna/desarrollador-frontend-react/of-ia1b2c3d4e5f6",
+  profile: { name: "Huerta Digital, S.L." },
+};
+
+/** A company's Greenhouse board (boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true); made up. */
+export const greenhouseBoard = {
+  jobs: [
+    {
+      id: 4012345,
+      title: "Senior Product Designer",
+      company_name: "Huerta Digital",
+      location: { name: "Valencia, Spain" },
+      absolute_url: "https://job-boards.greenhouse.io/huertadigital/jobs/4012345",
+      first_published: "2026-12-08T10:00:00-05:00",
+      content: "&lt;p&gt;Design our apps.&lt;/p&gt;",
+    },
+    {
+      id: 4012346,
+      title: "Product Designer",
+      company_name: "Huerta Digital",
+      location: { name: "Remote - Spain" },
+      absolute_url: "https://job-boards.greenhouse.io/huertadigital/jobs/4012346",
+      first_published: "2026-12-07T10:00:00-05:00",
+      content: "&lt;p&gt;Design from anywhere in Spain.&lt;/p&gt;",
+    },
+    {
+      id: 4012347,
+      title: "Product Designer",
+      company_name: "Huerta Digital",
+      location: { name: "New York, NY" },
+      absolute_url: "https://job-boards.greenhouse.io/huertadigital/jobs/4012347",
+      first_published: "2026-12-07T10:00:00-05:00",
+      content: "&lt;p&gt;Design in New York.&lt;/p&gt;",
+    },
+  ],
+  meta: { total: 3 },
+};
+
+/** A company's Lever postings (api.lever.co/v0/postings/{company}?mode=json); made up. */
+export const leverBoard = [
+  {
+    id: "5f1e2d3c-0000-4000-8000-000000000001",
+    text: "Product Designer",
+    categories: { location: "Valencia", allLocations: ["Valencia", "Madrid"], team: "Design" },
+    workplaceType: "hybrid",
+    createdAt: 1765180800000,
+    hostedUrl: "https://jobs.lever.co/naranjo/5f1e2d3c-0000-4000-8000-000000000001",
+    descriptionPlain: "Design for our customers.",
+    lists: [{ text: "What you'll do", content: "<li>Research</li><li>Prototype</li>" }],
+    additionalPlain: "Hybrid in Valencia.",
+  },
+];
+
+/** A company's Ashby board (api.ashbyhq.com/posting-api/job-board/{name}); made up. */
+export const ashbyBoard = {
+  apiVersion: "1",
+  jobs: [
+    {
+      id: "8a7b6c5d-0000-4000-8000-000000000002",
+      title: "Product  Designer",
+      location: "Remote",
+      secondaryLocations: [{ location: "Spain" }],
+      isRemote: true,
+      publishedAt: "2026-12-08T08:00:00.000+00:00",
+      jobUrl: "https://jobs.ashbyhq.com/albufera/8a7b6c5d-0000-4000-8000-000000000002",
+      descriptionPlain: "Design across Europe.",
+      compensation: { scrapeableCompensationSalarySummary: "€45K – €55K" },
+    },
+  ],
+};

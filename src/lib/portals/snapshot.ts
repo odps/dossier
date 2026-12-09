@@ -7,7 +7,8 @@ import { writeFileSync } from "node:fs";
 import { parsePortalConfig } from "./format";
 
 const REPOSITORY = "AienTech/dossier-portals";
-const BUILT_INS = ["jsearch", "adzuna", "freehire", "arbeitsagentur"];
+// InfoJobs is this fork's own config, and Adzuna is ahead of the catalog (Spanish remote words): not copied over.
+const BUILT_INS = ["jsearch", "freehire", "arbeitsagentur", "greenhouse", "lever", "ashby"];
 
 async function snapshot() {
   for (const folder of BUILT_INS) {

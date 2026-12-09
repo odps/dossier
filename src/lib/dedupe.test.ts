@@ -27,6 +27,24 @@ describe("what postings are compared by (E22-6)", () => {
     expect(companyKey("AG")).toBe("ag");
   });
 
+  it("knows a company without its Spanish and other legal forms, dotted or not", () => {
+    for (const name of ["Acme", "Acme S.L.", "Acme, S.L.U.", "Acme SA", "Acme S.A.", "ACME S. A. U.", "Acme SL", "Acme GmbH", "Acme Ltd", "Acme Ltd.", "Acme Inc.", "Acme, Inc", "Acme SLL", "Acme S.L.L."]) {
+      expect(companyKey(name), name).toBe("acme");
+    }
+    expect(companyKey("Mercadona, S.A.")).toBe("mercadona");
+    expect(companyKey("AT&T")).toBe("at and t");
+    // Two companies stay two.
+    expect(companyKey("Acme Iberia S.L.")).toBe("acme iberia");
+  });
+
+  it("tells Spanish levels apart: a becario and a jefe de proyecto aren't the same job", () => {
+    const base = { url: "", company: "Acme S.L.", place: "Valencia", remote: false, description: "" };
+    expect(sameJob({ ...base, title: "Desarrollador Java" }, { ...base, company: "Acme, S.L.U.", title: "Desarrollador Java" })).toBe(3);
+    expect(sameJob({ ...base, title: "Desarrollador Java Sénior" }, { ...base, title: "Desarrollador Java Júnior" })).toBeNull();
+    expect(sameJob({ ...base, title: "Becario Desarrollador Java" }, { ...base, title: "Desarrollador Java" })).toBeNull();
+    expect(sameJob({ ...base, title: "Jefe de Proyecto" }, { ...base, title: "Proyecto" })).toBeNull();
+  });
+
   it("knows a title without its gender tag", () => {
     for (const title of ["Senior Frontend Engineer (m/w/d)", "Senior Frontend Engineer (f/m/x)", "Senior Frontend Engineer m/f/d", "Senior Frontend Engineer (all genders)", "senior frontend engineer"]) {
       expect(titleKey(title)).toBe("senior frontend engineer");

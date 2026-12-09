@@ -18,6 +18,7 @@ import { useJob } from "@/hooks/use-job";
 import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
 import { cn } from "@/lib/cn";
 import { isBoardLink } from "@/lib/dedupe";
+import { companySiteLink, type KnownBoard } from "@/lib/job-search/company-sites";
 import type { JobView } from "@/lib/jobs/runner";
 import { postedAgo, postingKey, type FoundPosting, type LibraryFilters, type PostingState, type ProfileFit, type ShownPosting } from "@/lib/job-search/search";
 import { portalNames, postingPage, sourceInfo } from "@/lib/job-search/sources";
@@ -57,6 +58,8 @@ export type PostingResultsProps = {
   empty: string;
   /** The profiles, for Score to ask which (E25-5); it asks nothing with one. */
   profiles?: { id: string; name: string }[];
+  /** The companies' boards the user listed on Greenhouse, Lever and Ashby, for "Apply on the company's site" (audit §3). */
+  boards?: readonly KnownBoard[];
 };
 
 /** What a score job gives: the posting's best score and all its scores (E25-5). */
@@ -353,6 +356,7 @@ export function PostingResults(props: PostingResultsProps) {
           scoring={scoring[postingKey(selected)] ?? null}
           onScore={(profiles) => void score(selected, profiles)}
           profiles={props.profiles ?? []}
+          boards={props.boards ?? []}
           onSplit={() => void split(selected)}
           onMoveBack={() => void moveBackFromArchive([selected])}
           onRemove={() => void removeFromArchive([selected])}
@@ -517,6 +521,7 @@ function PostingDetail({
   scoring,
   onScore,
   profiles,
+  boards,
   onSplit,
   onMoveBack,
   onRemove,
@@ -533,6 +538,7 @@ function PostingDetail({
   scoring: { step: string | null } | null;
   onScore: (profiles?: string) => void;
   profiles: { id: string; name: string }[];
+  boards: readonly KnownBoard[];
   /** "Not the same job", for one found on more than one portal (E22-6). */
   onSplit: () => void;
   /** In the Archive (E22-7): Move back and Remove, in place of Save and Dismiss. */
@@ -564,6 +570,10 @@ function PostingDetail({
   const { state } = posting;
   const ago = postedAgo(posting.postedAt, now);
   const link = bestLink(posting);
+  // From an aggregator (LinkedIn or Indeed through JSearch, Adzuna, InfoJobs): the company's own site, when the portals gave it
+  // or the user listed its board (audit §3, trick 4). Easy Apply piles up; the employer's own form is read sooner.
+  const found = companySiteLink(posting, state.foundOn.map((entry) => entry.url), boards);
+  const companySite = found && found.url !== posting.url ? found : null;
   const portals = portalNames(state.foundOn.length > 0 ? state.foundOn.map((entry) => entry.portal) : [posting.source]);
   const when = ago === "Today" || ago === "Yesterday" ? ago.toLowerCase() : ago;
   const kicker = [
@@ -622,7 +632,13 @@ function PostingDetail({
                 )}
               </Button>
             )}
-            {link && (
+            {companySite && (
+              <a href={companySite.url} target="_blank" rel="noopener noreferrer" className={buttonClassName("primary", "sm")}>
+                Apply on the company&apos;s site<span aria-hidden>↗</span>
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            )}
+            {link && link !== companySite?.url && (
               <a href={link} target="_blank" rel="noopener noreferrer" className={buttonClassName("secondary", "sm")}>
                 Open posting<span aria-hidden>↗</span>
                 <span className="sr-only"> (opens in a new tab)</span>
@@ -653,6 +669,13 @@ function PostingDetail({
         }
       />
 
+      {companySite && !state.applicationId && (
+        <p className="text-meta text-muted">
+          {companySite.why === "board"
+            ? `${posting.company || "The company"} has its own job board: look for this job there and apply on it. It's read sooner than an Easy Apply.`
+            : "This job is on the company's own site too: applying there is read sooner than an Easy Apply."}
+        </p>
+      )}
       {state.applicationId && (
         <p role="note" className="rounded-card bg-track px-4 py-3 text-meta">
           You&apos;ve applied for this.{" "}

@@ -103,11 +103,31 @@ export function runLimitProblem(runs: readonly AgentRun[], now: Date, { manual, 
   return null;
 }
 
+/**
+ * The extra pages a run may take on top of `slots` (audit §3): each portal's
+ * in `extras`, in order, while it leaves one request in the 24 hours free,
+ * so a later Run now still fits. They never hold a run back.
+ */
+export function extraSlots(runs: readonly AgentRun[], now: Date, slots: readonly string[], extras: readonly string[]): string[] {
+  const counts = perPortal(slots);
+  const granted: string[] = [];
+  for (const portal of extras) {
+    if (slots.length + granted.length >= AGENT_MAX_SLOTS_PER_RUN) break;
+    const used = recentSlots(runs, now, portal).length + (counts.get(portal) ?? 0);
+    if (used + 1 >= AGENT_MAX_SOURCE_REQUESTS_PER_DAY) continue;
+    counts.set(portal, (counts.get(portal) ?? 0) + 1);
+    granted.push(portal);
+  }
+  return granted;
+}
+
 /** Atomic, durable reservation. A crash conservatively spends reserved slots.
  * Dispatch advances each slot to the actual attempt time. The scheduler
- * wakes at expiry so a daily run doesn't drift by a tick per day.
+ * wakes at expiry so a daily run doesn't drift by a tick per day. `extras`
+ * are pages after the first it would like (audit §3): it reserves those that
+ * fit (extraSlots) after `slots`, in the run's `sourceRequestPortals`.
  */
-export async function reserveRun(now: Date, manual: boolean, slots: readonly string[], timeZone = "UTC"): Promise<AgentRun | string> {
+export async function reserveRun(now: Date, manual: boolean, slots: readonly string[], timeZone = "UTC", extras: readonly string[] = []): Promise<AgentRun | string> {
   if (slots.length < 1 || slots.length > AGENT_MAX_SLOTS_PER_RUN || [...perPortal(slots).values()].some((count) => count > AGENT_MAX_SOURCE_REQUESTS_PER_DAY)) {
     throw new Error("Invalid Agent source reservation");
   }
@@ -116,13 +136,14 @@ export async function reserveRun(now: Date, manual: boolean, slots: readonly str
     const runs = settingsFromRows(await tx.setting.findMany({ where: { key: "agentRuns" } })).agentRuns;
     const problem = runLimitProblem(runs, now, { manual, slots, timeZone });
     if (problem) return problem;
+    const reserved = [...slots, ...extraSlots(runs, now, slots, extras)];
     const run: AgentRun = {
       at: now.toISOString(),
       manual,
       message: null,
-      sourceRequests: slots.length,
-      sourceRequestAts: Array(slots.length).fill(now.toISOString()),
-      sourceRequestPortals: [...slots],
+      sourceRequests: reserved.length,
+      sourceRequestAts: Array(reserved.length).fill(now.toISOString()),
+      sourceRequestPortals: reserved,
       searches: [],
     };
     const value = JSON.stringify([run, ...runs].slice(0, AGENT_RUNS_KEPT));
@@ -141,6 +162,30 @@ export async function recordSourceRequest(run: AgentRun, index: number, now: Dat
     const times = requestTimes(entry);
     times[index] = now.toISOString();
     entry.sourceRequestAts = times;
+    await tx.setting.update({ where: { key: "agentRuns" }, data: { value: JSON.stringify(runs) } });
+  });
+}
+
+/**
+ * Gives back reserved slots a run decided not to send (extra pages a portal
+ * didn't have), once it has sent everything else: they were never
+ * dispatched, so they don't count. Never for an interrupted run, which keeps
+ * every slot.
+ */
+export async function releaseSlots(run: AgentRun, indexes: readonly number[]): Promise<void> {
+  if (indexes.length === 0) return;
+  await prisma.$transaction(async (tx) => {
+    await lockForTransaction(tx, RUNS_LOCK);
+    const runs = settingsFromRows(await tx.setting.findMany({ where: { key: "agentRuns" } })).agentRuns;
+    const entry = runs.find((entry) => entry.at === run.at);
+    if (!entry) return;
+    const times = requestTimes(entry);
+    const portals = entry.sourceRequestPortals ?? [];
+    const keep = times.map((_, index) => index).filter((index) => !indexes.includes(index));
+    if (keep.length === 0) return;
+    entry.sourceRequests = keep.length;
+    entry.sourceRequestAts = keep.map((index) => times[index]);
+    if (portals.length > 0) entry.sourceRequestPortals = keep.map((index) => portals[index]);
     await tx.setting.update({ where: { key: "agentRuns" }, data: { value: JSON.stringify(runs) } });
   });
 }

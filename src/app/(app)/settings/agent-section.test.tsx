@@ -83,7 +83,8 @@ describe("Settings → Job agent", () => {
     await user.type(screen.getByLabelText("Search name"), "Data roles");
     vi.mocked(saveRecurringSearch).mockResolvedValueOnce({ ok: true, data: search });
     await user.click(screen.getByRole("button", { name: "Save search" }));
-    expect(saveRecurringSearch).toHaveBeenCalledWith({ id: undefined, name: "Data roles", query: search.query, enabled: true, sort: 0, profileId: null, allProfiles: false });
+    // A new search looks at the past 3 days, newest first (audit §3).
+    expect(saveRecurringSearch).toHaveBeenCalledWith({ id: undefined, name: "Data roles", query: { ...search.query, postedWithin: "3days", sort: "date" }, enabled: true, sort: 0, profileId: null, allProfiles: false });
     expect(await screen.findByRole("switch", { name: "Data roles" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Edit Data roles" }));
     await user.clear(screen.getByLabelText("Search name"));

@@ -205,8 +205,12 @@ describe("job search settings (E14-4, E22-3)", () => {
     expect(result.ok && result.data.portals.map((entry) => [entry.id, entry.on])).toEqual([
       ["JSEARCH", true],
       ["ADZUNA", false],
+      ["INFOJOBS", false],
       ["FREEHIRE", false],
       ["ARBEITSAGENTUR", false],
+      ["GREENHOUSE", false],
+      ["LEVER", false],
+      ["ASHBY", false],
     ]);
     await setPortalOn({ portal: "FREEHIRE", on: true });
     expect(Object.entries((await settings()).portals!).filter(([, entry]) => entry.on).map(([id]) => id)).toEqual(["JSEARCH", "FREEHIRE"]);

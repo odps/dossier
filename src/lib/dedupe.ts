@@ -12,6 +12,8 @@ const LEGAL_FORMS = new Set([
   "gmbh", "ag", "se", "kg", "kgaa", "ug", "ohg", "ev", "mbh", "co", "cie",
   "inc", "incorporated", "llc", "llp", "lp", "ltd", "limited", "plc", "corp", "corporation", "company",
   "bv", "nv", "vof", "sa", "sas", "sarl", "srl", "spa", "sl", "sau", "oy", "oyj", "ab", "as", "asa", "aps", "pty", "pte", "kk",
+  // Spain: S.L., S.L.U., S.A.U., S.L.L., S.C.P., S.L.N.E., C.B.
+  "slu", "sll", "slne", "scp", "cb",
   "group", "holding", "holdings",
 ]);
 
@@ -24,6 +26,8 @@ const LEVEL_WORDS = new Set([
   "junior", "jr", "entry", "graduate", "associate", "einsteiger",
   "mid", "intermediate",
   "senior", "sr", "lead", "principal", "staff", "head", "director", "chief", "vp", "manager", "teamleiter", "leiter",
+  // Spanish, accents dropped: "becario", "prácticas", "júnior", "sénior", "jefe de", "director/a".
+  "becario", "becaria", "practicas", "responsable", "jefe", "jefa", "directora",
 ]);
 
 const words = (value: string) =>
@@ -37,9 +41,17 @@ const words = (value: string) =>
     .split(" ")
     .filter(Boolean);
 
-/** "Zalando SE", "Acme GmbH & Co. KG" and "zalando", "acme": legal forms at the end and punctuation drop out. */
+/**
+ * "Zalando SE", "Acme GmbH & Co. KG", "Acme, S.L.U." and "zalando", "acme":
+ * legal forms at the end and punctuation drop out. A legal form written
+ * with dots ("S.L.", "S. A. U.") is its letters run together first.
+ */
 export function companyKey(company: string): string {
   const list = words(company);
+  // Single letters at the end are one abbreviation: "acme s l u" is "acme slu".
+  let letters = 0;
+  while (letters < list.length - 1 && list[list.length - 1 - letters].length === 1) letters++;
+  if (letters >= 2) list.push(list.splice(list.length - letters).join(""));
   while (list.length > 1 && (LEGAL_FORMS.has(list.at(-1)!) || list.at(-1) === "and")) list.pop();
   return list.join(" ");
 }

@@ -1,0 +1,181 @@
+{
+  "format": 1,
+  "id": "INFOJOBS",
+  "name": "InfoJobs",
+  "version": "1.0.0",
+  "description": "Spain's biggest job board, through its official API: every kind of job in Spain, newest first. It shares the start of each posting, and Dossier asks for the rest.",
+  "tag": "Spain · free API keys from InfoJobs Developer",
+  "termsUrl": "https://developer.infojobs.net/",
+  "keyUrl": "https://developer.infojobs.net/",
+  "countries": [
+    "es"
+  ],
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "api.infojobs.net"
+  ],
+  "base": "https://api.infojobs.net/api",
+  "fields": [
+    {
+      "name": "clientId",
+      "type": "text",
+      "label": "Client ID"
+    },
+    {
+      "name": "secret",
+      "type": "secret",
+      "label": "Client secret"
+    }
+  ],
+  "basicAuth": {
+    "user": "{fields.clientId}",
+    "password": "{fields.secret}"
+  },
+  "credit": {
+    "text": "Jobs by InfoJobs",
+    "link": "https://www.infojobs.net"
+  },
+  "maps": {
+    "since": {
+      "day": "_24_HOURS",
+      "3days": "_7_DAYS",
+      "week": "_7_DAYS",
+      "month": "ANY"
+    },
+    "order": {
+      "date": "updated-desc",
+      "relevance": "relevancia-desc"
+    }
+  },
+  "kind": "json",
+  "search": {
+    "url": "{base}/9/offer",
+    "params": [
+      {
+        "name": "q",
+        "value": "{keywords}"
+      },
+      {
+        "name": "city",
+        "value": "{place|slug}",
+        "when": [
+          "place",
+          "!remoteOnly"
+        ]
+      },
+      {
+        "name": "teleworking",
+        "value": "solo-teletrabajo",
+        "when": "remoteOnly"
+      },
+      {
+        "name": "sinceDate",
+        "value": "{postedWithin|map:since}"
+      },
+      {
+        "name": "order",
+        "value": "{sort|map:order|default:updated-desc}"
+      },
+      {
+        "name": "maxResults",
+        "value": "{size}"
+      },
+      {
+        "name": "page",
+        "value": "{page}"
+      }
+    ],
+    "paging": {
+      "type": "page",
+      "size": 50,
+      "total": "totalResults",
+      "first": 1
+    },
+    "items": "offers",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "id",
+      "title": {
+        "path": "title",
+        "squash": true
+      },
+      "company": "author.name",
+      "place": {
+        "join": [
+          "city",
+          "province.value"
+        ],
+        "with": ", "
+      },
+      "remote": {
+        "first": [
+          {
+            "path": "teleworking.value",
+            "contains": "solo teletrabajo",
+            "then": true
+          },
+          {
+            "path": "teleworking.value",
+            "map": {
+              "Presencial": false,
+              "Híbrido": false
+            }
+          }
+        ]
+      },
+      "salary": {
+        "text": "salaryDescription"
+      },
+      "postedAt": {
+        "first": [
+          {
+            "path": "published",
+            "as": "iso"
+          },
+          {
+            "path": "updated",
+            "as": "iso"
+          }
+        ]
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "requirementMin",
+        "squash": true
+      },
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "request",
+    "url": "{base}/7/offer/{id}",
+    "description": {
+      "join": [
+        {
+          "path": "description",
+          "clean": "htmlText"
+        },
+        {
+          "path": "minRequirements",
+          "clean": "htmlText"
+        },
+        {
+          "path": "desiredRequirements",
+          "clean": "htmlText"
+        }
+      ],
+      "with": "\n\n"
+    },
+    "thenPage": true
+  },
+  "test": {
+    "keywords": "desarrollador",
+    "country": "es"
+  }
+}

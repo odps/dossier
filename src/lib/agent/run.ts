@@ -7,9 +7,9 @@ import { AgentCandidateStatus } from "@/generated/prisma/enums";
 import { AiError } from "@/lib/ai/errors";
 import { dayOf } from "@/lib/calendar-view";
 import { credentialsFor, enabledPortals, loadJobSearchConfig, type JobSearchConfig } from "@/lib/job-search/config";
-import { countryName } from "@/lib/job-search/countries";
+import { countryCodeFor, countryName } from "@/lib/job-search/countries";
 import { JobSearchError } from "@/lib/job-search/errors";
-import { postingKey, type FoundPosting, type JobSource, type SearchPortal } from "@/lib/job-search/search";
+import { postingKey, type FoundPosting, type JobSource, type SearchPortal, type SearchQuery } from "@/lib/job-search/search";
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
 import { startJob, type JobContext } from "@/lib/jobs/runner";
 import { portalsOf, postingsOfSearch } from "@/lib/library";
@@ -22,7 +22,7 @@ import { saveScore } from "@/lib/posting-scores";
 import { postingStates } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { inBatches } from "@/lib/query-batches";
-import { levelsProblem, listProfiles, profileIdOr, type LevelsProblem } from "@/lib/profiles";
+import { levelsProblem, listProfiles, loadProfileLevels, loadProfileWorkplace, profileIdOr, type LevelsProblem } from "@/lib/profiles";
 import { breakdownOf, type PostingFit } from "@/lib/fit";
 import { loadPostingScorer, loadScoringProfile, scoringProblem } from "@/lib/scoring";
 import type { ScoringProfile } from "@/lib/scoring/questions";
@@ -31,9 +31,11 @@ import { agentCoversOf, type SettingsData, type AgentSearchRun } from "@/lib/set
 import { lastKnownTimeZone } from "@/lib/time-zone";
 
 import { attributeAgentCandidates } from "./attribution";
-import { agentDedupeKey, candidateCoverage, candidateData, stringsOf, type SkipReason } from "./candidates";
+import { agentDedupeKey, candidateCoverage, candidateData, stringsOf, type FitSkip, type SkipReason } from "./candidates";
 import { agentDraftJob, draftJobKey } from "./draft";
-import { reconcileInterruptedRuns, recordRunEnd, recordSourceRequest, reserveRun } from "./runs";
+import { fitSkip, type FitProfile } from "./fit-filter";
+import { AGENT_MAX_PAGES_PER_SEARCH } from "./limits";
+import { reconcileInterruptedRuns, recordRunEnd, recordSourceRequest, releaseSlots, reserveRun } from "./runs";
 import { listAgentSearches } from "./searches";
 import { withAgentScanLock } from "./scan-lock";
 import { agentSearchSetupProblem, type SavedAgentSearch } from "./search";
@@ -99,6 +101,41 @@ export function agentPlan(searches: readonly SavedAgentSearch[], config: JobSear
 /** The requests a run sends, one per search and portal, by portal: what the daily budget counts. */
 export const planSlots = (plan: ReturnType<typeof agentPlan>): JobSource[] => plan.flatMap((entry) => entry.portals);
 
+/**
+ * Whether a search looks past the first page (audit §3): when it asks for
+ * recent postings only, so a later page is still new, not old ones.
+ */
+export const wantsMorePages = (query: Pick<SearchQuery, "postedWithin">) => query.postedWithin !== "any";
+
+/** The pages after the first a run would like, a round at a time, so the first searches don't take them all. */
+export function morePagesWanted(plan: ReturnType<typeof agentPlan>): JobSource[] {
+  const wanted: JobSource[] = [];
+  for (let round = 1; round < AGENT_MAX_PAGES_PER_SEARCH; round++) {
+    for (const { search, portals } of plan) if (wantsMorePages(search.query)) wanted.push(...portals);
+  }
+  return wanted;
+}
+
+/** The pages after the first each search may ask each portal for, by search id then portal, from the slots reserved for them. */
+export function allotPages(plan: ReturnType<typeof agentPlan>, granted: readonly string[]): Map<string, Map<string, number>> {
+  const left = new Map<string, number>();
+  for (const portal of granted) left.set(portal, (left.get(portal) ?? 0) + 1);
+  const allotted = new Map<string, Map<string, number>>();
+  for (let round = 1; round < AGENT_MAX_PAGES_PER_SEARCH; round++) {
+    for (const { search, portals } of plan) {
+      if (!wantsMorePages(search.query)) continue;
+      for (const id of portals) {
+        if ((left.get(id) ?? 0) <= 0) continue;
+        left.set(id, left.get(id)! - 1);
+        const pages = allotted.get(search.id) ?? new Map<string, number>();
+        pages.set(id, (pages.get(id) ?? 0) + 1);
+        allotted.set(search.id, pages);
+      }
+    }
+  }
+  return allotted;
+}
+
 /** The requests the next run would send, for the budget. */
 export async function agentSlots(): Promise<JobSource[]> {
   const [searches, config] = await Promise.all([listAgentSearches(), loadJobSearchConfig()]);
@@ -152,7 +189,57 @@ async function newPostings(postings: readonly FoundPosting[]): Promise<FoundPost
 const newestFirst = (a: FoundPosting, b: FoundPosting) => (b.postedAt ? Date.parse(b.postedAt) : 0) - (a.postedAt ? Date.parse(a.postedAt) : 0);
 
 /**
- * One run: each enabled search's first page only, then round-robin newest
+ * Where and at what level each profile works, with the shared city and
+ * country, for leaving out what it can't take (audit §3).
+ */
+async function fitProfiles(): Promise<Map<string, FitProfile>> {
+  const [profiles, fields] = await Promise.all([listProfiles(), prisma.profileField.findMany({ where: { key: { in: ["city", "country"] } } })]);
+  const field = (key: string) => fields.find((row) => row.key === key)?.value.trim() ?? "";
+  const fit = new Map<string, FitProfile>();
+  for (const { id } of profiles) {
+    const [levels, { workplace }] = await Promise.all([loadProfileLevels(id), loadProfileWorkplace(id)]);
+    fit.set(id, { levels, workplace, city: field("city"), country: countryCodeFor(field("country")) });
+  }
+  return fit;
+}
+
+/**
+ * Leaves out of each search's new postings those its profile, or every one
+ * of its profiles, can't take (audit §3), and keeps them as skips saying
+ * why; one another search keeps isn't skipped. Gives how many were left out.
+ */
+async function leaveOutMisfits(searches: readonly SavedAgentSearch[], freshPages: FoundPosting[][], results: AgentSearchRun[]): Promise<number> {
+  const fit = await fitProfiles();
+  const all = [...fit.keys()];
+  const kept = new Set<string>();
+  const left = new Map<string, { posting: FoundPosting; reason: FitSkip }>();
+  for (let index = 0; index < freshPages.length; index++) {
+    const search = searches[index];
+    const targets = (search.allProfiles ? all : [await profileIdOr(search.profileId)]).flatMap((id) => fit.get(id) ?? []);
+    freshPages[index] = freshPages[index].filter((posting) => {
+      const reasons = targets.map((profile) => fitSkip(posting, profile, search.query));
+      if (reasons.length === 0 || reasons.includes(null)) {
+        kept.add(postingKey(posting));
+        return true;
+      }
+      if (!left.has(postingKey(posting))) left.set(postingKey(posting), { posting, reason: reasons[0]! });
+      return false;
+    });
+    results[index].fresh = freshPages[index].length;
+  }
+  const skipped = [...left.values()].filter(({ posting }) => !kept.has(postingKey(posting)));
+  for (const reason of new Set(skipped.map((entry) => entry.reason))) {
+    await skipCandidates(
+      skipped.filter((entry) => entry.reason === reason).map((entry) => entry.posting),
+      reason,
+    );
+  }
+  return skipped.length;
+}
+
+/**
+ * One run: each enabled search's first page, and for a search of recent
+ * postings the next ones while the budget has room, then round-robin newest
  * new postings within each search, up to agentMaxScores. Each is kept as a
  * candidate, so it doesn't come back; one below agentMinScore stays out of
  * the queue. With auto-draft on, the best of them get a draft each, up to
@@ -186,11 +273,18 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
   const plan = agentPlan(allSearches, config);
   const searches = plan.map((entry) => entry.search);
   const allowed = enabledPortals(config).filter((id) => id !== "ARBEITSAGENTUR");
-  const run = await reserveRun(now, manual, planSlots(plan), await lastKnownTimeZone());
+  // Pages after the first (audit §3), for searches of recent postings, as far as the budget has room.
+  const run = await reserveRun(now, manual, planSlots(plan), await lastKnownTimeZone(), morePagesWanted(plan));
   if (typeof run === "string") return stopped(run);
   const results: AgentSearchRun[] = [];
   const pages: FoundPosting[][] = [];
   let slot = 0;
+  const base = planSlots(plan).length;
+  const granted = (run.sourceRequestPortals ?? []).slice(base);
+  const allotted = allotPages(plan, granted);
+  /** Each portal's slots for pages after the first, not sent yet. */
+  const spare = new Map<string, number[]>();
+  granted.forEach((portal, index) => spare.set(portal, [...(spare.get(portal) ?? []), base + index]));
   try {
     for (const { search, portals } of plan) {
       if (context.signal.aborted) break;
@@ -203,10 +297,25 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
         ...portals.map((id): SearchPortal => ({ id, status: "waiting", found: 0, next: null, message: null })),
         ...allowed.filter((id) => !portals.includes(id)).map((id) => skipped(id, sourceCovers(id, search.query.country) ? (portalProblem(config, id) ?? "") : `${sourceInfo(id).name} doesn't cover ${country}.`)),
       ];
-      const kept = await prisma.postingSearch.create({ data: { query: search.query, portals: asked, found: 0, agentSearchId: search.id, agentSearchName: search.name }, select: { id: true } });
-      // Each request counts before it's sent, failed ones too; first page only, the portals four at a time.
+      // Newest first unless the search says otherwise (audit §3).
+      const query: SearchQuery = { ...search.query, sort: search.query.sort ?? "date" };
+      const kept = await prisma.postingSearch.create({ data: { query, portals: asked, found: 0, agentSearchId: search.id, agentSearchName: search.name }, select: { id: true } });
+      // Each request counts before it's sent, failed ones too; the first page, the portals four at a time.
       for (let index = 0; index < portals.length; index++) await recordSourceRequest(run, slot++, requestNow());
       if (portals.length > 0) await runPortals(kept.id, portals, { signal: context.signal });
+      // Then the pages allotted to it, from the portals that answered and have one more.
+      for (let page = 1; page < AGENT_MAX_PAGES_PER_SEARCH && !context.signal.aborted; page++) {
+        const states = portalsOf((await prisma.postingSearch.findUniqueOrThrow({ where: { id: kept.id }, select: { portals: true } })).portals);
+        const more = portals.filter(
+          (id) =>
+            (allotted.get(search.id)?.get(id) ?? 0) >= page &&
+            (spare.get(id)?.length ?? 0) > 0 &&
+            states.some((state) => state.id === id && state.status === "done" && state.next),
+        );
+        if (more.length === 0) break;
+        for (const id of more) await recordSourceRequest(run, spare.get(id)!.shift()!, requestNow());
+        await runPortals(kept.id, more, { more: true, signal: context.signal });
+      }
       const answered = portalsOf((await prisma.postingSearch.findUniqueOrThrow({ where: { id: kept.id }, select: { portals: true } })).portals);
       const postings = await postingsOfSearch(kept.id);
       pages.push(postings);
@@ -236,6 +345,10 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
       freshPages.push(fresh);
       results[i].fresh = fresh.length;
     }
+    // Pages it didn't need: never sent, so they don't count.
+    await releaseSlots(run, [...spare.values()].flat());
+    // Somewhere or at a level the profile can't take (audit §3): skipped before scoring, saying why.
+    const leftOut = await leaveOutMisfits(searches, freshPages, results);
     // What the user already had in Positions waits under Skipped (E32-5), saying why.
     await skipKnown(pages.flat());
     const ordered = roundRobinPostings(freshPages);
@@ -248,6 +361,7 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
     result.found = pages.reduce((sum, page) => sum + page.length, 0);
     result.skipped = result.found - result.fresh;
     if (!result.fresh && result.found) result.message = "No new postings this time.";
+    if (leftOut > 0) result.message += ` Left out ${leftOut} new ${leftOut === 1 ? "posting" : "postings"} somewhere or at a level the profile doesn't take: see Skipped.`;
     // Pass two links newly created candidates to EVERY matching search,
     // including overlaps whose duplicate posting was never scored separately.
     for (let i = 0; i < pages.length; i++) await attributeAgentCandidates(searches[i], pages[i]);

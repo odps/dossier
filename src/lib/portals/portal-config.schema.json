@@ -315,6 +315,26 @@
         ]
       }
     },
+    "basicAuth": {
+      "type": "object",
+      "properties": {
+        "user": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "user",
+        "password"
+      ],
+      "additionalProperties": false
+    },
     "quota": {
       "default": null,
       "anyOf": [

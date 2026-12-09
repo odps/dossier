@@ -7,12 +7,23 @@ import { experienceRangeAskedFor, type ExperienceLevel, type SearchQuery } from 
 
 type Level = Exclude<ExperienceLevel, "any">;
 
+/** A whole word or phrase, accents already dropped: `\b` doesn't know "sénior" or "prácticas". */
+const words = (pattern: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${pattern})(?![\\p{L}\\p{N}])`, "iu");
+
+// Matched against the title without accents ("júnior", "sénior", "prácticas" too).
 const TITLE: [RegExp, Level][] = [
-  [/\b(intern|interns|internship|praktikant(?:in)?|praktikum|werkstudent(?:in)?|working student|stagiair|trainee)\b/i, "intern"],
-  [/\b(junior|jr\.?|entry[- ]level|graduate|associate|einsteiger|berufseinsteiger)\b/i, "junior"],
-  [/\b(lead|principal|staff|head|director|vp|vice president|chief|cto|ceo|cfo|coo|teamleiter(?:in)?|leiter(?:in)?)\b/i, "lead"],
-  [/\b(senior|sr\.?)\b/i, "senior"],
+  [words("intern|interns|internship|praktikant(?:in)?|praktikum|werkstudent(?:in)?|working student|stagiair|trainee|becari[oa]s?|practicas|estudiante en practicas"), "intern"],
+  [words("junior|jr\\.?|entry[- ]level|graduate|associate|einsteiger|berufseinsteiger"), "junior"],
+  [
+    words(
+      "lead|principal|staff|head|director|directora|director/a|vp|vice president|chief|cto|ceo|cfo|coo|teamleiter(?:in)?|leiter(?:in)?|responsable|jef[ea] de|jefe/a de|jefa/e de",
+    ),
+    "lead",
+  ],
+  [words("senior|sr\\.?"), "senior"],
 ];
+
+const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "");
 
 /** "3+ years", "5-7 years of experience", "mindestens 3 Jahre": the least years asked for, or null. */
 const YEARS = /\b(\d{1,2})(?:\s*(?:\+|-|–|to|bis|à)\s*(\d{1,2}))?\s*\+?\s*(?:years?|yrs?|jahren?|jaar|ans|años)\b/gi;
@@ -35,7 +46,8 @@ export function yearsAskedFor(description: string): number | null {
 
 /** The level a posting is for: by its title first, else by the years it asks for; null when it doesn't say. */
 export function experienceLevelOf(posting: { title: string; description: string }): Level | null {
-  for (const [pattern, level] of TITLE) if (pattern.test(posting.title)) return level;
+  const title = fold(posting.title);
+  for (const [pattern, level] of TITLE) if (pattern.test(title)) return level;
   const years = yearsAskedFor(posting.description);
   if (years === null) return null;
   return years <= 1 ? "junior" : years < 5 ? "mid" : "senior";

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Prisma } from "@/generated/prisma/client";
+import { companyKey } from "@/lib/dedupe";
 import { linkKey, type FoundPosting } from "@/lib/job-search/search";
 import type { Breakdown } from "@/lib/scoring/factors";
 import { coverageOf, type Coverage } from "@/lib/posting-coverage";
@@ -26,7 +27,8 @@ const normal = (value: string) =>
  */
 export function agentDedupeKey(posting: Pick<FoundPosting, "source" | "externalId" | "url" | "title" | "company" | "place">): string {
   const link = linkKey(posting.url);
-  const facts = [posting.company, posting.title, posting.place].map(normal);
+  // The company without its legal form: "Acme S.L." and "Acme" are one (audit §3).
+  const facts = [companyKey(posting.company), normal(posting.title), normal(posting.place)];
   const basis = link ? `link:${link}` : facts.some(Boolean) ? `job:${facts.join("|")}` : `id:${posting.source}:${posting.externalId}`;
   return createHash("sha256").update(basis).digest("hex");
 }
@@ -89,11 +91,22 @@ export const candidateCoverage = (candidate: { covered: number; requirements: nu
 });
 
 /** Why a run left a posting unscored (E32-5, PL3). Under the cut-off isn't kept: it follows the cut-off as it is now. */
-export type SkipReason = "budget" | "known" | "dismissed";
+export type SkipReason = "budget" | "known" | "dismissed" | FitSkip;
+
+/**
+ * Why a run left a posting out before scoring it, by where it is or its
+ * level against the profile (audit §3, priority 6). Kept as a skip, so a
+ * later run looks again once the profile changes.
+ */
+export type FitSkip = "place" | "remote" | "onsite" | "level";
 
 /** A skip as the Skipped tab says it. */
 export const SKIP_WORDS: Record<SkipReason, string> = {
   budget: "Past the run's scoring limit: it stays in Positions unscored",
   known: "Already in Positions: saved, applied for or archived",
   dismissed: "Dismissed earlier",
+  place: "On-site or hybrid somewhere the profile doesn't work: change it in Profile → Jobs it's for",
+  remote: "Remote, but not from where the profile takes remote work",
+  onsite: "On-site or hybrid, and the profile only takes remote work",
+  level: "Two or more levels away from the profile's levels",
 };

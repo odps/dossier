@@ -50,6 +50,32 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     cost: "Free, with no key. It has no official API, so it's your choice, after its note.",
     steps: [],
   },
+  INFOJOBS: {
+    about: "Spain's biggest job board, through its official API: every kind of job in Spain, newest first.",
+    cost: "Free API keys for an application you register with InfoJobs Developer.",
+    steps: [
+      {
+        text: "Sign in to InfoJobs Developer with an InfoJobs account and register a new application. Read its terms of use there before you do.",
+        link: { href: "https://developer.infojobs.net/", label: "InfoJobs Developer" },
+      },
+      { text: "Your application shows a client ID and a client secret. Copy both below." },
+    ],
+  },
+  GREENHOUSE: {
+    about: "The job boards of companies you choose that hire with Greenhouse, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's board name, as in boards.greenhouse.io/acme.",
+    steps: [],
+  },
+  LEVER: {
+    about: "The job boards of companies you choose that hire with Lever, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's board name, as in jobs.lever.co/acme.",
+    steps: [],
+  },
+  ASHBY: {
+    about: "The job boards of companies you choose that hire with Ashby, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's board name, as in jobs.ashbyhq.com/acme.",
+    steps: [],
+  },
 };
 
 /** How to set up a portal: a built-in's own guide, or what an added portal says about itself (E23-3). */
@@ -63,9 +89,12 @@ export function portalsFor<T extends { countries: readonly string[] | null }>(po
   return portals.filter((portal) => portal.countries === null || (where !== ANYWHERE && portal.countries.includes(where)));
 }
 
-/** Whether a portal starts ticked: free, with no note to accept, and for the kind of work asked. */
+/**
+ * Whether a portal starts ticked: free, with no note to accept, for the kind
+ * of work asked, and searchable as it is (companies' boards need a list first).
+ */
 export function startsTicked(portal: Pick<PortalView, "fields" | "consent" | "kinds">, kind: JobKind): boolean {
-  return !needsKey(portal) && portal.consent === null && portal.kinds.includes(kind);
+  return !needsKey(portal) && portal.consent === null && portal.kinds.includes(kind) && !portal.fields.some((field) => field.type === "list");
 }
 
 export const JOB_SOURCES_HELP = `${WIKI}/Choosing-a-job-source`;
