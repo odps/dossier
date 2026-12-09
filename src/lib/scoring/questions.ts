@@ -202,9 +202,6 @@ function customEntries(sections: readonly CustomSection[], countsAs: CustomSecti
 
 const yearsOf = (months: number) => Math.round((months / 12) * 10) / 10;
 
-/** A profile field that says something: not missing, null or empty. */
-const said = (value: unknown) => value !== undefined && value !== null && !(typeof value === "string" && value.trim() === "") && !(typeof value === "number" && !Number.isFinite(value));
-
 /**
  * What the profile's job preferences say about pay and where it may work
  * (Xperia fork, src/lib/job-preferences.ts); what isn't said is left out.
