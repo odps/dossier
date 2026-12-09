@@ -28,10 +28,20 @@ export type FlagApplication = {
   waitingReplies?: number;
   /** Decide by, once offers are kept (E30-7): a calendar date at UTC midnight. */
   decideBy?: Date | null;
+  /** Follow-ups sent while it was quiet (Xperia fork): the sequence's next step. */
+  followUps?: number;
 };
 
+/**
+ * The follow-up sequence (Xperia fork): a follow-up after the quiet days
+ * (7 by default), another the same time after it (day 14), and then, as
+ * quiet again, closing it as No response.
+ */
+export const FOLLOW_UPS_BEFORE_CLOSING = 2;
+
 export type ApplicationFlag = {
-  kind: "reply" | "apply-by" | "sent" | "quiet" | "interview" | "decide-by";
+  /** "close": no answer after the follow-up sequence, so No response is suggested (Xperia fork). */
+  kind: "reply" | "apply-by" | "sent" | "quiet" | "close" | "interview" | "decide-by";
   /** "Apply by Thu 19 Nov · 3 days", "Quiet for 14 days", "A reply is waiting". */
   text: string;
   /** When it falls due; null for a reply, which is due now. */
@@ -41,7 +51,7 @@ export type ApplicationFlag = {
 };
 
 /** A flag's text mid-sentence: "apply by Thu 1 Oct · 3 days", "tomorrow, 09:30"; a day's name keeps its capital. */
-export const flagInLine = (text: string) => (/^(Apply|Quiet|Today|Tomorrow|Decide|Sent|Interview|A reply)\b/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
+export const flagInLine = (text: string) => (/^(Apply|Quiet|Today|Tomorrow|Decide|Sent|Interview|A reply|No answer)\b/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
 type QuietFields = Pick<FlagApplication, "lastStatusChange" | "sentAt" | "updatedAt" | "lastContactAt">;
 
@@ -117,7 +127,13 @@ export function applicationFlag(
   if (status === ApplicationStatus.SENT || status === ApplicationStatus.SCREENING) {
     const days = daysQuiet(application, now);
     const since = quietSince(application);
-    if (days >= quietDays) return { kind: "quiet", text: `Quiet for ${plural(days, "day")}`, due: new Date(since.getTime() + quietDays * DAY_MS), soon: true };
+    if (days >= quietDays) {
+      const due = new Date(since.getTime() + quietDays * DAY_MS);
+      const followUps = application.followUps ?? 0;
+      // Xperia fork: after the sequence's follow-ups, closing it is next.
+      if (followUps >= FOLLOW_UPS_BEFORE_CLOSING) return { kind: "close", text: `No answer after ${plural(followUps, "follow-up")}`, due, soon: true };
+      return { kind: "quiet", text: `Quiet for ${plural(days, "day")}${followUps > 0 ? ` · followed up ${followUps === 1 ? "once" : `${followUps} times`}` : ""}`, due, soon: true };
+    }
     if (status === ApplicationStatus.SCREENING || !application.sentAt) return null;
     const ago = daysBetween(application.sentAt, now, timeZone);
     return { kind: "sent", text: ago === 0 ? "Sent today" : ago === 1 ? "Sent yesterday" : `Sent ${ago} days ago`, due: null, soon: false };

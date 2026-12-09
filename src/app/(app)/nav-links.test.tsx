@@ -32,6 +32,7 @@ describe("NavLinks", () => {
       "Dashboard",
       "Applications",
       "Inbox",
+      "Contacts",
       "Positions",
       "Startups",
       "Agent",

@@ -2,9 +2,12 @@ import "server-only";
 
 import { ApplicationStatus } from "@/generated/prisma/enums";
 import { dayOf } from "@/lib/calendar-view";
-import { quietApplications } from "@/lib/dashboard";
+import { quietApplications, thankYouDue, unansweredApplications } from "@/lib/dashboard";
 import { loadDashboardApplications } from "@/lib/dashboard-data";
 import { logServerError } from "@/lib/log";
+import { prisma } from "@/lib/prisma";
+import { isInProgress } from "@/lib/status";
+import { applyStatusChange } from "@/lib/status-changes";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 import { availableUpdate, checkIfNewDay } from "@/lib/update-check";
@@ -45,7 +48,7 @@ export async function runDailyCheck(now = new Date(), { checkUpdate = () => chec
   if (settings.notificationsDay === today) return "done";
   await saveSettings({ notificationsDay: today });
 
-  const applications = (await loadDashboardApplications()).filter((application) => !application.archived);
+  const applications = (await loadDashboardApplications(now)).filter((application) => !application.archived);
 
   // An interview tomorrow: one message each, with its time in the user's zone.
   const tomorrow = nextDay(today);
@@ -60,6 +63,27 @@ export async function runDailyCheck(now = new Date(), { checkUpdate = () => chec
   const quiet = quietApplications(applications, now, settings.quietDays);
   if (quiet.length > 0) {
     await emit("followup.due", { applications: quiet.map(({ application, days }) => ({ id: application.id, title: application.role, company: application.company, days })) }, now);
+  }
+
+  // Xperia fork: a thank-you after an interview today, while the day isn't over.
+  for (const application of applications) {
+    const thanks = isInProgress(application.status) ? thankYouDue(application, now) : null;
+    if (!thanks || thanks.due.getTime() < now.getTime()) continue;
+    await emit("thankyou.due", { applicationId: application.id, title: application.role, company: application.company, round: thanks.round }, now);
+  }
+
+  // Xperia fork: still quiet after the follow-ups: closed as No response when the user chose that, else suggested.
+  const unanswered = unansweredApplications(applications, now, settings.quietDays);
+  if (unanswered.length > 0) {
+    if (settings.autoCloseNoResponse) {
+      // Each with its status event, so the funnel counts it and the application's history can undo it.
+      for (const application of unanswered) await applyStatusChange(prisma, application.id, ApplicationStatus.NO_RESPONSE, now);
+    }
+    await emit(
+      "noresponse.closed",
+      { applications: unanswered.map((application) => ({ id: application.id, title: application.role, company: application.company })), closed: settings.autoCloseNoResponse },
+      now,
+    );
   }
 
   // A new version, once per version, while the daily update check is on.

@@ -23,6 +23,12 @@ export const rememberQuietDays = action(z.object({ days: z.number().int().min(1)
   return null;
 });
 
+/** Xperia fork: whether the daily check closes as No response what's had no answer after the follow-ups. */
+export const rememberAutoClose = action(z.object({ on: z.boolean() }), async ({ on }) => {
+  await saveSettings({ autoCloseNoResponse: on });
+  return null;
+});
+
 /**
  * The answer to the usage ping question (#172), from the dialog after
  * sign-in or the switch in Settings → About. Closing the dialog is a no.

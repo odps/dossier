@@ -49,7 +49,7 @@ describe("writeMessageJob (E30-7, E30-8)", () => {
     const mock = new MockProvider({ reply: () => ({ subject: " Following up ", body: " Hi there. " }) });
     provider.current = mock;
     const draft = await writeMessageJob.run({ applicationId: "app-1", kind: "follow-up" }, context);
-    expect(draft).toMatchObject({ kind: "follow-up", to: "careers@ledgerly.example", subject: "Following up", body: "Hi there.", writtenWith: "write-message@1" });
+    expect(draft).toMatchObject({ kind: "follow-up", to: "careers@ledgerly.example", subject: "Following up", body: "Hi there.", writtenWith: "write-message@2" });
     expect((await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).messageDraft).toEqual(draft);
     const sent = JSON.stringify(mock.calls[0]);
     expect(sent).toContain("The application was sent Mon 2 Nov.");
@@ -63,5 +63,38 @@ describe("writeMessageJob (E30-7, E30-8)", () => {
     const sent = JSON.stringify(mock.calls[0]);
     expect(sent).toContain("The offer: salary €82,000. The posting said: €75,000–€90,000.");
     expect(sent).toMatch(/Never threaten or invent other offers/);
+  });
+
+  it("drafts a thank-you that mentions what the user noted, to nobody Dossier knows (Xperia fork)", async () => {
+    const round = await prisma().interview.create({ data: { applicationId: "app-1", round: 1, at: new Date("2026-11-20T10:00:00Z"), people: "Sam\nAlex", thankYouPoints: "Their move to a design system" } });
+    const mock = new MockProvider({ reply: () => ({ subject: "Thank you", body: "Thanks." }) });
+    provider.current = mock;
+    const draft = await writeMessageJob.run({ applicationId: "app-1", kind: "thank-you", interviewId: round.id }, context);
+    expect(draft).toMatchObject({ kind: "thank-you", to: "", interviewId: round.id, writtenWith: "write-message@2" });
+    const sent = JSON.stringify(mock.calls[0]);
+    expect(sent).toContain("round 1 with Sam, Alex");
+    expect(sent).toContain("Their move to a design system");
+  });
+
+  it("drafts a referral ask with only the contact's name, title, company and relationship (Xperia fork)", async () => {
+    const contact = await prisma().contact.create({
+      data: { name: "Alex Example", title: "Design Lead", company: "Ledgerly", email: "alex@ledgerly.example", notes: "Met at a meetup, private", relationship: "EMPLOYEE", applications: { create: { applicationId: "app-1" } } },
+    });
+    const mock = new MockProvider({ reply: () => ({ subject: "Referral", body: "Hi Alex." }) });
+    provider.current = mock;
+    const draft = await writeMessageJob.run({ applicationId: "app-1", kind: "referral", contactId: contact.id }, context);
+    expect(draft).toMatchObject({ kind: "referral", to: "alex@ledgerly.example", contactId: contact.id });
+    const sent = JSON.stringify(mock.calls[0]);
+    expect(sent).toContain("It's to: Alex Example, Design Lead at Ledgerly (works there).");
+    expect(sent).not.toContain("meetup");
+    expect(sent).not.toContain("alex@ledgerly.example");
+  });
+
+  it("says which follow-up it is after the first (Xperia fork)", async () => {
+    await prisma().application.update({ where: { id: "app-1" }, data: { followUps: 1 } });
+    const mock = new MockProvider({ reply: () => ({ subject: "Following up", body: "Hi." }) });
+    provider.current = mock;
+    await writeMessageJob.run({ applicationId: "app-1", kind: "follow-up" }, context);
+    expect(JSON.stringify(mock.calls[0])).toContain("This is follow-up number 2");
   });
 });

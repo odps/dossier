@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 
+import { changeStatus } from "@/components/change-status";
 import { buttonClassName } from "@/components/ui/button";
+import { ApplicationStatus } from "@/generated/prisma/enums";
 import { StatusDot } from "@/components/ui/status-dot";
 import { cn } from "@/lib/cn";
 import type { NeedsYouItem } from "@/lib/dashboard";
@@ -14,9 +17,10 @@ import { QuietDays } from "./quiet-days";
 export function needsYouHref(item: Pick<NeedsYouItem, "id" | "tab" | "action">): string {
   const query = new URLSearchParams();
   if (item.tab) query.set("tab", item.tab);
-  if (item.action === "Follow up") query.set("tab", "email");
+  const followUp = item.action === "Follow up" || item.action === "Follow up again";
+  if (followUp) query.set("tab", "email");
   if (item.action === "Prepare") query.set("start", "prepare");
-  if (item.action === "Follow up") query.set("start", "follow-up");
+  if (followUp) query.set("start", "follow-up");
   const text = query.toString();
   return `/applications/${item.id}${text ? `?${text}` : ""}`;
 }
@@ -29,8 +33,10 @@ const NEEDS_YOU_LIMIT = 6;
  * soonest on top, then what has no date. Each row opens its application on
  * the right tab; the whole row is the button's link.
  */
-export function NeedsYou({ items, quietDays }: { items: NeedsYouItem[]; quietDays: number }) {
+export function NeedsYou({ items, quietDays, autoClose = false }: { items: NeedsYouItem[]; quietDays: number; autoClose?: boolean }) {
   const [all, setAll] = useState(false);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const shown = all ? items : items.slice(0, NEEDS_YOU_LIMIT);
   return (
     <section aria-labelledby="needs-heading" className="flex flex-col rounded-panel border border-line-card bg-card px-6 pt-[22px] pb-3.5">
@@ -62,13 +68,24 @@ export function NeedsYou({ items, quietDays }: { items: NeedsYouItem[]; quietDay
                   )}
                 </p>
               </div>
-              <Link
-                href={needsYouHref(item)}
-                // The whole row opens it; only the button takes focus.
-                className={buttonClassName("secondary", "sm", "flex-none after:absolute after:inset-0")}
-              >
-                {item.action} <span className="sr-only">for {[item.company, item.role].filter(Boolean).join(", ")}</span>
-              </Link>
+              {item.action === "Close as no response" ? (
+                // Xperia fork: the end of the follow-up sequence closes it here, with Undo on the toast.
+                <button
+                  type="button"
+                  className={buttonClassName("secondary", "sm", "relative z-10 flex-none")}
+                  onClick={() => startTransition(async () => void ((await changeStatus(item.id, ApplicationStatus.NO_RESPONSE)) && router.refresh()))}
+                >
+                  {item.action} <span className="sr-only">for {[item.company, item.role].filter(Boolean).join(", ")}</span>
+                </button>
+              ) : (
+                <Link
+                  href={needsYouHref(item)}
+                  // The whole row opens it; only the button takes focus.
+                  className={buttonClassName("secondary", "sm", "flex-none after:absolute after:inset-0")}
+                >
+                  {item.action} <span className="sr-only">for {[item.company, item.role].filter(Boolean).join(", ")}</span>
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -78,7 +95,7 @@ export function NeedsYou({ items, quietDays }: { items: NeedsYouItem[]; quietDay
           {all ? "Show fewer" : `Show all ${items.length}`}
         </button>
       )}
-      <QuietDays days={quietDays} />
+      <QuietDays days={quietDays} autoClose={autoClose} />
     </section>
   );
 }

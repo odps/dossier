@@ -63,4 +63,32 @@ describe("the daily notification check (E26-7)", () => {
     await runDailyCheck(new Date("2026-11-17T17:30:00Z"), { checkUpdate });
     expect(sent.events).toHaveLength(1);
   });
+
+  it("reminds to thank them after today's interview, and closes as no response after the follow-ups when asked to (Xperia fork)", async () => {
+    await prisma().application.create({
+      data: { id: "met", title: "Met", role: "Met", company: "Acme", status: "INTERVIEW", interviews: { create: { round: 1, at: new Date("2026-11-16T09:00:00Z") } } },
+    });
+    // Thanked already: no reminder.
+    await prisma().application.create({
+      data: { title: "Thanked", role: "Thanked", company: "Acme", status: "INTERVIEW", interviews: { create: { round: 1, at: new Date("2026-11-16T09:00:00Z"), thankYouSentAt: evening } } },
+    });
+    const ghosted = await prisma().application.create({
+      data: { title: "Ghost", role: "Ghost", company: "Hush", status: "SENT", furthestStage: "SENT", sentAt: new Date("2026-10-01T09:00:00Z"), contactedAt: new Date("2026-11-05T09:00:00Z"), followUps: 2 },
+    });
+
+    await runDailyCheck(evening);
+    expect(sent.events.filter((event) => event.name !== "followup.due")).toEqual([
+      { name: "thankyou.due", data: { applicationId: "met", title: "Met", company: "Acme", round: 1 } },
+      { name: "noresponse.closed", data: { applications: [{ id: ghosted.id, title: "Ghost", company: "Hush" }], closed: false } },
+    ]);
+    expect((await prisma().application.findUniqueOrThrow({ where: { id: ghosted.id } })).status).toBe("SENT");
+
+    await saveSettings({ autoCloseNoResponse: true, notificationsDay: null });
+    sent.events = [];
+    await runDailyCheck(new Date("2026-11-17T17:30:00Z"));
+    expect(sent.events.find((event) => event.name === "noresponse.closed")?.data).toMatchObject({ closed: true });
+    const closed = await prisma().application.findUniqueOrThrow({ where: { id: ghosted.id }, include: { events: true } });
+    expect(closed.status).toBe("NO_RESPONSE");
+    expect(closed.events).toMatchObject([{ from: "SENT", to: "NO_RESPONSE" }]);
+  });
 });

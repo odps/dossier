@@ -56,6 +56,7 @@ describe("stored settings", () => {
       applicationsSort: "updated",
       dashboardPeriod: "all",
       quietDays: 7,
+      autoCloseNoResponse: false,
       backupProblem: null,
       portals: null,
       portalKeysEnc: {},

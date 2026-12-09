@@ -336,7 +336,7 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
                   <th scope="col" className="py-1 font-medium text-ink">
                     Stage
                   </th>
-                  {["Reached", "Of the stage before", "Still open", "Rejected", "Declined", "Archived"].map((heading) => (
+                  {["Reached", "Of the stage before", "Still open", "Rejected", "No response", "Declined", "Archived"].map((heading) => (
                     <th key={heading} scope="col" className="py-1 pl-4 text-right font-medium text-ink">
                       {heading}
                     </th>

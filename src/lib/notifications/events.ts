@@ -39,6 +39,10 @@ export type EventData = {
   "interview.tomorrow": { applicationId: string; title: string; company: string; time: string };
   /** Applications with no news for a while (E26-7). */
   "followup.due": { applications: { id: string; title: string; company: string; days: number }[] };
+  /** Xperia fork: an interview that's over without a thank-you yet, while a day hasn't passed. */
+  "thankyou.due": { applicationId: string; title: string; company: string; round: number };
+  /** Xperia fork: applications closed as No response after the follow-ups, or suggested for it. */
+  "noresponse.closed": { applications: { id: string; title: string; company: string }[]; closed: boolean };
   /** A new version of Dossier (E26-7). */
   "version.new": { version: string; url: string };
 };
@@ -144,6 +148,28 @@ export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
       title: `${plural(data.applications.length, "application has", "applications have")} had no news for a while`,
       text: data.applications.map((application) => `${application.title}${application.company ? ` at ${application.company}` : ""}: ${plural(application.days, "day", "days")}`).join("\n"),
       path: "/applications",
+    }),
+  },
+  "thankyou.due": {
+    label: "A thank-you note is due",
+    hint: "At 18:00, for an interview earlier that hasn't been thanked for: within a day is best.",
+    on: false,
+    message: (data) => ({
+      title: `Send a thank-you for round ${data.round}`,
+      text: `${data.title}${data.company ? ` at ${data.company}` : ""}. Within a day of the interview, mentioning something from the conversation.`,
+      path: `/applications/${data.applicationId}`,
+    }),
+  },
+  "noresponse.closed": {
+    label: "No answer after the follow-ups",
+    hint: "Applications still quiet after two follow-ups: closed as No response when Needs you is set to, or suggested.",
+    on: false,
+    message: (data) => ({
+      title: data.closed
+        ? `${plural(data.applications.length, "application", "applications")} closed as no response`
+        : `${plural(data.applications.length, "application has", "applications have")} had no answer after the follow-ups`,
+      text: data.applications.map((application) => `${application.title}${application.company ? ` at ${application.company}` : ""}`).join("\n"),
+      path: "/",
     }),
   },
   "version.new": {

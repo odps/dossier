@@ -12,6 +12,14 @@ import { MESSAGE_TITLES, type MessageDraft } from "@/lib/message-draft";
 
 import { discardMessageDraft, markMessageSent, saveMessageDraft } from "./actions";
 
+/** What "I sent it" says for the Xperia fork's kinds; the others restart "Quiet for". */
+const SENT_NOTE: Partial<Record<MessageDraft["kind"], string>> = {
+  "follow-up": "Noted. “Quiet for” starts again from today, and the next follow-up waits as long.",
+  "thank-you": "Noted. That round is thanked for.",
+  referral: "Noted as written to today. Give them a few days before you nudge.",
+  "hiring-manager": "Noted as written to today.",
+};
+
 /**
  * A message drafted on a click (E30-7, E30-8): an answer to the offer or a
  * follow-up, with a stronger border like the conversation's drafts. In the
@@ -51,7 +59,9 @@ export function MessageDraftCard({
           </span>
           {MESSAGE_TITLES[draft.kind]}
         </h2>
-        <span className="text-meta text-muted">{inThread ? "An answer in your Gmail thread" : draft.to ? `To ${draft.to}` : "Copy it into your mail app"}</span>
+        <span className="text-meta text-muted">
+          {inThread ? "An answer in your Gmail thread" : draft.to ? `To ${draft.to}` : draft.kind === "referral" ? "Copy it into LinkedIn or your mail app" : "Copy it into your mail app"}
+        </span>
       </div>
       <input
         aria-label="Subject"
@@ -76,7 +86,7 @@ export function MessageDraftCard({
         ) : (
           <Button
             aria-disabled={busy || undefined}
-            onClick={() => !busy && run(async () => void (toastResult(await markMessageSent({ id: applicationId })).ok && toast("Noted. “Quiet for” starts again from today.")))}
+            onClick={() => !busy && run(async () => void (toastResult(await markMessageSent({ id: applicationId })).ok && toast(SENT_NOTE[draft.kind] ?? "Noted. “Quiet for” starts again from today.")))}
           >
             I sent it
           </Button>

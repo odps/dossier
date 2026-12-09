@@ -11,6 +11,7 @@ import { STATUSES } from "@/lib/status";
 
 import { ActivityChart } from "./activity-chart";
 import { DailyNote, type DailyNoteValue } from "./daily-note";
+import { FunnelBreakdown } from "./funnel-breakdown";
 import { FunnelChart } from "./funnel-chart";
 import { Greeting } from "./greeting";
 import { NeedsYou } from "./needs-you";
@@ -34,10 +35,13 @@ export function Dashboard({
   today,
   range = "all",
   quietDays = DEFAULT_QUIET_DAYS,
+  autoClose = false,
   empty,
   calendar,
   note,
 }: {
+  /** Xperia fork: the daily check closes as No response after the follow-ups. */
+  autoClose?: boolean;
   figures: DashboardFigures;
   firstName: string;
   period: DayPeriod;
@@ -93,6 +97,8 @@ export function Dashboard({
                 </div>
                 <PeriodScoped className="flex flex-col gap-5">
                   <Funnel figures={figures} />
+                  {/* Xperia fork: by channel, portal, agent or you, and profile, with the time to a first answer. */}
+                  <FunnelBreakdown figures={figures} />
                   <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[900px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
                     <ActivityChart weeks={figures.weeks} />
                     <WhereThingsStand byStatus={figures.byStatus} />
@@ -107,7 +113,7 @@ export function Dashboard({
             </h2>
             {/* One above the other in the 580px column; side by side when the zones stack and there's room. */}
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[900px]/week:grid-cols-2">
-              {!empty && <NeedsYou items={figures.needsYou} quietDays={quietDays} />}
+              {!empty && <NeedsYou items={figures.needsYou} quietDays={quietDays} autoClose={autoClose} />}
               {calendar}
             </div>
           </section>

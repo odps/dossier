@@ -78,11 +78,11 @@ describe("the funnel as a Sankey diagram", () => {
     await user.click(screen.getByText("Show the numbers"));
     const table = screen.getByRole("table", { name: /How far your sent applications got/ });
     expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
-      "StageReachedOf the stage beforeStill openRejectedDeclinedArchived",
-      "Sent72000",
-      "Screening571%1100",
-      "Interview360%1000",
-      "Offer267%1010",
+      "StageReachedOf the stage beforeStill openRejectedNo responseDeclinedArchived",
+      "Sent720000",
+      "Screening571%11000",
+      "Interview360%10000",
+      "Offer267%10010",
       "Accepted00%",
     ]);
   });

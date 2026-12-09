@@ -41,6 +41,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       note={noteState(settings.dailyNote, noteDay(now, timeZone))}
       range={range}
       quietDays={settings.quietDays}
+      autoClose={settings.autoCloseNoResponse}
       empty={figures.total === 0}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>

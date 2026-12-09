@@ -1,14 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import { daysUntilCalendarDate, formatDay } from "@/lib/dates";
 import { FLAG_SOON_DAYS } from "@/lib/application-flag";
+import { formatSalary } from "@/lib/job-preferences";
 import type { MessageKind } from "@/lib/message-draft";
+import { figuresFromText, grossAnnual, type OfferFigures } from "@/lib/offer-salary";
 import { rangePosition } from "@/lib/salary-range";
 
 import { saveOffer } from "./actions";
@@ -22,7 +26,33 @@ export type OfferView = {
   office: string;
   /** Read from their offer email. */
   fromEmail: boolean;
+  /** Xperia fork: the salary as figures, gross a year; absent before them. */
+  figures?: OfferFigures;
 };
+
+/** "45,000–50,000 EUR gross a year · 14 payments of 3,393 · 5,000 variable" (Xperia fork); "" without figures. */
+function figuresSummary(figures: OfferFigures | undefined): string {
+  if (!figures) return "";
+  const base = formatSalary(figures.salaryMin, figures.salaryMax, figures.salaryCurrency);
+  if (!base) return "";
+  const { perPayment } = grossAnnual(figures);
+  return [
+    `${base} gross a year`,
+    figures.salaryPayments && perPayment ? `${figures.salaryPayments} payments of ${perPayment.toLocaleString("en-US")}` : "",
+    figures.bonus ? `${figures.bonus.toLocaleString("en-US")} variable` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** "45000", "45.000" or "45k" as a whole number; null when empty or unreadable. */
+function amountFrom(text: string): number | null {
+  const trimmed = text.trim().toLowerCase();
+  if (!trimmed) return null;
+  const thousands = trimmed.endsWith("k");
+  const digits = Number((thousands ? trimmed.slice(0, -1) : trimmed).replace(/[\s.,]/g, ""));
+  return Number.isFinite(digits) ? Math.round(thousands ? digits * 1000 : digits) : null;
+}
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -75,6 +105,7 @@ export function OfferPanel({
         ) : (
           <>
             <p className="font-serif text-[36px] leading-none">{offer?.salary || "No salary yet"}</p>
+            {figuresSummary(offer?.figures) && <p className="text-meta text-muted">{figuresSummary(offer?.figures)}</p>}
             {range && (
               <div className="flex flex-col gap-1">
                 <div className="relative h-1.5 rounded-full bg-track" role="img" aria-label={`Posted range ${postedSalary}; the offer is ${Math.round(range.at * 100)}% of the way up`}>
@@ -93,9 +124,15 @@ export function OfferPanel({
                 </div>
               ))}
             </dl>
-            <button type="button" className="self-start text-[12.5px] text-link underline-offset-2 hover:underline" onClick={() => setEditing(true)}>
-              Edit the offer
-            </button>
+            <p className="flex flex-wrap gap-x-4 text-[12.5px]">
+              <button type="button" className="text-link underline-offset-2 hover:underline" onClick={() => setEditing(true)}>
+                Edit the offer
+              </button>
+              {/* Xperia fork: offers side by side, gross a year. */}
+              <Link href="/offers" className="text-link underline-offset-2 hover:underline">
+                Compare offers
+              </Link>
+            </p>
           </>
         )}
       </section>
@@ -136,15 +173,48 @@ function OfferForm({ applicationId, offer, onDone }: { applicationId: string; of
   const [decideBy, setDecideBy] = useState(offer?.decideBy ?? "");
   const [holidays, setHolidays] = useState(offer?.holidays ?? "");
   const [office, setOffice] = useState(offer?.office ?? "");
+  // Xperia fork: the figures, starting from a guess at the text when there are none yet.
+  const start = offer?.figures && (offer.figures.salaryMin !== null || offer.figures.salaryMax !== null) ? offer.figures : figuresFromText(offer?.salary ?? "");
+  const [min, setMin] = useState(start.salaryMin?.toString() ?? "");
+  const [max, setMax] = useState(start.salaryMax?.toString() ?? "");
+  const [currency, setCurrency] = useState(start.salaryCurrency || "EUR");
+  const [payments, setPayments] = useState(start.salaryPayments?.toString() ?? "");
+  const [bonus, setBonus] = useState(offer?.figures?.bonus?.toString() ?? "");
+  const [errors, setErrors] = useState<Partial<Record<string, string[]>>>({});
   const [saving, startSaving] = useTransition();
   const save = () =>
     startSaving(async () => {
-      const result = toastResult(await saveOffer({ id: applicationId, salary, startDate: startDate || null, decideBy: decideBy || null, holidays, office }));
-      if (result.ok) onDone();
+      const salaryMin = amountFrom(min);
+      const salaryMax = amountFrom(max) ?? salaryMin;
+      const figures = {
+        salaryMin,
+        salaryMax,
+        salaryCurrency: salaryMin === null && salaryMax === null ? "" : currency,
+        salaryPayments: payments ? Number(payments) : null,
+        bonus: amountFrom(bonus),
+      };
+      const result = await saveOffer({ id: applicationId, salary, startDate: startDate || null, decideBy: decideBy || null, holidays, office, figures });
+      setErrors(result.ok ? {} : (result.fieldErrors ?? {}));
+      if (toastResult(result).ok) onDone();
     });
   return (
     <div role="group" aria-label="The offer's details" className="flex flex-col gap-3">
       <Input label="Salary" value={salary} placeholder="e.g. €82,000 a year" onChange={(event) => setSalary(event.target.value)} />
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 text-[12.5px] text-muted">Gross a year, as figures, to compare offers</legend>
+        <div className="grid grid-cols-2 gap-2">
+          <Input label="From" inputMode="numeric" value={min} placeholder="45000" onChange={(event) => setMin(event.target.value)} />
+          <Input label="To" inputMode="numeric" value={max} placeholder="Same" error={errors.figures?.[0]} onChange={(event) => setMax(event.target.value)} />
+          <Input label="Currency" value={currency} maxLength={3} onChange={(event) => setCurrency(event.target.value.toUpperCase())} />
+          <Select label="Payments" value={payments} onChange={(event) => setPayments(event.target.value)}>
+            <option value="">Not said</option>
+            <option value="12">12 a year</option>
+            <option value="14">14 a year</option>
+            <option value="15">15 a year</option>
+          </Select>
+        </div>
+        <Input label="Variable or bonus a year" inputMode="numeric" value={bonus} placeholder="e.g. 5000" onChange={(event) => setBonus(event.target.value)} />
+      </fieldset>
       <Input label="Starts" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
       <Input label="Holidays" value={holidays} placeholder="e.g. 27 days" onChange={(event) => setHolidays(event.target.value)} />
       <Input label="Office" value={office} placeholder="e.g. Hybrid, 3 days in Amsterdam" onChange={(event) => setOffice(event.target.value)} />

@@ -22,7 +22,7 @@ import {
 import { matchScore, type Match, type Requirement, type Unit } from "@/lib/application-data";
 import type { ApplicationFlag } from "@/lib/application-flag";
 import type { HistoryEntry } from "@/lib/application-history";
-import type { MessageDraft, MessageKind } from "@/lib/message-draft";
+import { CONTACT_KINDS, THREAD_KINDS, type MessageDraft, type MessageKind } from "@/lib/message-draft";
 import { changedLines, lineText } from "@/lib/changed-lines";
 import { rowAction } from "@/lib/applications-list";
 import { cn } from "@/lib/cn";
@@ -89,6 +89,7 @@ import type { GmailSender } from "./send-with-gmail";
 import { JobWatcher } from "./job-watcher";
 import { WritingNote, WritingPage, WritingStrip, writingSteps } from "./writing-view";
 import { NotesTab } from "./notes-tab";
+import { ContactsTab, type TrackingView } from "./contacts-tab";
 import { PostingTab, type PostingData } from "./posting-tab";
 import { Composer, type ComposerMode } from "./composer";
 import { LatestReply, type ChatEntry } from "./latest-reply";
@@ -219,6 +220,8 @@ export type ApplicationViewProps = {
   roles?: { id: string; label: string }[];
   /** Notes and status changes, newest first (E8-9). */
   activity: ActivityEntry[];
+  /** Xperia fork: where it came from, its contacts and why it was rejected, for the Contacts tab. */
+  tracking?: TrackingView;
   meta: string[];
   resume: DocumentData | null;
   letter: DocumentData | null;
@@ -297,6 +300,7 @@ export function ApplicationView({
   start = null,
   roles = [],
   activity,
+  tracking,
   resume,
   letter,
   themes,
@@ -690,19 +694,30 @@ export function ApplicationView({
     toast("Your checklist for the interview is ready.");
   };
 
-  /** Where a drafted message shows: in the conversation when it can go out in the Gmail thread, else with the email. */
-  const messageTab: Tab = threadReady ? "conversation" : "email";
+  /**
+   * Where a drafted message shows: in the conversation when it can go out in
+   * the Gmail thread, else with the email. In the Xperia fork a message to a
+   * contact shows with the contacts, and a thank-you with the email, as
+   * neither goes in the application's thread.
+   */
+  const [draftingKind, setDraftingKind] = useState<MessageKind | null>(null);
+  // While one is being drafted, it shows where the new one will be.
+  const shownKind = (messageJob ? draftingKind : null) ?? messageDraft?.kind ?? draftingKind;
+  const messageTab: Tab = shownKind && CONTACT_KINDS.includes(shownKind) ? "contacts" : threadReady && (!shownKind || THREAD_KINDS.includes(shownKind)) ? "conversation" : "email";
+  const tabForKind = (kind: MessageKind): Tab => (CONTACT_KINDS.includes(kind) ? "contacts" : threadReady && THREAD_KINDS.includes(kind) ? "conversation" : "email");
 
   /**
    * Draft an acceptance, Ask for more, Decline politely (E30-7) and Draft a
-   * follow-up (E30-8): drafted on this click, shown where it can be sent.
+   * follow-up (E30-8): drafted on this click, shown where it can be sent. A
+   * thank-you says which round, and a message to a contact which contact.
    */
-  const draftMessage = (kind: MessageKind) => {
+  const draftMessage = (kind: MessageKind, about: { contactId?: string; interviewId?: string } = {}) => {
     if (!aiReady) return needsAi();
     if (messageJob) return;
     setMessageJob({ jobId: "", revision: 0 });
-    selectTab(messageTab);
-    void startWritingMessage({ id: application.id, kind }).then((result) => {
+    setDraftingKind(kind);
+    selectTab(tabForKind(kind));
+    void startWritingMessage({ id: application.id, kind, ...about }).then((result) => {
       if (!result.ok) {
         setMessageJob(null);
         return void toast(result.error);
@@ -739,9 +754,9 @@ export function ApplicationView({
           key={messageDraft.at}
           applicationId={application.id}
           draft={messageDraft}
-          inThread={threadReady}
+          inThread={threadReady && THREAD_KINDS.includes(messageDraft.kind)}
           writing={messageJob !== null}
-          onWriteAgain={() => draftMessage(messageDraft.kind)}
+          onWriteAgain={() => draftMessage(messageDraft.kind, { contactId: messageDraft.contactId, interviewId: messageDraft.interviewId })}
         />
       ) : (
         <p role="status" className="w-full max-w-[820px] rounded-panel border border-line-strong bg-card px-6 py-5 text-sm text-muted">
@@ -1129,6 +1144,8 @@ export function ApplicationView({
             <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email ? "ready" : null)}</TabsTrigger>
             {gmail && (gmail.reading || gmail.emails.length > 0) && <TabsTrigger value="conversation">Conversation{dot(waiting > 0 ? `${waiting} new` : null)}</TabsTrigger>}
             <TabsTrigger value="posting">Job posting{dot(null)}</TabsTrigger>
+            {/* Xperia fork: contacts and referrals. */}
+            {tracking && <TabsTrigger value="contacts">Contacts{dot(null)}</TabsTrigger>}
             {/* In the ⋯ menu on narrow windows (E30-3). */}
             <TabsTrigger value="notes" className="max-[1500px]:hidden">
               Notes{dot(null)}
@@ -1191,6 +1208,8 @@ export function ApplicationView({
             preparing={prepareJob !== null}
             aiReady={aiReady}
             onPrepare={prepare}
+            drafting={messageJob !== null}
+            onThankYou={(interviewId) => draftMessage("thank-you", { interviewId })}
             fitLine={match && match.items.length > 0 ? `${matchScore(match).hit} of ${matchScore(match).total} requirements covered` : "No requirements checked yet"}
             onShowFit={() => setShowFit(true)}
           />
@@ -1369,8 +1388,23 @@ export function ApplicationView({
           <NotesTab applicationId={application.id} activity={activity} />
         </TabsContent>
 
+        {tracking && (
+          <TabsContent value="contacts" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
+            <ContactsTab
+              applicationId={application.id}
+              company={application.company}
+              status={application.status}
+              tracking={tracking}
+              aiReady={aiReady}
+              drafting={messageJob !== null}
+              onDraft={(kind, contactId) => draftMessage(kind, { contactId })}
+              messageCard={messageTab === "contacts" ? messageCard : null}
+            />
+          </TabsContent>
+        )}
+
         {writingApp && <WritingNote notifies={writingApp.notifies} stopping={stopping} onStop={() => void stopWriting()} />}
-        {tab !== "notes" && !writingApp && (
+        {tab !== "notes" && tab !== "contacts" && !writingApp && (
           <Composer
             tab={tab}
             status={application.status}

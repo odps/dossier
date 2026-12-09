@@ -37,6 +37,9 @@ import { metaLine, roleLabel } from "./meta";
 import { tabFrom } from "./tabs";
 import { listProfiles } from "@/lib/profiles";
 import { loadHistory } from "@/lib/application-history-data";
+import { channelOf } from "@/lib/contacts";
+import { loadApplicationContacts, loadContacts } from "@/lib/contacts-data";
+import { prisma } from "@/lib/prisma";
 
 /**
  * Takes an interview moved or deleted in Google Calendar into the
@@ -83,6 +86,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const notifies = writing ? await anyChannelFor("documents.written") : false;
   // Every change across the documents, and the answers (E30-11).
   const history = await loadHistory(id, application.messages);
+  // Xperia fork: its contacts, every other one to add, and whether it came from a portal's posting.
+  const [linkedContacts, allContacts, fromPosting] = await Promise.all([loadApplicationContacts(id), loadContacts(), prisma.posting.count({ where: { applicationId: id } })]);
   // Where a mail linked here by mistake can go instead (public #134).
   const moveTo = emails.some((mail) => mail.direction === "INCOMING") ? await applicationChoices(id) : [];
 
@@ -114,6 +119,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       lastContactAt: latestContact(emails.at(-1)?.sentAt, application.contactedAt),
       decideBy: application.offer?.decideBy ?? null,
       waitingReplies: emails.filter((mail) => mail.direction === "INCOMING" && !mail.handled).length,
+      followUps: application.followUps,
     },
     { now: new Date(), quietDays: settings.quietDays, timeZone },
   );
@@ -165,7 +171,18 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         people: round.people,
         notes: round.notes,
         prep: readJson(prepSchema, round.prep),
+        thankYouPoints: round.thankYouPoints,
+        thankYouSentAt: round.thankYouSentAt?.toISOString() ?? null,
       }))}
+      tracking={{
+        channel: application.channel,
+        guessedChannel: channelOf({ channel: null, origin: application.origin, fromPosting: fromPosting > 0 }),
+        referredById: application.referredById,
+        rejectionReason: application.rejectionReason,
+        rejectionNote: application.rejectionNote,
+        contacts: linkedContacts,
+        others: allContacts.filter((contact) => !linkedContacts.some((linked) => linked.id === contact.id)),
+      }}
       inCalendar={application.interviewEventId !== null}
       preparing={prepareJobs.at(-1)?.id ?? null}
       offer={
@@ -176,6 +193,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           holidays: application.offer.holidays,
           office: application.offer.office,
           fromEmail: application.offer.fromEmailId !== null,
+          figures: {
+            salaryMin: application.offer.salaryMin,
+            salaryMax: application.offer.salaryMax,
+            salaryCurrency: application.offer.salaryCurrency,
+            salaryPayments: application.offer.salaryPayments,
+            bonus: application.offer.bonus,
+          },
         }
       }
       messageDraft={readJson(messageDraftSchema, application.messageDraft)}
