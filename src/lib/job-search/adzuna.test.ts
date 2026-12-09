@@ -37,15 +37,27 @@ describe("Adzuna search", () => {
     });
   });
 
-  it("adds “remote” to the words, having no remote filter, and leaves out what isn't asked", async () => {
+  it("asks for “remote” too, having no remote filter, and leaves out what isn't asked", async () => {
     const requests = stubFetch(() => json(adzunaPage));
     await adzuna.search({ ...query, place: "", remoteOnly: true, postedWithin: "any" }, credentials, "page:3", { baseUrl: "http://127.0.0.1:3998/adzuna" });
     const [{ url }] = requests;
     expect(url.href).toMatch(/^http:\/\/127\.0\.0\.1:3998\/adzuna\/de\/search\/3\?/);
-    expect(url.searchParams.get("what")).toBe("product designer remote");
+    expect(url.searchParams.get("what")).toBe("product designer");
+    expect(url.searchParams.get("what_or")).toBe("remote");
     expect(url.searchParams.has("where")).toBe(false);
     expect(url.searchParams.has("distance")).toBe(false);
     expect(url.searchParams.has("max_days_old")).toBe(false);
+    expect(url.searchParams.has("sort_by")).toBe(false);
+  });
+
+  it("asks for “remoto” or “teletrabajo” in Spain, and the newest first when the search says (audit §3)", async () => {
+    const requests = stubFetch(() => json(adzunaPage));
+    await adzuna.search({ ...query, country: "es", place: "", remoteOnly: true, postedWithin: "3days", sort: "date" }, credentials, null, { baseUrl: "http://127.0.0.1:3998/adzuna" });
+    const [{ url }] = requests;
+    expect(url.searchParams.get("what")).toBe("product designer");
+    expect(url.searchParams.get("what_or")).toBe("remote remoto teletrabajo");
+    expect(url.searchParams.get("max_days_old")).toBe("3");
+    expect(url.searchParams.get("sort_by")).toBe("date");
   });
 
   it("maps results to the shared shape, marked incomplete, with the HTML taken out", async () => {

@@ -3,14 +3,14 @@
 // `when: "place"`. A template only reads values; it can't run anything.
 
 /** The names a template or condition may use, besides `fields.<name>` for the config's own fields. */
-export const QUERY_NAMES = ["keywords", "place", "country", "radiusKm", "remoteOnly", "postedWithin", "postedDays", "level"] as const;
+export const QUERY_NAMES = ["keywords", "place", "country", "radiusKm", "remoteOnly", "postedWithin", "postedDays", "level", "sort"] as const;
 export const PAGING_NAMES = ["page", "offset", "cursor", "size"] as const;
 export const OTHER_NAMES = ["base", "id"] as const;
 /** The list entry a search for each entry is asking for (`search.each`). */
 export const EACH_NAME = "each";
 
 /** What a filter after "|" does to a value. */
-const FILTERS = ["upper", "lower", "title", "default", "map", "base64", "url", "raw"] as const;
+const FILTERS = ["upper", "lower", "title", "slug", "default", "map", "base64", "url", "raw"] as const;
 
 export type TemplateValues = Readonly<Record<string, string>>;
 export type Tables = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -55,6 +55,14 @@ function filtered(value: string, filters: Placeholder["filters"], tables: Tables
     else if (filter === "lower") out = out.toLowerCase();
     // "acme-corp" → "Acme Corp": a board's name as a company's.
     else if (filter === "title") out = out.replace(/[-_.]+/g, " ").replace(/(^|\s)(\p{Ll})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
+    // "Donostia / San Sebastián" → "donostia-san-sebastian": a place as a portal's dictionary key (InfoJobs).
+    else if (filter === "slug")
+      out = out
+        .normalize("NFKD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, "-")
+        .replace(/^-+|-+$/g, "");
     else if (filter === "default") out = out || argument;
     else if (filter === "map") out = tables[argument]?.[out] ?? "";
     else if (filter === "base64") out = Buffer.from(out).toString("base64");

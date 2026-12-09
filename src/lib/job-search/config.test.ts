@@ -52,8 +52,12 @@ describe("resolveJobSearchConfig", () => {
     expect(jobSearchView(config).portals.map((portal) => [portal.id, portal.on])).toEqual([
       ["JSEARCH", false],
       ["ADZUNA", false],
+      ["INFOJOBS", false],
       ["FREEHIRE", false],
       ["ARBEITSAGENTUR", false],
+      ["GREENHOUSE", false],
+      ["LEVER", false],
+      ["ASHBY", false],
     ]);
   });
 

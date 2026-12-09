@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { companyBoardsSearchUrl, type KnownBoard } from "@/lib/job-search/company-sites";
 import type { Country } from "@/lib/job-search/countries";
 import {
   describeSearch,
@@ -72,6 +73,10 @@ export type JobsScreenProps = {
   profiles?: { id: string; name: string }[];
   /** The URL asks for a search: the form opens with it (E32-3). */
   editing?: boolean;
+  /** The profile's city, for the Google search of companies' boards (audit §3). */
+  homeCity?: string;
+  /** The companies' boards the user listed, for "Apply on the company's site" (audit §3). */
+  boards?: readonly KnownBoard[];
 };
 
 const SETTINGS_HREF = "/settings?section=jobs";
@@ -97,6 +102,8 @@ export function JobsScreen({
   today,
   profiles = [],
   editing: editingAsked = false,
+  homeCity = "",
+  boards = [],
 }: JobsScreenProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -152,6 +159,8 @@ export function JobsScreen({
   const asked = foundSearch?.query ?? query;
   const countryName = countries.find((country) => country.code === asked.country)?.name ?? asked.country.toUpperCase();
   const portals = foundSearch?.portals.filter((portal) => portal.status !== "skipped").length ?? 0;
+  // Jobs only on companies' own boards, through Google (audit §3, trick 5): a link the user opens; nothing reads Google.
+  const boardsSearch = companyBoardsSearchUrl({ title: asked.keywords, city: homeCity || asked.place, countryName: asked.country ? countryName : "" });
 
   return (
     <div className={listingScreen}>
@@ -194,6 +203,12 @@ export function JobsScreen({
         <p role="status" className="sr-only">
           {pending ? "Searching…" : failed ? failed.problem.message : foundSearch ? `${foundSearch.postings.length} postings found.` : ""}
         </p>
+        {boardsSearch && (
+          <a href={boardsSearch} target="_blank" rel="noopener noreferrer" className="self-start text-meta text-muted underline underline-offset-2 hover:text-ink">
+            Search company career sites on Google<span aria-hidden>↗</span>
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
         {failed && <SearchProblem problem={failed.problem.problem} message={failed.problem.message} onRetry={() => run(failed.query)} />}
         {foundSearch && <FoundSearch search={foundSearch} />}
       </div>
@@ -210,6 +225,7 @@ export function JobsScreen({
           today={today}
           scoreInClaude={scoreInClaude}
           profiles={profiles}
+          boards={boards}
         />
       </div>
     </div>

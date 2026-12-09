@@ -230,10 +230,19 @@ describe("the search form", () => {
     expect(runJobSearch).toHaveBeenCalled();
   });
 
+  it("links a Google search of companies' career sites for the title, in the profile's city (audit §3)", () => {
+    renderScreen({ homeCity: "Valencia", query: { ...query, country: "es" }, countries: [{ code: "es", name: "Spain" }] });
+    const link = screen.getByRole("link", { name: /^Search company career sites on Google/ });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(new URL(link.getAttribute("href")!).searchParams.get("q")).toBe(
+      'site:boards.greenhouse.io OR site:job-boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.ashbyhq.com ("Valencia" OR "Remote - Spain" OR "Remote EU") "product designer"',
+    );
+  });
+
   it("warns that Adzuna can only add 'remote' to the words", async () => {
     renderScreen({ sources: ["JSEARCH", "ADZUNA"] });
     await userEvent.click(screen.getByLabelText("Remote only"));
-    expect(screen.getByText("Adzuna has no remote filter, so this adds “remote” to your search.")).toBeInTheDocument();
+    expect(screen.getByText("Adzuna has no remote filter, so this asks for “remote” in the posting too.")).toBeInTheDocument();
   });
 
   it("follows the URL's search on Back and forward", () => {
@@ -574,9 +583,20 @@ describe("the same job on several portals (E22-6)", () => {
     expect(within(line).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(foundOn.map((entry) => entry.url));
   });
 
-  it("opens the employer's own link when one of the portals has it", () => {
+  it("offers to apply on the employer's own site when one of the portals has its link (audit §3)", () => {
     renderScreen({ library: { postings: [twice], total: 1, more: false } });
-    expect(screen.getByRole("link", { name: /^Open posting/ })).toHaveAttribute("href", foundOn[2].url);
+    expect(screen.getByRole("link", { name: /^Apply on the company's site/ })).toHaveAttribute("href", foundOn[2].url);
+    // Open posting would go to the same page: it's left out.
+    expect(screen.queryByRole("link", { name: /^Open posting/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/applying there is read sooner than an Easy Apply/)).toBeInTheDocument();
+  });
+
+  it("points to the company's board the user listed, for a posting from LinkedIn", () => {
+    const linkedIn = posting("b", { url: "https://www.linkedin.com/jobs/view/9", company: "Northwind S.L." });
+    renderScreen({ library: { postings: [linkedIn], total: 1, more: false }, boards: [{ portal: "LEVER", board: "northwind" }] });
+    expect(screen.getByRole("link", { name: /^Apply on the company's site/ })).toHaveAttribute("href", "https://jobs.lever.co/northwind");
+    expect(screen.getByRole("link", { name: /^Open posting/ })).toHaveAttribute("href", linkedIn.url);
+    expect(screen.getByText(/Northwind S\.L\. has its own job board/)).toBeInTheDocument();
   });
 
   it("shows them apart again on Not the same job", async () => {

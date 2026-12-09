@@ -20,6 +20,8 @@ test("finds, scores, drafts and dismisses, and never brings a posting back", asy
   await page.getByLabel("Search name").fill("Design roles");
   await page.getByLabel("What").fill("Product designer");
   await page.getByLabel("Country").selectOption("nl");
+  // Any time: a search of the past days (the default) also reads a second page when the budget allows.
+  await page.getByLabel("Posted").selectOption("any");
   await page.getByRole("button", { name: "Save search" }).click();
   await expect(page.getByRole("switch", { name: "Design roles" })).toBeVisible();
   await page.getByRole("switch", { name: "Run the job agent" }).click();

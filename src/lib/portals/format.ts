@@ -283,6 +283,12 @@ export const portalConfigSchema = z
     /** The address its requests start from: {base}. A choice or server field can replace it. */
     base: httpsUrl.optional(),
     fields: z.array(fieldSchema).max(10).default([]),
+    /**
+     * HTTP basic access on every request, its user and password made from the
+     * fields ("{fields.clientId}", "{fields.secret}"), as InfoJobs asks: sent
+     * as an Authorization header, so a key only ever goes to the config's hosts.
+     */
+    basicAuth: z.strictObject({ user: templateSchema, password: templateSchema }).optional(),
     /** When used-up searches come back: "this month", "today". */
     quota: z.strictObject({ period: z.string().min(1).max(40) }).nullable().default(null),
     /** Shown with its postings, as its terms ask: text, linked to `link` or to its own site for the posting's country (`localHosts`, "www.adzuna.*"). */
@@ -349,6 +355,7 @@ function specTemplates(spec: ValueSpec | undefined, path: (string | number)[]): 
 }
 
 type Shape = {
+  basicAuth?: { user: string; password: string };
   fields: readonly ({ name: string; type: string; options?: readonly { headers?: Record<string, string> }[] })[];
   postingPage: string | null;
   search: { url: string; headers: Record<string, string>; params: readonly { value: string; when?: string | string[] }[]; posting?: Record<string, unknown> };
@@ -366,6 +373,7 @@ function templatesIn(config: Shape): Located<{ template: string }>[] {
     ...request(config.search, ["search"]),
     ...request(config.details, ["details"]),
     ...(config.postingPage ? [{ template: config.postingPage, path: ["postingPage"] }] : []),
+    ...(config.basicAuth ? [{ template: config.basicAuth.user, path: ["basicAuth", "user"] }, { template: config.basicAuth.password, path: ["basicAuth", "password"] }] : []),
     ...config.fields.flatMap((field, index) =>
       (field.options ?? []).flatMap((option, which) => Object.entries(option.headers ?? {}).map(([name, template]) => ({ template, path: ["fields", index, "options", which, "headers", name] }))),
     ),

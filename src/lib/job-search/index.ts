@@ -12,7 +12,7 @@ import type { RequestContext } from "./adapter";
 import { cached, remember } from "./cache";
 import { JobSearchError, jobSearchError } from "./errors";
 import { fitsExperience } from "./experience";
-import { postingKey, type FoundPosting, type JobSource, type SearchPage, type SearchQuery } from "./search";
+import { postedRecently, postingKey, type FoundPosting, type JobSource, type SearchPage, type SearchQuery } from "./search";
 import { sourceCovers } from "./sources";
 
 // Searching the chosen job source from the server (E14-1). Results are
@@ -58,8 +58,10 @@ export async function searchPostings(
   const hit = cached<SearchPage>(key);
   if (hit) return hit;
   const found = await logged(() => adapter.search(query, credentials, next, context));
-  // Postings clearly for another level go (public issue 59); ones that don't say stay.
-  const page = { ...found, postings: found.postings.filter((posting) => fitsExperience(posting, query)) };
+  // Postings clearly for another level go (public issue 59); ones that don't say stay. So do
+  // ones older than Posted within, for a portal that couldn't ask for it (audit §3).
+  const now = new Date();
+  const page = { ...found, postings: found.postings.filter((posting) => fitsExperience(posting, query) && postedRecently(posting, query, now)) };
   remember(key, page);
   return page;
 }

@@ -183,7 +183,7 @@ describe("runAgentScan (E16-3)", () => {
     const shared = page[0];
     const secondNew = posting("second", "Senior Second Designer", "2026-10-18T12:00:00Z");
     vi.mocked(searchPostings).mockImplementationOnce(async (_source, _credentials, q, cursor) => {
-      expect(q).toEqual(query);
+      expect(q).toEqual({ ...query, sort: "date" });
       expect(cursor).toBeNull();
       fake.searches++;
       await Promise.resolve();
@@ -624,5 +624,60 @@ describe("the agent on many portals (E22-8)", () => {
       ["b", 66],
     ]);
     expect((await listLibrary(agentFilters, { now })).postings.map((posting) => posting.externalId)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("runAgentScan for the Spanish market (audit §3)", () => {
+  const recent = { ...query, postedWithin: "3days" as const };
+
+  it("asks for the newest first, and for a search of recent postings a second page while a request stays free", async () => {
+    const { searchPostings } = await import("@/lib/job-search");
+    await prisma().agentSearch.updateMany({ data: { query: recent } });
+    const asked: { cursor: string | null; sort?: string }[] = [];
+    vi.mocked(searchPostings)
+      .mockImplementationOnce(async (_source, _credentials, q, cursor) => (asked.push({ cursor: cursor ?? null, sort: q.sort }), { postings: page.slice(0, 2), next: "page:2" }))
+      .mockImplementationOnce(async (_source, _credentials, q, cursor) => (asked.push({ cursor: cursor ?? null, sort: q.sort }), { postings: page.slice(2), next: "page:3" }));
+    const result = await runAgentScan({ manual: false }, context(), now);
+    expect(asked).toEqual([
+      { cursor: null, sort: "date" },
+      { cursor: "page:2", sort: "date" },
+    ]);
+    expect(result).toMatchObject({ found: 3, scored: 3 });
+    expect((await loadSettings()).agentRuns[0]).toMatchObject({ sourceRequests: 2, sourceRequestPortals: ["JSEARCH", "JSEARCH"] });
+    // The third request stays free for Run now, an hour later; that run has no room for a second page.
+    expect((await runAgentScan({ manual: true }, context(), new Date(now.getTime() + hour))).message).not.toContain("needs");
+    expect((await loadSettings()).agentRuns[0]).toMatchObject({ sourceRequests: 1 });
+  });
+
+  it("gives back a page a portal didn't have", async () => {
+    const { searchPostings } = await import("@/lib/job-search");
+    await prisma().agentSearch.updateMany({ data: { query: recent } });
+    vi.mocked(searchPostings).mockImplementationOnce(async () => ({ postings: page, next: null }));
+    await runAgentScan({ manual: false }, context(), now);
+    expect(vi.mocked(searchPostings)).toHaveBeenCalledTimes(1);
+    expect((await loadSettings()).agentRuns[0]).toMatchObject({ sourceRequests: 1, sourceRequestPortals: ["JSEARCH"] });
+  });
+
+  it("leaves out postings elsewhere or far from the profile's levels, saying why under Skipped", async () => {
+    await prisma().profileField.createMany({ data: [{ key: "city", value: "Rotterdam" }, { key: "country", value: "Netherlands" }] });
+    fake.postings = [
+      ...page,
+      posting("madrid", "Product Designer", "2026-10-19T00:00:00Z", { place: "Madrid, Spain" }),
+      posting("intern", "Product Design Intern", "2026-10-19T00:00:00Z"),
+      posting("remote", "Product Designer", "2026-10-19T00:00:00Z", { place: "Remote - USA", remote: true }),
+    ];
+    const scored: string[] = [];
+    fake.onScore = (title) => void scored.push(title);
+    const result = await runAgentScan({ manual: false }, context(), now);
+    expect(scored.toSorted()).toEqual(["Office Manager", "Product Designer", "Senior Product Designer"]);
+    expect(result.message).toContain("Left out 3 new postings somewhere or at a level the profile doesn't take: see Skipped.");
+    const skipped = await prisma().agentCandidate.findMany({ where: { skipReason: { not: null } }, orderBy: { externalId: "asc" }, select: { externalId: true, skipReason: true } });
+    expect(skipped).toEqual([
+      { externalId: "intern", skipReason: "level" },
+      { externalId: "madrid", skipReason: "place" },
+      { externalId: "remote", skipReason: "remote" },
+    ]);
+    // They're in Positions all the same.
+    expect((await listLibrary({ ...DEFAULT_FILTERS, found: FOUND_BY_AGENT }, { now })).postings.map((entry) => entry.externalId).toSorted()).toEqual(["a", "b", "c", "intern", "madrid", "remote"]);
   });
 });

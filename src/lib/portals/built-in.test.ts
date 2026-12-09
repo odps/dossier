@@ -25,6 +25,15 @@ describe("the built-in portals", () => {
     expect(SOURCE_INFO.ARBEITSAGENTUR).toMatchObject({ countries: ["de"], keyUrl: null });
   });
 
+  it("add InfoJobs for Spain and the companies' boards everywhere (audit §3)", () => {
+    expect(SOURCE_INFO.INFOJOBS).toMatchObject({ name: "InfoJobs", countries: ["es"], radius: false, attribution: "Jobs by InfoJobs" });
+    for (const id of ["GREENHOUSE", "LEVER", "ASHBY"]) expect(SOURCE_INFO[id]).toMatchObject({ countries: null, keyUrl: null });
+    // InfoJobs' keys only ever go to its API, as basic access.
+    const infojobs = BUILT_IN_PORTALS.find((config) => config.id === "INFOJOBS")!;
+    expect(infojobs.hosts).toEqual(["api.infojobs.net"]);
+    expect(infojobs.basicAuth).toEqual({ user: "{fields.clientId}", password: "{fields.secret}" });
+  });
+
   it("link Adzuna's credit to its site for the posting's country, and to nowhere else", () => {
     expect(adzuna.credit.localHosts).toBe("www.adzuna.*");
     expect(attributionHref("ADZUNA", "https://www.adzuna.de/details/1")).toBe("https://www.adzuna.de");

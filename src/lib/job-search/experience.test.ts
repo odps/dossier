@@ -16,6 +16,18 @@ describe("the experience level of a posting (public issue 59)", () => {
     expect(experienceLevelOf(posting("Product Manager, leading our checkout team"))).toBeNull();
   });
 
+  it("knows Spanish levels in the title, with or without accents", () => {
+    for (const title of ["Becario/a de Marketing", "Prácticas en desarrollo web", "Estudiante en prácticas – Datos", "Trainee Consultor SAP"]) expect(experienceLevelOf(posting(title))).toBe("intern");
+    for (const title of ["Desarrollador Júnior", "Programador junior PHP"]) expect(experienceLevelOf(posting(title))).toBe("junior");
+    for (const title of ["Ingeniero Sénior de Datos", "Diseñador senior"]) expect(experienceLevelOf(posting(title))).toBe("senior");
+    for (const title of ["Responsable de Producto", "Jefe de Proyecto", "Jefa de equipo", "Director/a de Operaciones", "Directora financiera", "Tech Lead", "Ingeniero principal"]) {
+      expect(experienceLevelOf(posting(title))).toBe("lead");
+    }
+    // Words that only contain one aren't one.
+    expect(experienceLevelOf(posting("Técnico de practicantes externos"))).toBeNull();
+    expect(experienceLevelOf(posting("Desarrollador", "Al menos 3 años de experiencia"))).toBe("mid");
+  });
+
   it("reads the years asked for when the title doesn't say", () => {
     expect(yearsAskedFor("You bring 5+ years of experience in design.")).toBe(5);
     expect(yearsAskedFor("3-5 years' experience with React; 10 years ago we started")).toBe(3);

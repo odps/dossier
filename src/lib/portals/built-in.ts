@@ -1,8 +1,12 @@
 import { portalConfigSchema, type PortalConfig } from "./format";
 import adzuna from "./built-in/adzuna.json";
 import arbeitsagentur from "./built-in/arbeitsagentur.json";
+import ashby from "./built-in/ashby.json";
 import freehire from "./built-in/freehire.json";
+import greenhouse from "./built-in/greenhouse.json";
+import infojobs from "./built-in/infojobs.json";
 import jsearch from "./built-in/jsearch.json";
+import lever from "./built-in/lever.json";
 
 // The portals that come with Dossier (E22-2, #388): JSearch, Adzuna, FreeHire
 // and the Bundesagentur für Arbeit, as configs in the same format as any
@@ -11,8 +15,13 @@ import jsearch from "./built-in/jsearch.json";
 // repository is their one source (E23-1, S4a), and newer versions reach
 // installs through the catalog between releases. Their environment variables
 // are mapped in code, in src/lib/job-search/config.ts, never in the configs.
+//
+// This fork bundles four more (audit §3): InfoJobs, through its official API
+// with the user's own keys, which is this fork's own config (it uses
+// `basicAuth`, which the catalog's format doesn't have), and the catalog's
+// Greenhouse, Lever and Ashby, the companies' own boards, as they are there.
 
-export const BUILT_IN_PORTALS: readonly PortalConfig[] = [jsearch, adzuna, freehire, arbeitsagentur].map((config) => portalConfigSchema.parse(config));
+export const BUILT_IN_PORTALS: readonly PortalConfig[] = [jsearch, adzuna, infojobs, freehire, arbeitsagentur, greenhouse, lever, ashby].map((config) => portalConfigSchema.parse(config));
 
 const BY_ID = new Map(BUILT_IN_PORTALS.map((config) => [config.id, config]));
 

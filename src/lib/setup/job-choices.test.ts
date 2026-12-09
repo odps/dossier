@@ -29,5 +29,8 @@ describe("the setup guide's portals (E22-9)", () => {
   it("starts ticked only what's free, needs no note, and is for the kind of work", () => {
     expect(all.filter((entry) => startsTicked(entry, "tech")).map((entry) => entry.id)).toEqual(["FREEHIRE"]);
     expect(all.filter((entry) => startsTicked(entry, "any")).map((entry) => entry.id)).toEqual([]);
+    // Companies' boards need their names first.
+    const boards = { kinds: ["any"], consent: null, fields: [{ name: "boards", label: "Boards", type: "list" as const, value: "", max: 25, help: null }] };
+    expect(startsTicked(boards, "any")).toBe(false);
   });
 });
