@@ -28,6 +28,8 @@ export const OPENROUTER_SCORING_KEY: SecretKind = { purpose: "openrouter-scoring
 export const GOOGLE_TOKEN: SecretKind = { purpose: "google-token-encryption", associatedData: "dossier google token v1" };
 /** The Google OAuth client's secret, entered in Settings → Google. */
 export const GOOGLE_CLIENT_SECRET: SecretKind = { purpose: "google-client-secret-encryption", associatedData: "dossier google client secret v1" };
+/** (Xperia fork) The answers saved for application forms (src/lib/form-filler/saved.ts), diversity questions among them. */
+export const FORM_FILLER_ANSWERS: SecretKind = { purpose: "form-filler-answers-encryption", associatedData: "dossier form filler answers v1" };
 
 const VERSION = "v1";
 const IV_BYTES = 12;

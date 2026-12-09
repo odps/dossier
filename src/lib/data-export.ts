@@ -67,6 +67,9 @@ export const INSTALL_SETTINGS: readonly string[] = [
   // An import must never open the MCP connector's addresses on this server (#221), or let another app sign in (#281).
   "connectorEnabledAt",
   "connectorRedirects",
+  // (Xperia fork) The form filler's bookmarklet key and its saved answers, encrypted with this server's secret.
+  "formFillerGeneration",
+  "formFillerAnswersEnc",
 ];
 
 const date = z.iso.datetime().transform((value) => new Date(value));

@@ -10,6 +10,7 @@
     ".": {
       "entry": [
         "prisma/seed.ts",
+        "src/lib/form-filler/bookmarklet/main.ts",
         "prisma7.config.ts",
         "docker/studio-proxy.mjs",
         "playwright.readme.config.ts",

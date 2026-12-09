@@ -32,6 +32,7 @@ describe("NavLinks", () => {
       "Dashboard",
       "Applications",
       "Inbox",
+      "Form filler",
       "Positions",
       "Startups",
       "Agent",
@@ -51,6 +52,7 @@ describe("NavLinks", () => {
     expect(currentItem("/jobs")).toEqual(["Positions"]);
     expect(currentItem("/startups")).toEqual(["Startups"]);
     expect(currentItem("/usage")).toEqual(["Usage"]);
+    expect(currentItem("/tools/form-filler")).toEqual(["Form filler"]);
     expect(currentItem("/settings")).toEqual(["Settings"]);
   });
 

@@ -51,9 +51,17 @@ const nextConfig: NextConfig = {
       // Browsers ignore COOP over plain HTTP (except on localhost) and say so
       // in the console, so it's only sent behind HTTPS.
       {
-        source: "/:path*",
+        // (Xperia fork) Every page but /fill, which the form filler's
+        // bookmarklet opens from a career site: it has to keep its opener to
+        // talk to it with postMessage (src/lib/form-filler).
+        source: "/:path((?!fill$).*)",
         has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
         headers: [{ key: "Cross-Origin-Opener-Policy", value: "same-origin" }],
+      },
+      {
+        source: "/fill",
+        has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
+        headers: [{ key: "Cross-Origin-Opener-Policy", value: "unsafe-none" }],
       },
     ];
   },
