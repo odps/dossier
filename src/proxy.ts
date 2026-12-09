@@ -66,17 +66,29 @@ export async function proxy(request: NextRequest) {
  * that the browser sends) gets a session as if it had signed in here: the
  * cookie goes on the request, for the pages and actions that check it
  * themselves, and on the response. Only for a Dossier that listens on
- * 127.0.0.1 behind that gateway: anyone who can reach it directly could set
- * the header.
+ * 127.0.0.1 behind that gateway. On Android any app on the phone can reach
+ * 127.0.0.1, so when the gateway's key is known (DOSSIER_PROXY_SECRET, which
+ * the updater reads from a file only Termux can read) the header counts only
+ * with that key in X-HS-Proxy-Key.
  */
 async function trustedProxySession(request: NextRequest): Promise<NextResponse | null> {
   if (process.env.DOSSIER_TRUST_PROXY_AUTH !== "1" || !request.headers.get("x-auth-user")) return null;
+  const key = process.env.DOSSIER_PROXY_SECRET;
+  if (key && !sameKey(request.headers.get("x-hs-proxy-key") ?? "", key)) return null;
   const token = await encodeSession({ persistent: false }, sessionTokenOptions());
   request.cookies.set(SESSION_COOKIE, token);
   const response = pass(request);
   const https = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() === "https";
   response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", secure: https });
   return response;
+}
+
+/** Compares the gateway's key in constant time for keys of the same length. */
+function sameKey(given: string, key: string): boolean {
+  if (given.length !== key.length) return false;
+  let diff = 0;
+  for (let i = 0; i < key.length; i++) diff |= given.charCodeAt(i) ^ key.charCodeAt(i);
+  return diff === 0;
 }
 
 /**

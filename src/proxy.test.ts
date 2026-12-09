@@ -175,4 +175,19 @@ describe("proxy behind the homeserver's gateway", () => {
     const untrusted = await proxy(request("/profile", { headers: { "x-auth-user": "oscar" } }));
     expect(getRedirectUrl(untrusted)).toBe("http://localhost:3000/login?next=%2Fprofile");
   });
+
+  it("asks for the gateway's key when it's known", async () => {
+    vi.stubEnv("DOSSIER_TRUST_PROXY_AUTH", "1");
+    vi.stubEnv("DOSSIER_PROXY_SECRET", "k".repeat(64));
+    try {
+      const signedIn = (key?: string) =>
+        proxy(request("/profile", { headers: { "x-auth-user": "someone", ...(key === undefined ? {} : { "x-hs-proxy-key": key }) } }));
+      expect((await signedIn("k".repeat(64))).cookies.get(SESSION_COOKIE)?.value).toBeTruthy();
+      for (const key of [undefined, "", "k".repeat(63), "j".repeat(64)]) {
+        expect(getRedirectUrl(await signedIn(key))).toBe("http://localhost:3000/login?next=%2Fprofile");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
