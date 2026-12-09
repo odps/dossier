@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { demoProfile } from "@/lib/demo-profile";
 import { DEFAULT_WORKPLACE } from "@/lib/profile-workplace";
 
-import type { ChatCall } from "../provider";
+import { profileTerms } from "@/lib/scoring/questions";
+
+import { LONG_ANSWER_TOKENS, type ChatCall } from "../provider";
 import { MockProvider } from "../providers/mock";
 
 import { factorsFrom, scorePosting, SCORE_POSTING_VERSION } from "./score-posting";
@@ -81,5 +83,45 @@ describe("scorePosting (E25-1)", () => {
     expect(factors.requirements).toEqual([{ text: "5+ years of product design", mustHave: true, covered: false, evidence: null, skill: null }]);
     expect(factors.work.value).toBe(1);
     expect(factors.education.value).toBe(0);
+  });
+
+  it("asks whether a line is partly shown, and keeps it with its evidence (Xperia)", async () => {
+    const provider = new MockProvider({
+      reply: () => ({
+        ...answer,
+        requirements: [
+          { line: 0, kind: "must", covered: false, partly: true, evidence: "4 years of paid work", skill: "" },
+          // Partly means nothing once it's covered.
+          { line: 1, kind: "nice", covered: true, partly: true, evidence: "Dutch (native)", skill: "Dutch" },
+        ],
+      }),
+    });
+    const { data } = await scorePosting(provider, input, options);
+    expect(data.requirements).toEqual([
+      { text: "5+ years of product design", mustHave: true, covered: false, evidence: "4 years of paid work", skill: null, partial: true },
+      { text: "Dutch is a plus", mustHave: false, covered: true, evidence: "Dutch (native)", skill: "Dutch" },
+    ]);
+    expect(sent(provider).system).toMatch(/partly: when not covered, true if the profile shows part of it: somewhat fewer years than asked \(4 where it says 5\+/);
+    expect(sent(provider).maxTokens).toBe(LONG_ANSWER_TOKENS);
+  });
+
+  it("judges the salary only against an expectation the profile gives (Xperia)", async () => {
+    const below = { ...answer, salary: { fit: "below" as const, reason: "It pays €40,000; you expect €55,000." } };
+    // No expectation in the profile: whatever the model says, the pay isn't judged.
+    const without = await scorePosting(new MockProvider({ reply: () => below }), input, options);
+    expect(without.data).not.toHaveProperty("salary");
+
+    const expecting = { ...profile, data: { ...profile.data, basics: { ...profile.data.basics, salaryExpectationMin: 55_000, salaryExpectationCurrency: "EUR" } } };
+    const provider = new MockProvider({ reply: () => below });
+    const { data } = await scorePosting(provider, { ...input, profile: expecting }, options);
+    expect(data.salary).toEqual({ fit: "below", reason: "It pays €40,000; you expect €55,000." });
+    expect(sent(provider).messages[0].content).toMatch(/"salaryExpectation": \{\s+"salaryExpectationMin": 55000,\s+"salaryExpectationCurrency": "EUR"\s+\}/);
+    expect(sent(provider).system).toMatch(/salary: only when candidate.salaryExpectation is given/);
+  });
+
+  it("reads the profile's work permit and driving licence when it has them (Xperia)", () => {
+    const data = { ...profile.data, basics: { ...profile.data.basics, workPermit: "EU citizen", drivingLicence: "" } };
+    expect(profileTerms(data)).toEqual({ workPermit: "EU citizen" });
+    expect(profileTerms(profile.data)).toEqual({});
   });
 });

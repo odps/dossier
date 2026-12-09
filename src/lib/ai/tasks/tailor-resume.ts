@@ -7,8 +7,10 @@ import { customSectionUnits } from "@/lib/custom-section-units";
 import { certificationLabel, resumeCertifications, resumeCustomSections, resumePublications, sameName, type ProfileData } from "@/lib/profile";
 import { lineText } from "@/lib/changed-lines";
 import { inEditorOrder, skillsText } from "@/lib/skill-groups";
+import { isBulletUnit } from "@/lib/unit-text";
 
-import { guardSources, guardUnits } from "../fact-guard";
+import { checkFacts, guardSources, guardUnits, type FactSources } from "../fact-guard";
+import { LONG_ANSWER_TOKENS } from "../provider";
 
 import {
   applicationFacts,
@@ -16,7 +18,9 @@ import {
   CREATIVITY,
   jobForPrompt,
   languageRule,
+  NO_CLICHES,
   NO_EM_DASHES,
+  POSTING_TERMS,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -27,13 +31,15 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const TAILOR_RESUME_VERSION = "tailor-resume@10";
+const TAILOR_RESUME_VERSION = "tailor-resume@11";
 
 /** A bullet, and which requirements it serves (E30-4); a plain line from a model that leaves them out. */
 // Nullable as well as optional: strict JSON schemas (zodResponseFormat) refuse a field that's only optional.
 const bulletSchema = z.union([z.string(), z.object({ text: z.string(), serves: z.array(z.number().int()).nullable().optional() })]);
 
 const answerSchema = z.object({
+  /** The line under the name, for this job (Xperia); the profile's own when missing. */
+  headline: z.string().nullable().optional(),
   summary: z.string(),
   /** The requirements the summary serves (E30-4). */
   summaryServes: z.array(z.number().int()).nullable().optional(),
@@ -44,10 +50,12 @@ const answerSchema = z.object({
   education: z.array(z.object({ id: z.string(), notes: z.string() })),
 });
 
-const INSTRUCTIONS = `You tailor a candidate's resume to one job, as JSON.
+const INSTRUCTIONS = `You tailor a candidate's resume to one job, as JSON, the way a senior recruiter would want to read it.
 
+- headline: the line under the candidate's name. The job's own title (e.g. "Senior Product Designer") when the profile shows the candidate does that work at that level; otherwise the profile's headline, moved toward the job only as far as the profile backs it. A title, maybe with one specialism the profile shows ("Product Designer · Design Systems"), never a sentence.
 - summary: 2–3 sentences in the first person without "I" at the start of every sentence, about the candidate as this job would see them.
-- roles: every role from the profile, by id, with 2–5 bullets each, volunteering too. Lead with what this job cares about, keep each bullet to one line, and start with a verb.
+- roles: every role from the profile, by id, with 2–5 bullets each, volunteering too. Lead with what this job cares about, keep each bullet to one line, and start with a verb. Put the measurable result first when the profile gives one (a number, a scale, an outcome), then how: "Grew the app to 120k users by…" rather than "Designed the app, which grew to 120k users". Never invent a number to have one.
+- Older roles matter less: a role listed under "Roles that ended more than 10 years ago" gets 1–2 bullets, unless it's the closest the candidate has to this job.
 - projects: every project from the profile, by id, with 1–3 bullets each, written like the roles' bullets: what was built and what it shows that this job cares about.
 - skills: the candidate's own skills, most relevant to this job first. Copy their names exactly; you may leave out ones that don't help.
 - education: every entry by id, with its notes shortened or left empty.
@@ -64,10 +72,12 @@ export type TailorInput = {
   posting: string;
   /** Keep the profile's order of skills, set by hand, instead of the most relevant first (public issue 62). */
   keepSkillOrder?: boolean;
+  /** For which roles are old; today by default. */
+  today?: Date;
 };
 
 /** APP-4: the tailored resume as units (summary, each role, each project, skills, each degree, each certification, each publication, languages). */
-export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false }, options) => {
+export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false, today = new Date() }, options) => {
   const answer = await provider.complete({
     task: "tailor-resume",
     system: system(
@@ -77,6 +87,8 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
       candidateFacts(profile, facts),
       CREATIVITY[options.creativity],
       languageRule(options.language),
+      POSTING_TERMS,
+      NO_CLICHES,
       UNTRUSTED_POSTING,
       NO_EM_DASHES,
     ),
@@ -85,6 +97,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
         role: "user",
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
+          olderRoles(profile, today),
           `The job:\n${jobForPrompt(extracted, match, { numbered: true })}`,
           applicationFacts(facts),
         ]
@@ -95,16 +108,64 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
     schema: answerSchema,
     schemaName: "tailored_resume",
     creativity: options.creativity,
+    // Every role's bullets with what they serve: a long answer for a long career.
+    maxTokens: LONG_ANSWER_TOKENS,
     signal: options.signal,
   });
   // The languages line in the resume's language: the chosen one, or the posting's.
   const units = resumeUnits(profile, answer, documentLabels(options.language ?? extracted.language), { keepSkillOrder, requirements: requirementTexts(extracted, match) });
-  // E6-6: in strict mode, note what the profile and posting don't back.
-  return {
-    data: options.strict ? guardUnits(units, guardSources(profile, extracted, posting, facts)) : units,
-    promptVersion: TAILOR_RESUME_VERSION,
-  };
+  if (!options.strict) return { data: units, promptVersion: TAILOR_RESUME_VERSION };
+  // E6-6: in strict mode, what the posting asks for and the profile doesn't show comes out
+  // (Xperia), and what else the profile doesn't back is noted.
+  const sources = guardSources(profile, extracted, posting, facts, today);
+  return { data: guardUnits(withoutUnsupported(units, profile, sources), sources), promptVersion: TAILOR_RESUME_VERSION };
 };
+
+/** Roles count as old after this many years. */
+const OLD_ROLE_YEARS = 10;
+
+/** The roles that ended more than ten years ago, by id, for fewer bullets; null when none did. */
+export function olderRoles(profile: ProfileData, today = new Date()): string | null {
+  const cutoff = today.getFullYear() * 12 + today.getMonth() - OLD_ROLE_YEARS * 12;
+  const old = profile.experience.filter((entry) => !entry.current && entry.endYear !== null && entry.endYear * 12 + ((entry.endMonth ?? 12) - 1) < cutoff);
+  return old.length > 0 ? `Roles that ended more than ${OLD_ROLE_YEARS} years ago: ${old.map((entry) => entry.id).join(", ")}.` : null;
+}
+
+/** A text's sentences, for taking one out. */
+const sentences = (text: string) => text.split(/(?<=[.!?])\s+/).filter((sentence) => sentence.trim());
+
+/**
+ * The resume without claims of what the posting asks for and the profile
+ * doesn't show (Xperia): a bullet that makes one is left out, and a summary
+ * sentence too; a role, project, degree or summary with nothing left goes back
+ * to the profile's own words, which are true by definition, and a headline to
+ * the profile's.
+ */
+export function withoutUnsupported(units: Unit[], profile: ProfileData, sources: FactSources): Unit[] {
+  const supported = (text: string) => checkFacts(text, sources).unsupported.length === 0;
+  return units.flatMap((unit): Unit[] => {
+    if (["skills", "languages"].includes(unit.id) || supported(unit.text)) return [unit];
+    if (unit.id === "headline") return profile.basics.headline.trim() ? [{ id: unit.id, label: unit.label, text: profile.basics.headline.trim() }] : [];
+    const bullets = isBulletUnit(unit.id);
+    const kept = (bullets ? unit.text.split("\n") : sentences(unit.text)).filter(supported);
+    if (kept.length === 0) return [{ id: unit.id, label: unit.label, text: ownText(unit.id, profile) }];
+    const text = kept.join(bullets ? "\n" : " ");
+    // What the kept lines serve stays (E30-4); a summary's one entry is the whole of it, now shorter.
+    const lines = new Set(kept.map(lineText));
+    const serves = bullets ? unit.serves?.filter((entry) => lines.has(entry.line)) : unit.serves?.map((entry) => ({ ...entry, line: lineText(text) }));
+    return [{ id: unit.id, label: unit.label, text, ...(serves && serves.length > 0 ? { serves } : {}) }];
+  });
+}
+
+/** The profile's own words for a written unit; empty for one it has none for. */
+function ownText(unitId: string, profile: ProfileData): string {
+  const id = unitId.slice(unitId.indexOf(":") + 1);
+  if (unitId === "summary") return profile.basics.summary.trim();
+  if (unitId.startsWith("experience:")) return profile.experience.find((entry) => entry.id === id)?.bullets.trim() ?? "";
+  if (unitId.startsWith("project:")) return profile.projects.find((entry) => entry.id === id)?.bullets.trim() ?? "";
+  if (unitId.startsWith("education:")) return profile.education.find((entry) => entry.id === id)?.notes.trim() ?? "";
+  return "";
+}
 
 /**
  * Turns the answer into units, trusting nothing: unknown roles, projects and
@@ -135,7 +196,10 @@ export function resumeUnits(
   const kept = [...new Set(answer.skills.flatMap((name) => profile.skills.find((skill) => sameName(skill.name, name)) ?? []))];
   // In the profile's order when the user set one (public issue 62), else as the model ranked them.
   const skills = keepSkillOrder ? inEditorOrder(profile.skills).filter((skill) => kept.includes(skill)) : kept;
+  const headline = answer.headline?.trim() ?? "";
   const units: Unit[] = [
+    // The line under the name, for this job (Xperia); without one, the page shows the profile's.
+    ...(headline ? [{ id: "headline", label: "Headline", text: headline }] : []),
     {
       id: "summary",
       label: "Summary",

@@ -83,6 +83,13 @@ const TEMPERATURES: Record<Creativity, number> = {
 const DEFAULT_MAX_TOKENS = 4096;
 
 /**
+ * For tasks whose answer can be long: a profile from a two- or three-page
+ * resume, a tailored resume with every role, a score with a line per
+ * requirement. 4,096 tokens cut those off mid-answer.
+ */
+export const LONG_ANSWER_TOKENS = 12_000;
+
+/**
  * Shared behaviour: timeouts, cancellation, error mapping, JSON validation.
  * Implementations only send one chat call and list models.
  */

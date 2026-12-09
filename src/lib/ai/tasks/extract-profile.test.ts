@@ -116,6 +116,8 @@ describe("extractProfile (E4-10)", () => {
     expect(call.json?.name).toBe("extracted_profile");
     // Reading needs no long think before answering.
     expect(call.effort).toBe("low");
+    // A two- or three-page resume fits in the answer (Xperia).
+    expect(call.maxTokens).toBe(12_000);
   });
 
   it("leaves out a year, a street or a country the file doesn't say, and says so (#371)", async () => {
@@ -148,7 +150,7 @@ describe("extractProfile (E4-10)", () => {
   it("checks the answer: dates in range, levels, one of each skill, and names looked up in the resume", async () => {
     const provider = new MockProvider({ reply: () => answer });
     const { data, promptVersion } = await extractProfile(provider, { resume: RESUME, today: new Date("2026-09-29") }, options);
-    expect(promptVersion).toBe("extract-profile@7");
+    expect(promptVersion).toBe("extract-profile@8");
     // The levels are guessed, put in order, and shown to confirm (E24-3).
     expect(data.levels).toEqual({ from: "senior", to: "lead" });
     expect(data.basics).toEqual({

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { addUp, FACTORS, fitLines, type Breakdown, type FactorAnswers } from "@/lib/scoring/factors";
+import { addUp, FACTORS, fitLines, SALARY_FITS, type Breakdown, type FactorAnswers } from "@/lib/scoring/factors";
 
 // How well a posting fits a profile (#208, E16-2, E25): a score, with why.
 // Shared by Positions, New application and the Agent screen. A score from the
@@ -16,8 +16,10 @@ export type PostingFit = {
 };
 
 /** A scoring model's answers, added up (E25-1), with the breakdown also as plain lines. */
-export function fitFromAnswers(answers: FactorAnswers): PostingFit {
-  const { score, breakdown } = addUp(answers);
+export function fitFromAnswers(answers: FactorAnswers, { aiInstructions = [] }: { aiInstructions?: string[] } = {}): PostingFit {
+  const { score, breakdown: added } = addUp(answers);
+  // Lines of the posting aimed at AI tools (Xperia) don't change the score, but they're worth seeing.
+  const breakdown = aiInstructions.length > 0 ? { ...added, aiInstructions } : added;
   return { score, ...fitLines(breakdown), breakdown };
 }
 
@@ -27,7 +29,11 @@ const factorIds = FACTORS.map((factor) => factor.id) as [Breakdown["factors"][nu
 export const breakdownSchema = z.object({
   factors: z.array(z.object({ factor: z.enum(factorIds), points: z.number(), max: z.number(), reason: z.string() })),
   cap: z.object({ at: z.number(), reason: z.string() }).nullable(),
-  requirements: z.array(z.object({ text: z.string(), mustHave: z.boolean(), covered: z.boolean(), evidence: z.string().nullable(), skill: z.string().nullable().optional() })),
+  requirements: z.array(
+    z.object({ text: z.string(), mustHave: z.boolean(), covered: z.boolean(), evidence: z.string().nullable(), skill: z.string().nullable().optional(), partial: z.boolean().optional() }),
+  ),
+  salary: z.object({ fit: z.enum(SALARY_FITS), reason: z.string() }).optional(),
+  aiInstructions: z.array(z.string()).optional(),
 });
 
 export const breakdownOf = (stored: unknown): Breakdown | null => breakdownSchema.nullable().catch(null).parse(stored ?? null);

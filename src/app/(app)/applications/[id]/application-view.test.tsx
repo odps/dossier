@@ -491,7 +491,15 @@ describe("editing a unit (E8-3)", () => {
     render(<ApplicationView {...props} resume={{ units, theme: theme("editorial") }} />);
     const marker = screen.getByRole("button", { name: "Check this: “40%”, “2019”" });
     await user.click(marker);
-    expect(screen.getByText(/I couldn't find “40%”, “2019” in your profile or the posting/)).toBeInTheDocument();
+    expect(screen.getByText(/I couldn.t find “40%”, “2019” in your profile./)).toBeInTheDocument();
+  });
+
+  it("marks more strongly what the posting asks for and the profile doesn't show (Xperia)", async () => {
+    const user = userEvent.setup();
+    const units = demoResumeUnits().map((unit) => (unit.id === "summary" ? { ...unit, unverified: ["Kubernetes"], unsupported: ["Kubernetes"] } : unit));
+    render(<ApplicationView {...props} resume={{ units, theme: theme("editorial") }} />);
+    await user.click(screen.getByRole("button", { name: "Check this: “Kubernetes”" }));
+    expect(screen.getByText(/The posting asks for “Kubernetes”, but your profile doesn.t show it/)).toBeInTheDocument();
   });
 });
 

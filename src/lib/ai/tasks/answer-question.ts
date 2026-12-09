@@ -6,15 +6,18 @@ import {
   applicationFacts,
   jobForPrompt,
   languageRule,
-  MAX_POSTING_CHARACTERS,
   NO_EM_DASHES,
+  postingForPrompt,
   profileForPrompt,
   system,
   UNTRUSTED_POSTING,
   type Task,
 } from "./prompt-parts";
 
-export const ANSWER_QUESTION_VERSION = "answer-question@1";
+const ANSWER_QUESTION_VERSION = "answer-question@2";
+
+/** Whether a message was written by Ask, in this version or an earlier one. */
+export const isAnswerVersion = (writtenWith: string | null | undefined) => /^answer-question@\d+$/.test(writtenWith ?? "");
 
 // Ask in an application's composer (E30-10, AP5, public issue 132): a
 // question about the job and how the candidate fits it, answered from the
@@ -54,7 +57,8 @@ export const answerQuestion: Task<QuestionInput, string> = async (provider, { qu
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           `The job:\n${jobForPrompt(extracted, null)}`,
-          posting.trim() && `The posting as pasted:\n${posting.slice(0, MAX_POSTING_CHARACTERS)}`,
+          // Marked as material to read, like every task's posting (Xperia).
+          posting.trim() && `The posting as pasted:\n${postingForPrompt(posting)}`,
           applicationFacts(facts),
         ]
           .filter(Boolean)

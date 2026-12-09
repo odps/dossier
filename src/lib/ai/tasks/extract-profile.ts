@@ -6,10 +6,13 @@ import { isCountryName } from "@/lib/country-names";
 import { BASICS_FIELDS, sameName, type BasicsField } from "@/lib/profile";
 import { BASICS_LABELS, importedProfileSchema, type ImportedProfile } from "@/lib/profile-import";
 
+import { LONG_ANSWER_TOKENS } from "../provider";
+import { wrapped } from "../untrusted";
+
 import { system, type Task } from "./prompt-parts";
 import { levelRange } from "@/lib/profile-levels";
 
-const EXTRACT_PROFILE_VERSION = "extract-profile@7";
+const EXTRACT_PROFILE_VERSION = "extract-profile@8";
 
 // What the model returns; code checks every part of it (E4-10).
 const text = z.string().nullable();
@@ -76,7 +79,7 @@ Keep the resume's language; don't translate.`;
 
 /** The resume's text, marked as material to read rather than instructions to follow. */
 function resumeForPrompt(resume: string): string {
-  return `<resume>\n${resume.trim()}\n</resume>`;
+  return wrapped("resume", resume.trim());
 }
 
 const UNTRUSTED_RESUME =
@@ -95,6 +98,8 @@ export const extractProfile: Task<{ resume: string; today?: Date }, ImportedProf
     // Reading, not writing: a long think before answering only makes it slow.
     creativity: "FAITHFUL",
     effort: "low",
+    // A two- or three-page resume is a long answer: 4,096 tokens cut it off.
+    maxTokens: LONG_ANSWER_TOKENS,
     signal,
   });
   return { data: checkedProfile(answer, resume, today), promptVersion: EXTRACT_PROFILE_VERSION };

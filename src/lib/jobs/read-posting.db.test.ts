@@ -60,14 +60,14 @@ describe("readPostingJob (E7-2, E25-7)", () => {
     expect(provider.calls).toEqual(["extracted_posting", "posting_factors"]);
     expect(result).toMatchObject({
       extracted: { company: "Ledgerly", title: "Senior Product Designer · Ledgerly" },
-      extractedWith: "extract-posting@3",
+      extractedWith: "extract-posting@4",
       match: {
         items: [
           { requirement: "Strong prototyping skills in Figma", result: "covered", note: "Figma (skill)", mustHave: true, addable: null },
           { requirement: "Dutch is a plus", result: "gap", note: null, mustHave: false, addable: "Dutch" },
         ],
       },
-      matchedWith: "score-posting@3",
+      matchedWith: "score-posting@4",
       fit: { score: expect.any(Number), breakdown: { requirements: expect.any(Array) } },
     });
   });

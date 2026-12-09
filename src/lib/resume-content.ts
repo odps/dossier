@@ -263,6 +263,8 @@ export function resumeContent(
         return entry ? [{ entry, text: unit.text }] : [];
       });
 
+    // The headline written for this job (Xperia), or the profile's for a resume without one.
+    content.headline = text("headline").trim() || content.headline;
     content.summary = text("summary").trim();
     content.skills = text("skills").trim();
     content.languages = text("languages").trim();

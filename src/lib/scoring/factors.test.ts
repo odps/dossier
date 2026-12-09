@@ -89,3 +89,50 @@ describe("the breakdown as lines", () => {
     });
   });
 });
+
+describe("partly shown requirements (Xperia)", () => {
+  const partly = (text: string, mustHave = true): RequirementAnswer => ({ text, mustHave, covered: false, evidence: "4 years of paid work", partial: true });
+
+  it("counts half of a requirement's weight, and says how many are partly shown", () => {
+    expect(requirementsValue([partly("5+ years"), must("Figma")])).toBe(0.75);
+    expect(requirementsValue([partly("Dutch", false), nice("German", false)])).toBe(0.25);
+    expect(addUp(answers({ requirements: [partly("5+ years"), must("Figma"), nice("Dutch")] })).breakdown.factors[0].reason).toBe(
+      "You show 1 of 2 must-haves (1 more partly) and 1 of 1 nice-to-have.",
+    );
+  });
+
+  it("doesn't cap one partly shown must-have, but counts two as one missing and four as two", () => {
+    const many = Array.from({ length: 9 }, (_, index) => must(`skill ${index}`));
+    expect(addUp(answers({ requirements: [partly("5+ years of product design"), ...many] })).breakdown.cap).toBeNull();
+    const two = addUp(answers({ requirements: [partly("5+ years"), partly("Kubernetes"), ...many] }));
+    expect(two.score).toBe(69);
+    expect(two.breakdown.cap?.reason).toBe("“5+ years” and “Kubernetes” are must-haves you only partly show.");
+    const mixed = addUp(answers({ requirements: [must("Go", false), partly("5+ years"), ...many] }));
+    expect(mixed.breakdown.cap?.reason).toBe("“Go” is a must-have you don't show, and “5+ years” one you only partly show.");
+    const short = addUp(answers({ requirements: [must("Go", false), partly("5+ years"), partly("AWS"), ...many] }));
+    expect(short.score).toBe(49);
+    expect(short.breakdown.cap?.reason).toBe("1 must-have you don't show and 2 you only partly show: “Go”, “5+ years” and “AWS”.");
+  });
+
+  it("names them as partly shown among the red flags", () => {
+    const { breakdown } = addUp(answers({ requirements: [partly("5+ years"), partly("Kubernetes"), must("Figma")] }));
+    expect(fitLines(breakdown).redFlags).toEqual(["Capped at 69: “5+ years” and “Kubernetes” are must-haves you only partly show.", "Partly: 5+ years", "Partly: Kubernetes"]);
+  });
+});
+
+describe("salary (Xperia)", () => {
+  it("caps a posting that pays less than the profile expects at 59, and says so", () => {
+    const below = addUp(answers({ salary: { fit: "below", reason: "It pays €40,000; you expect €55,000." } }));
+    expect(below.score).toBe(59);
+    expect(below.breakdown.cap).toEqual({ at: 59, reason: "The posting pays less than this profile expects." });
+    expect(below.breakdown.salary).toEqual({ fit: "below", reason: "It pays €40,000; you expect €55,000." });
+    expect(fitLines(below.breakdown).reasons.at(-1)).toBe("Salary: It pays €40,000; you expect €55,000.");
+  });
+
+  it("changes nothing when it fits or can't be told", () => {
+    expect(addUp(answers({ salary: { fit: "fits", reason: "It pays enough." } })).score).toBe(100);
+    const unknown = addUp(answers({ salary: { fit: "unknown", reason: "" } }));
+    expect(unknown.score).toBe(100);
+    expect(unknown.breakdown).not.toHaveProperty("salary");
+  });
+});

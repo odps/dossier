@@ -5,12 +5,28 @@ import {
   editsSchema,
   extractedSchema,
   matchSchema,
+  matchFromRequirements,
   matchScore,
   unitsSchema,
   type Match,
 } from "./application-data";
 
+describe("matchFromRequirements (Xperia)", () => {
+  it("makes a partly shown requirement a partial match, with what shows it", () => {
+    expect(matchFromRequirements([{ text: "5+ years", mustHave: true, covered: false, evidence: "4 years of paid work", partial: true }]).items[0]).toMatchObject({
+      result: "partial",
+      note: "4 years of paid work",
+      mustHave: true,
+    });
+  });
+});
+
 describe("JSON column schemas", () => {
+  it("keeps what's unsupported on a unit", () => {
+    const unit = { id: "summary", label: "Summary", text: "Ran Kubernetes.", unverified: ["Kubernetes"], unsupported: ["Kubernetes"] };
+    expect(unitsSchema.parse([unit])).toEqual([unit]);
+  });
+
   it("accepts units in order and rejects duplicate ids", () => {
     const units = [
       { id: "summary", label: "Summary", text: "Product designer…" },

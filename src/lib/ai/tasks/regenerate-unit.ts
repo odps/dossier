@@ -14,10 +14,14 @@ import {
   applicationFacts,
   candidateFacts,
   COVER_LETTER_APPROACH,
+  addressRule,
   CREATIVITY,
   jobForPrompt,
   languageRule,
+  NO_CLICHES,
   NO_EM_DASHES,
+  POSTING_TERMS,
+  postingAddress,
   profileForPrompt,
   system,
   truthfulness,
@@ -25,7 +29,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const REGENERATE_UNIT_VERSION = "regenerate-unit@6";
+const REGENERATE_UNIT_VERSION = "regenerate-unit@7";
 
 /** What the letter's frame parts are, for the model (E8-11). */
 const FRAME_PARTS: Record<string, string> = {
@@ -33,6 +37,12 @@ const FRAME_PARTS: Record<string, string> = {
     "It's the letter's greeting: the salutation before the first paragraph, usual for a letter in its language, with its punctuation, to the contact person the posting names, else the hiring team.",
   recipient:
     "It's the letter's address block, one line per line: who it's for (the company's hiring team, or the contact person the posting names, at the company), then the place if the job has one.",
+};
+
+/** What the resume's parts that aren't bullets are, for the model (Xperia). */
+const RESUME_PARTS: Record<string, string> = {
+  headline:
+    "It's the line under the candidate's name: the job's own title when the profile shows the candidate does that work at that level, otherwise the profile's headline moved toward the job only as far as the profile backs it. A title, maybe with one specialism, never a sentence.",
 };
 
 /** What the email's parts are, for the model. */
@@ -87,10 +97,14 @@ export const regenerateUnit: Task<RegenerateInput, Unit> = async (provider, inpu
       kind !== DocumentKind.RESUME && `Tone: ${TONES[tone].label}. ${TONES[tone].description}`,
       kind === DocumentKind.COVER_LETTER && FRAME_PARTS[unit.id],
       kind === DocumentKind.EMAIL && EMAIL_PARTS[unit.id],
+      kind === DocumentKind.RESUME && RESUME_PARTS[unit.id],
+      kind === DocumentKind.RESUME && POSTING_TERMS,
+      kind !== DocumentKind.RESUME && addressRule(postingAddress(posting)),
       truthfulness(options.strict),
       candidateFacts(profile, facts),
       CREATIVITY[options.creativity],
       languageRule(options.language),
+      NO_CLICHES,
       UNTRUSTED_POSTING,
       NO_EM_DASHES,
     ),
@@ -123,7 +137,7 @@ export const regenerateUnit: Task<RegenerateInput, Unit> = async (provider, inpu
       options.strict && !isFrameUnit(unit.id)
         ? // The email's greeting names its recipient, from the posting or typed in by the user.
           guardUnits([updated], guardSources(profile, extracted, kind === DocumentKind.EMAIL ? [posting, emailParts(document).to].join("\n") : posting, facts))[0]
-        : { ...updated, unverified: undefined },
+        : { ...updated, unverified: undefined, unsupported: undefined },
     promptVersion: REGENERATE_UNIT_VERSION,
   };
 };

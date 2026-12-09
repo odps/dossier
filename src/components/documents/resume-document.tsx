@@ -272,7 +272,11 @@ export function ResumeDocument({ theme, profile, paper, layout, sections = DEFAU
   const title = (
     <>
       <h1 className={styles.name}>{content.name}</h1>
-      {content.headline && <p className={styles.headline}>{content.headline}</p>}
+      {/* A headline written for the job (Xperia) is a part of its own, edited like the rest. */}
+      {content.headline &&
+        (options.units?.some((unit) => unit.id === "headline")
+          ? renderUnit({ id: "headline", children: <p className={styles.headline}>{content.headline}</p> })
+          : <p className={styles.headline}>{content.headline}</p>)}
       {!resolved.split && content.contacts.length > 0 && <ContactLine items={content.contacts} />}
     </>
   );

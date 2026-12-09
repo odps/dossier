@@ -4,7 +4,7 @@ import { demoProfile } from "@/lib/demo-profile";
 
 import sample from "../../../prisma/seed/prototype-sample.json";
 
-import { factSources, guardSources, guardUnits, sourcesFor, unverifiedFacts } from "./fact-guard";
+import { askedTerms, checkFacts, factSources, guardSources, guardUnits, sourcesFor, unverifiedFacts, withContext } from "./fact-guard";
 
 const profile = demoProfile();
 const extracted = {
@@ -81,6 +81,112 @@ describe("the fact guard (E6-6)", () => {
     expect(unverifiedFacts(claim, sourcesFor(profile, extracted, sample.ledgerly.posting, 11))).toEqual(["Klarna", "Config"]);
     expect(unverifiedFacts(claim, sourcesFor(told, extracted, sample.ledgerly.posting, 11))).toEqual(["Config"]);
     expect(unverifiedFacts(claim, guardSources(told, extracted, sample.ledgerly.posting, ["I gave a talk at Config last year."]))).toEqual([]);
+  });
+});
+
+const requirement = (text: string, skill: string | null = null, kind: "skill" | "years" | "language" | "other" = "skill") => ({
+  text,
+  kind,
+  skill: kind === "language" ? null : skill,
+  years: kind === "years" ? Number(/\d+/.exec(text)?.[0] ?? 0) : null,
+  language: kind === "language" ? skill : null,
+});
+const asking = {
+  ...extracted,
+  requirements: [
+    requirement("5+ years of product design", null, "years"),
+    requirement("Runs Kubernetes in production", "Kubernetes"),
+    requirement("Stakeholder management across teams", "Stakeholder management"),
+    requirement("Strong prototyping skills in Figma", "Figma"),
+    requirement("Accessibility know-how (WCAG 2.2)", "Accessibility"),
+    requirement("Comfortable with IT support tickets", "IT"),
+    requirement("Certified Scrum Master", "Scrum"),
+  ],
+};
+const posting = `${sample.ledgerly.posting}\n- Runs Kubernetes in production\n- Stakeholder management across teams\n- Certified Scrum Master`;
+const strict = sourcesFor({ ...profile, certifications: [] }, asking, posting, 11);
+const facts = (text: string) => checkFacts(text, strict);
+
+describe("the fact guard with the profile as the ground truth", () => {
+  it("flags what the posting asks for when the text claims it and the profile doesn't show it", () => {
+    expect(facts("Led the migration to Kubernetes at Northwind Logistics.")).toEqual({ unverified: ["Kubernetes"], unsupported: ["Kubernetes"] });
+    // Lowercase too: not only capitalised words are claims.
+    expect(facts("Led the migration to kubernetes.")).toEqual({ unverified: ["Kubernetes"], unsupported: ["Kubernetes"] });
+    expect(facts("Known for strong stakeholder management.").unsupported).toEqual(["Stakeholder management"]);
+    // The posting's "certified" doesn't back the candidate's.
+    expect(facts("A certified Scrum practitioner.")).toEqual({ unverified: ["certified", "Scrum"], unsupported: ["Scrum"] });
+  });
+
+  it("lets through what the profile shows, in the posting's words", () => {
+    expect(facts("Prototyped every flow in Figma and built the design system.")).toEqual({ unverified: [], unsupported: [] });
+    const told = sourcesFor({ ...profile, facts: [{ id: "f1", text: "I ran stakeholder management for the carrier portal and our K8s clusters." }] }, asking, posting, 11);
+    expect(checkFacts("Known for stakeholder management and running Kubernetes.", told)).toEqual({ unverified: [], unsupported: [] });
+    // JS in the profile backs the posting's JavaScript.
+    const js = sourcesFor({ ...profile, skills: [...profile.skills, { id: "js", name: "JS", group: "" }] }, { ...asking, requirements: [requirement("Modern JavaScript", "JavaScript")] }, posting, 11);
+    expect(checkFacts("Built the portal in JavaScript.", js).unverified).toEqual([]);
+  });
+
+  it("says nothing when a sentence admits the gap, in English or Spanish", () => {
+    expect(facts("I haven't run Kubernetes in production yet, but I pick things up fast.")).toEqual({ unverified: [], unsupported: [] });
+    expect(facts("Aún no he trabajado con Kubernetes, pero aprendo rápido.")).toEqual({ unverified: [], unsupported: [] });
+    expect(facts("No tengo experiencia directa en gestión de stakeholders.").unsupported).toEqual([]);
+  });
+
+  it("matches short terms as written, so everyday words aren't claims", () => {
+    expect(facts("I made it work for 4,000+ dispatchers.").unverified).toEqual([]);
+    expect(facts("Handled IT support for the studio.").unsupported).toEqual(["IT"]);
+  });
+
+  it("still lets the posting's own names and numbers through, but not the numbers it asks for", () => {
+    expect(facts("I'd love to help Ledgerly's payments team in Amsterdam, 3 days in office.").unverified).toEqual([]);
+    expect(facts("Over 5 years of product design.").unverified).toEqual(["5"]);
+    expect(facts("Eleven years of design.").unverified).toEqual([]);
+  });
+
+  it("reads the requirements' skills, languages and tool-like words", () => {
+    const terms = askedTerms([
+      requirement("Experience with AWS, CI/CD and Node.js on B2B tools", "DevOps"),
+      requirement("Dutch is a plus", "Dutch", "language"),
+      requirement("e.g. good taste", null, "other"),
+    ]);
+    expect(terms.map((term) => term.term)).toEqual(["DevOps", "AWS", "CI/CD", "Node.js", "B2B", "Dutch"]);
+  });
+
+  it("checks a headline's job title against the profile, not the posting", () => {
+    expect(guardUnits([{ id: "headline", label: "Headline", text: "Senior Payments Designer" }], strict)[0].unverified).toEqual(["Payments"]);
+    expect(guardUnits([{ id: "summary", label: "Summary", text: "Keen on Ledgerly's Payments team." }], strict)[0].unverified).toBeUndefined();
+  });
+
+  it("marks what's unsupported on the unit", () => {
+    expect(guardUnits([{ id: "experience:e1", label: "Northwind Logistics role", text: "Migrated the portal to Kubernetes" }], strict)[0]).toMatchObject({
+      unverified: ["Kubernetes"],
+      unsupported: ["Kubernetes"],
+    });
+  });
+
+  it("takes an email's names and times as context, not as claims (draft-reply)", () => {
+    const line = "Tuesday at 10:30 with Priya works for me.";
+    expect(unverifiedFacts(line, strict)).toEqual(["Priya", "10", "30"]);
+    expect(unverifiedFacts(line, withContext(strict, ["Hi Jane, could you do Tuesday at 10:30 with Priya?"]))).toEqual([]);
+  });
+});
+
+describe("the fact guard in Spanish", () => {
+  const check = (text: string) => unverifiedFacts(text, strict);
+
+  it("knows Spanish number words, months and opening marks", () => {
+    expect(check("Diseñé el portal para más de 4.000 transportistas y mentoricé a tres diseñadores.")).toEqual([]);
+    expect(check("Lideré un equipo de doce diseñadores.")).toEqual(["doce"]);
+    expect(check("¿Por qué Ledgerly? ¡Porque me encanta el diseño! Desde Marzo de 2021 en Northwind Logistics.")).toEqual([]);
+    expect(check("Con nueve años de experiencia, como le comenté a la Sra. Doe.")).toEqual([]);
+  });
+
+  it("folds accents, and reads Spanish credentials", () => {
+    expect(check("Certificada en accesibilidad.")).toEqual(["Certificada"]);
+    expect(unverifiedFacts("Certificada en accesibilidad desde 2022.", sources)).toEqual([]);
+    expect(unverifiedFacts("Colegiado en el COIT.", sources)).toEqual(["COIT", "Colegiado"]);
+    const accented = sourcesFor({ ...profile, facts: [{ id: "f1", text: "Trabajé con Gestión Ágil en Logística Norte." }] }, extracted, "", 11);
+    expect(unverifiedFacts("Experta en gestion agil, en Logistica Norte.", accented)).toEqual([]);
   });
 });
 

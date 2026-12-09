@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { AI_INSTRUCTIONS_WARNING } from "@/lib/ai/untrusted";
 import type { PostingFit } from "@/lib/fit";
 import { coverageOf, fitWords, withoutPoints } from "@/lib/posting-coverage";
 import { FACTORS } from "@/lib/scoring/factors";
@@ -19,9 +20,12 @@ export function FitDetails({ fit, older = false, note }: { fit: PostingFit; olde
   const { breakdown } = fit;
   const reasons = breakdown
     ? [
+        // Instructions for AI tools hidden in the posting (Xperia): first, since they say something about the employer.
+        ...(breakdown.aiInstructions?.length ? [{ text: `${AI_INSTRUCTIONS_WARNING} “${breakdown.aiInstructions[0]}”`, good: false }] : []),
         ...breakdown.factors
           .filter((line) => line.max > 0 && line.reason.trim())
           .map((line) => ({ text: `${FACTORS.find((factor) => factor.id === line.factor)!.label}: ${line.reason}`, good: line.points >= line.max / 2 })),
+        ...(breakdown.salary ? [{ text: `Salary: ${breakdown.salary.reason}`, good: breakdown.salary.fit === "fits" }] : []),
         ...(breakdown.cap ? [{ text: breakdown.cap.reason, good: false }] : []),
       ]
     : [...fit.reasons.map((reason) => ({ text: withoutPoints(reason), good: true })), ...fit.redFlags.map((flag) => ({ text: withoutPoints(flag), good: false }))];

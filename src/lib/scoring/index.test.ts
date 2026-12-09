@@ -91,7 +91,7 @@ describe("loadPostingScorer (E25)", () => {
     state.provider = provider;
     const score = await loadPostingScorer();
     const { data, scoredWith } = await score(posting, profile, signal);
-    expect(scoredWith).toBe("score-posting@3");
+    expect(scoredWith).toBe("score-posting@4");
     // The missing must-have costs its 35 points; the cap of 69 doesn't come into it.
     expect(data.score).toBe(65);
     expect(data.breakdown?.cap).toBeNull();
@@ -135,7 +135,7 @@ describe("OpenRouter as a scoring model (E25-4)", () => {
     try {
       const score = await loadPostingScorer();
       const { data, scoredWith } = await score(posting, profile, signal);
-      expect(scoredWith).toBe("score-posting@3 (mistralai/mistral-small-2603)");
+      expect(scoredWith).toBe("score-posting@4 (mistralai/mistral-small-2603)");
       expect(data.breakdown?.requirements).toEqual([{ text: "You know Figma.", mustHave: true, covered: true, evidence: "Figma (skill)", skill: "Figma" }]);
       expect(requests[0].url.href).toBe("https://openrouter.ai/api/v1/chat/completions");
       expect(requests[0].headers.get("authorization")).toBe("Bearer sk-or");

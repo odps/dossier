@@ -1,5 +1,5 @@
 import type { DocumentKind, VersionCause } from "@/generated/prisma/enums";
-import { ANSWER_QUESTION_VERSION } from "@/lib/ai/tasks/answer-question";
+import { isAnswerVersion } from "@/lib/ai/tasks/answer-question";
 import { DOCUMENT_LABELS } from "@/lib/file-name";
 
 // An application's history (E30-11, AP2): one feed across its documents,
@@ -125,7 +125,7 @@ export function historyFeed({ versions, messages }: { versions: readonly Version
 
   // Answers from Ask, with the question just before each.
   const answers: HistoryEntry[] = messages.flatMap((message, index) => {
-    if (message.role !== "AI" || message.writtenWith !== ANSWER_QUESTION_VERSION) return [];
+    if (message.role !== "AI" || !isAnswerVersion(message.writtenWith)) return [];
     const question = messages.slice(0, index).findLast((entry) => entry.role === "USER");
     return [{ kind: "answer", id: message.id, at: message.createdAt.toISOString(), question: question?.text ?? "", text: message.text }];
   });

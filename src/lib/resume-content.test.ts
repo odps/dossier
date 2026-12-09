@@ -110,6 +110,11 @@ describe("resumeContent", () => {
     expect(content.languages).toBe("Dutch: Native · English: Fluent (C2) · German: Intermediate (B1)");
   });
 
+  it("takes the headline written for the job, or the profile's without one (Xperia)", () => {
+    expect(resumeContent(profile, { units: [{ id: "headline", label: "Headline", text: " Senior Product Designer · Payments " }] }).headline).toBe("Senior Product Designer · Payments");
+    expect(resumeContent(profile, { units: demoResumeUnits() }).headline).toBe(profile.basics.headline);
+  });
+
   it("lays out projects like roles, with their link as a resume shows it (PRO-13)", () => {
     expect(resumeContent(profile).projects).toEqual([
       {

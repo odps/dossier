@@ -20,9 +20,14 @@ export const unitSchema = z.object({
   text: z.string(),
   /**
    * Names, numbers or credentials the fact guard (E6-6) couldn't find in the
-   * profile or the posting, shown as "check this" (E8-3). Absent when fine.
+   * profile, shown as "check this" (E8-3). Absent when fine.
    */
   unverified: z.array(z.string()).optional(),
+  /**
+   * Of those, what the posting asks for that the text claims and the profile
+   * doesn't show (Xperia), shown more strongly. Absent when fine.
+   */
+  unsupported: z.array(z.string()).optional(),
   /**
    * Which of the posting's requirements each line serves (E30-4), from the
    * writing: a line as it reads on the page, and the requirements' texts.
@@ -139,14 +144,15 @@ export type Match = z.infer<typeof matchSchema>;
  * How you match from the scoring engine's requirements (E25-7): each covered
  * with what covers it, or missing, a must-have or a nice-to-have.
  */
-export function matchFromRequirements(requirements: readonly { text: string; mustHave: boolean; covered: boolean; evidence: string | null; skill?: string | null }[]): Match {
+export function matchFromRequirements(requirements: readonly { text: string; mustHave: boolean; covered: boolean; evidence: string | null; skill?: string | null; partial?: boolean }[]): Match {
   return {
     items: requirements.map((requirement) => ({
       requirement: requirement.text,
-      result: requirement.covered ? "covered" : "gap",
+      // Partly shown (Xperia): 4 years where it asks for 5+.
+      result: requirement.covered ? "covered" : requirement.partial ? "partial" : "gap",
       skill: null,
       experienceIds: [],
-      note: requirement.covered ? requirement.evidence : null,
+      note: requirement.covered || requirement.partial ? requirement.evidence : null,
       mustHave: requirement.mustHave,
       addable: requirement.covered ? null : (requirement.skill ?? null),
     })),

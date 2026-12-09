@@ -5,18 +5,21 @@ import { SIGN_OFF_UNIT, type Extracted, type Match, type Unit, type UnitEdit } f
 import { emailParts } from "@/lib/application-email";
 import { isFrameUnit } from "@/lib/letter-frame";
 import type { ProfileData } from "@/lib/profile";
-import { TONES } from "@/lib/tones";
+import { isSpanish, TONES, toneSignOff } from "@/lib/tones";
 import { isVerbatimUnit } from "@/lib/unit-text";
 
 import { guardSources, unverifiedFacts } from "../fact-guard";
 
 import {
+  addressRule,
   applicationFacts,
   candidateFacts,
   CREATIVITY,
   jobForPrompt,
   languageRule,
+  NO_CLICHES,
   NO_EM_DASHES,
+  postingAddress,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -27,7 +30,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const REFINE_CHAT_VERSION = "refine-chat@10";
+const REFINE_CHAT_VERSION = "refine-chat@11";
 
 const answerSchema = z.object({
   reply: z.string(),
@@ -92,7 +95,19 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
   const looking = viewing ? LOOKING_AT[viewing] : null;
   const answer = await provider.complete({
     task: "refine-chat",
-    system: system(INSTRUCTIONS, SERVES_RULE, `Current letter tone: ${TONES[tone].label}.`, truthfulness(options.strict), candidateFacts(profile, facts), CREATIVITY[options.creativity], languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
+    system: system(
+      INSTRUCTIONS,
+      SERVES_RULE,
+      `Current letter tone: ${TONES[tone].label}.`,
+      addressRule(postingAddress(posting)),
+      truthfulness(options.strict),
+      candidateFacts(profile, facts),
+      CREATIVITY[options.creativity],
+      languageRule(options.language),
+      NO_CLICHES,
+      UNTRUSTED_POSTING,
+      NO_EM_DASHES,
+    ),
     messages: [
       {
         role: "user",
@@ -144,14 +159,14 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
         });
       }
     }
-    // A new tone brings its own sign-off in English letters (APP-10).
+    // A new tone brings its own sign-off in English letters (APP-10), and in Spanish ones (Xperia).
     const signOff = letter.find((unit) => unit.id === SIGN_OFF_UNIT);
-    const english = /^english$/i.test(options.language ?? extracted.language ?? "English");
-    if (newTone && signOff && english) {
+    const language = options.language ?? extracted.language ?? "English";
+    if (newTone && signOff && (/^english$/i.test(language) || isSpanish(language))) {
       edits.set(`${DocumentKind.COVER_LETTER} ${SIGN_OFF_UNIT}`, {
         document: DocumentKind.COVER_LETTER,
         unitId: SIGN_OFF_UNIT,
-        text: TONES[newTone].signOff,
+        text: toneSignOff(newTone, language),
         previousText: signOff.text,
       });
     }

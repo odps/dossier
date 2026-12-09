@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AiError } from "@/lib/ai/errors";
+import { aiInstructions } from "@/lib/ai/untrusted";
 import { fitFromAnswers, type PostingFit } from "@/lib/fit";
 
 import { loadScoringConfig, type ScoringConfig } from "./config";
@@ -33,7 +34,8 @@ export async function loadPostingScorer(): Promise<PostingScorer> {
   const answer = await SCORING_MODELS[config.scorer].load(config);
   return async (posting, profile, signal) => {
     const { answers, scoredWith } = await answer(posting, profile, signal);
-    return { data: fitFromAnswers(answers), scoredWith };
+    // Instructions for AI tools hidden in the posting (Xperia): found in code, whichever model scored it.
+    return { data: fitFromAnswers(answers, { aiInstructions: aiInstructions(posting.description) }), scoredWith };
   };
 }
 

@@ -524,7 +524,7 @@ export function createDossierServer(origin: string): McpServer {
         status: "Draft",
         link: linkTo(`/applications/${saved.applicationId}`),
         check_these: saved.unverified.length > 0 ? saved.unverified : undefined,
-        next: saved.unverified.length > 0 ? "Dossier marked names or numbers it couldn't find in the profile or posting; tell the user to check them." : undefined,
+        next: saved.unverified.length > 0 ? "Dossier marked names, numbers or requirements it couldn't find in the profile; tell the user to check them." : undefined,
       });
     },
   );
@@ -556,7 +556,7 @@ export function createDossierServer(origin: string): McpServer {
         status: "Draft",
         link: linkTo(`/applications/${application_id}`),
         check_these: revised.unverified.length > 0 ? revised.unverified : undefined,
-        next: revised.unverified.length > 0 ? "Dossier marked names or numbers it couldn't find in the profile or posting; tell the user to check them." : undefined,
+        next: revised.unverified.length > 0 ? "Dossier marked names, numbers or requirements it couldn't find in the profile; tell the user to check them." : undefined,
       });
     },
   );
