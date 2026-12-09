@@ -177,10 +177,20 @@ export class OpenAICompatibleProvider extends BaseProvider {
     }
   }
 
-  /** The `reasoning_effort` to send for `call`, if any; none by default, as servers differ in what they take. */
+  /**
+   * The `reasoning_effort` to send for `call`, if any; none by default, as
+   * servers differ in what they take. (Xperia fork) For the OpenAI provider,
+   * DOSSIER_AI_REASONING_EFFORT (e.g. "high" with gpt-5.4 on Azure OpenAI)
+   * for writing and scoring, and DOSSIER_AI_REASONING_EFFORT_READING ("low"
+   * if unset) for the reading tasks, which gain nothing from long thought. A
+   * server that refuses it is retried without it (see chat()).
+   */
   protected reasoningEffort(call: ChatCall): ReasoningEffort | undefined {
-    void call;
-    return undefined;
+    if (this.kind !== "OPENAI") return undefined;
+    const effort = configuredEffort(process.env.DOSSIER_AI_REASONING_EFFORT);
+    if (!effort) return undefined;
+    if (call.effort === "low") return configuredEffort(process.env.DOSSIER_AI_REASONING_EFFORT_READING) ?? "low";
+    return effort;
   }
 
   /** Tokens added once a model's thinking left its answer no room; none for a provider that makes room itself. */
@@ -228,4 +238,12 @@ export class OpenAICompatibleProvider extends BaseProvider {
     for await (const model of this.client.models.list({ signal })) ids.push(model.id);
     return ids.sort((a, b) => a.localeCompare(b));
   }
+}
+
+const EFFORTS: readonly ReasoningEffort[] = ["none", "minimal", "low", "medium", "high", "xhigh"];
+
+/** (Xperia fork) A reasoning effort from the environment, or undefined when unset or unknown. */
+function configuredEffort(value: string | undefined): ReasoningEffort | undefined {
+  const effort = value?.trim().toLowerCase();
+  return EFFORTS.find((known) => known === effort);
 }

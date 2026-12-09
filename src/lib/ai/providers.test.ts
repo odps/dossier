@@ -105,6 +105,25 @@ describe("OpenAICompatibleProvider", () => {
     expect(requests[0].body).toMatchObject({ model: "gpt-x", temperature: 0.9, max_tokens: 4096 });
   });
 
+  // (Xperia fork) DOSSIER_AI_REASONING_EFFORT, e.g. gpt-5.4 on Azure OpenAI.
+  it("sends the configured reasoning effort, low for reading tasks, and none without it", async () => {
+    const requests = stubFetch(() => openaiChat("Hello!"));
+    const provider = new OpenAICompatibleProvider("OPENAI", "https://api.example.com/v1", "sk-test", "gpt-x", 60_000);
+    vi.stubEnv("DOSSIER_AI_REASONING_EFFORT", "high");
+    try {
+      await provider.complete({ ...ask });
+      await provider.complete({ ...ask, effort: "low" });
+      vi.stubEnv("DOSSIER_AI_REASONING_EFFORT_READING", "minimal");
+      await provider.complete({ ...ask, effort: "low" });
+      vi.stubEnv("DOSSIER_AI_REASONING_EFFORT", "mucho");
+      await provider.complete({ ...ask });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await provider.complete({ ...ask });
+    expect(requests.map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort)).toEqual(["high", "low", "minimal", undefined, undefined]);
+  });
+
   it("asks for a strict JSON schema", async () => {
     const requests = stubFetch(() => openaiChat('{"name":"Jane","years":9}'));
     const provider = new OpenAICompatibleProvider("OPENAI", "https://api.example.com/v1", "sk-test", "gpt-x", 60_000);
