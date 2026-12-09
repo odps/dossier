@@ -9,7 +9,7 @@ import { FunnelChart } from "./funnel-chart";
 
 vi.mock("next/link", () => ({ default: ({ href, ...props }: ComponentProps<"a">) => <a href={href} {...props} /> }));
 
-const none = { open: 0, rejected: 0, declined: 0, archived: 0 };
+const none = { open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 };
 // The demo's funnel: 7 sent, one rejected at screening and one offer declined.
 const funnel: FunnelStep[] = [
   { stage: "SENT", count: 7, conversion: null, stopped: { ...none, open: 2 } },

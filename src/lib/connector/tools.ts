@@ -237,7 +237,8 @@ export function createDossierServer(origin: string): McpServer {
       return text({
         profile: chosen.name,
         ...(all.length > 1 ? { profiles: all.map((entry) => entry.name) } : {}),
-        ...JSON.parse(profileForPrompt(withoutSectionsOff(profile, own.resumeSections))),
+        // Xperia fork: with the job preferences, for answering application forms.
+        ...JSON.parse(profileForPrompt(withoutSectionsOff(profile, own.resumeSections), { includePreferences: true })),
         ...(target ? { jobsItsFor: target.seniority.levels, yearsOfPaidWork: target.seniority.yearsOfPaidWork, whereItWantsToWork: target.location } : {}),
         link: linkTo(`/profile?profile=${chosen.id}`),
       });

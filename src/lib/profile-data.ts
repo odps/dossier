@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { PREFERENCE_SELECT, preferencesFromRow } from "@/lib/job-preferences";
 import { photoFromFields } from "@/lib/photo";
 import { prisma } from "@/lib/prisma";
 import { basicsFromFields, factTexts, inEntryOrder, type FactItem, type ProfileData } from "@/lib/profile";
@@ -29,7 +30,7 @@ export async function loadProfile(profileId?: string | null, db: PrismaClient | 
   const id = await profileIdOr(profileId, db);
   const own = { where: { profileId: id } };
   const [profile, fields, skills, languages, experience, projects, education, certifications, publications, references, customSections, facts, settings] = await Promise.all([
-    db.profile.findUniqueOrThrow({ where: { id }, select: { headline: true, summary: true } }),
+    db.profile.findUniqueOrThrow({ where: { id }, select: { headline: true, summary: true, ...PREFERENCE_SELECT } }),
     db.profileField.findMany(),
     db.skill.findMany({ ...own, orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }),
     db.language.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }),
@@ -47,7 +48,7 @@ export async function loadProfile(profileId?: string | null, db: PrismaClient | 
   return {
     basics: { ...basicsFromFields(fields), headline: profile.headline, summary: profile.summary },
     photo: photoFromFields(fields),
-    skills: skills.map(({ id, name, group }) => ({ id, name, group })),
+    skills: skills.map(({ id, name, group, level, years }) => ({ id, name, group, level, years })),
     languages: languages.map(({ id, name, level }) => ({ id, name, level })),
     experience: inEntryOrder(experience, settings.experienceOrder).map((entry) => ({
       id: entry.id,
@@ -128,6 +129,7 @@ export async function loadProfile(profileId?: string | null, db: PrismaClient | 
       })),
     })),
     facts,
+    preferences: preferencesFromRow(profile),
   };
 }
 

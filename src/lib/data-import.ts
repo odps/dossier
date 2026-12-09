@@ -138,6 +138,8 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       // Mail from Gmail belongs to the applications being replaced; the next check fetches what's still relevant.
       await tx.emailMessage.deleteMany();
       await tx.application.deleteMany();
+      // Xperia fork: the contacts, after the applications that point at them.
+      await tx.contact.deleteMany();
       // Every profile, and with it its own rows (E24-1).
       await tx.profile.deleteMany();
       await tx.experience.deleteMany();
@@ -194,11 +196,15 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await moveJobSettings(tx);
 
       const themeIds = new Set((await tx.theme.findMany({ select: { id: true } })).map((theme) => theme.id));
+      // Xperia fork: contacts before the applications they referred and take part in.
+      await tx.contact.createMany({ data: data.contacts });
+      const contactIds = new Set(data.contacts.map((entry) => entry.id));
       await tx.application.createMany({
         data: applications.map((application) => ({
-          ...omit(application, "events", "documents", "messages", "notes", "facts", "knownGaps", "interviews", "offer", "userNote"),
+          ...omit(application, "events", "documents", "messages", "notes", "facts", "knownGaps", "interviews", "offer", "userNote", "contacts"),
           // Its profile is one of the file's, or the first (E24-6).
           profileId: application.profileId && known.has(application.profileId) ? application.profileId : null,
+          referredById: application.referredById && contactIds.has(application.referredById) ? application.referredById : null,
           extracted: json(application.extracted),
           match: json(application.match),
           sections: json(application.sections),
@@ -251,6 +257,14 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       });
       await tx.interview.createMany({
         data: applications.flatMap((application) => application.interviews.map((round) => ({ ...round, applicationId: application.id, prep: json(round.prep) }))),
+      });
+      await tx.applicationContact.createMany({
+        data: applications.flatMap((application) =>
+          [...new Map(application.contacts.filter((link) => contactIds.has(link.contactId)).map((link) => [link.contactId, link])).values()].map((link) => ({
+            ...link,
+            applicationId: application.id,
+          })),
+        ),
       });
       await tx.knownGap.createMany({
         data: applications.flatMap((application) => application.knownGaps.map((gap) => ({ ...gap, applicationId: application.id }))),

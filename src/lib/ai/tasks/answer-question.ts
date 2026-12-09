@@ -8,6 +8,7 @@ import {
   languageRule,
   MAX_POSTING_CHARACTERS,
   NO_EM_DASHES,
+  PREFERENCES_RULE,
   profileForPrompt,
   system,
   UNTRUSTED_POSTING,
@@ -47,12 +48,12 @@ export type QuestionInput = {
 export const answerQuestion: Task<QuestionInput, string> = async (provider, { question, history, profile, extracted, facts, posting }, options) => {
   const answer = await provider.complete({
     task: "answer-question",
-    system: system(INSTRUCTIONS, languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
+    system: system(INSTRUCTIONS, PREFERENCES_RULE, languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
     messages: [
       {
         role: "user",
         content: [
-          `The candidate's profile:\n${profileForPrompt(profile)}`,
+          `The candidate's profile:\n${profileForPrompt(profile, { includePreferences: true })}`,
           `The job:\n${jobForPrompt(extracted, null)}`,
           posting.trim() && `The posting as pasted:\n${posting.slice(0, MAX_POSTING_CHARACTERS)}`,
           applicationFacts(facts),

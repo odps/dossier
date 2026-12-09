@@ -30,6 +30,7 @@ const MAX_UNIT = 26;
 
 const OUTCOME_COLORS: Record<Exclude<FunnelOutcome, "open">, string> = {
   rejected: "var(--color-status-rejected)",
+  unanswered: "var(--color-status-no-response)",
   declined: "var(--color-status-declined)",
   archived: "var(--color-status-draft)",
 };
@@ -58,7 +59,7 @@ const stageHref = (stage: FunnelStage) => statusHref(stage as ApplicationStatus)
 function outcomeHref(stage: FunnelStage, outcome: FunnelOutcome): string {
   if (outcome === "open") return stageHref(stage);
   if (outcome === "archived") return "/applications?archived=1&view=list";
-  return statusHref(outcome === "rejected" ? "REJECTED" : "DECLINED");
+  return statusHref(outcome === "rejected" ? "REJECTED" : outcome === "unanswered" ? "NO_RESPONSE" : "DECLINED");
 }
 
 const outcomeLabel = (stage: FunnelStage, outcome: FunnelOutcome) => (outcome === "open" ? (OPEN[stage]?.short ?? "open") : outcome);

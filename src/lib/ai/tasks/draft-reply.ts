@@ -8,7 +8,9 @@ import { TONES } from "@/lib/tones";
 import { factSources, guardSources, unverifiedFacts } from "../fact-guard";
 
 import { emailForPrompt, UNTRUSTED_EMAIL } from "./classify-reply";
-import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, NO_EM_DASHES, profileForPrompt, system, truthfulness, type Task } from "./prompt-parts";
+import { preferencesForPrompt } from "@/lib/job-preferences";
+
+import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, NO_EM_DASHES, PREFERENCES_RULE, profileForPrompt, system, truthfulness, type Task } from "./prompt-parts";
 
 const DRAFT_REPLY_VERSION = "draft-reply@3";
 
@@ -59,6 +61,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
       `Tone: ${TONES[tone].label}. ${TONES[tone].description}`,
       truthfulness(options.strict),
       candidateFacts(profile, facts),
+      PREFERENCES_RULE,
       CREATIVITY[options.creativity],
       UNTRUSTED_EMAIL,
       NO_EM_DASHES,
@@ -67,7 +70,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
       {
         role: "user",
         content: [
-          `The candidate's profile:\n${profileForPrompt(profile)}`,
+          `The candidate's profile:\n${profileForPrompt(profile, { includePreferences: true })}`,
           extracted && `The job:\n${jobForPrompt(extracted, null)}`,
           thread.length > 0 && `Earlier in this conversation:\n${thread.map((entry) => `<earlier>\n${entry}\n</earlier>`).join("\n")}`,
           `The email to answer:\n${emailForPrompt(email, timeZone)}`,
@@ -91,7 +94,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
     .join("\n\n");
   // The employer's mail, the note and the slots may be quoted back: they back facts too.
   const sources = options.strict
-    ? factSources([guardSources(profile, extracted, posting, facts).text, email.body, email.from, email.subject, note, ...slots, ...thread])
+    ? factSources([guardSources(profile, extracted, posting, facts).text, email.body, email.from, email.subject, note, ...slots, ...thread, JSON.stringify(preferencesForPrompt(profile.preferences) ?? {})])
     : null;
   return {
     data: { body, gaps: answer.gaps.map((gap) => gap.trim()).filter(Boolean), unverified: sources ? unverifiedFacts(body, sources) : [] },

@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { countryCodeFor } from "@/lib/job-search/countries";
+import { sharedPreferenceData, type JobPreferences, type SHARED_PREFERENCES } from "@/lib/job-preferences";
 import type { SearchQuery } from "@/lib/job-search/search";
 import { basicsFromFields, profileStrength } from "@/lib/profile";
 import { levelRange, type LevelRange } from "@/lib/profile-levels";
@@ -130,7 +131,35 @@ async function nextProfileSort(db: Db): Promise<number> {
 
 /** A new, empty profile, last in the list, with the levels it's for when they're known (E24-3). */
 export async function createProfile(name: string, levels: LevelRange | null = null, db: Db = prisma): Promise<string> {
-  return (await db.profile.create({ data: { name, sort: await nextProfileSort(db), levelFrom: levels?.from, levelTo: levels?.to }, select: { id: true } })).id;
+  const shared = await firstSharedPreferences(db);
+  return (await db.profile.create({ data: { name, sort: await nextProfileSort(db), levelFrom: levels?.from, levelTo: levels?.to, ...shared }, select: { id: true } })).id;
+}
+
+/**
+ * The preferences about the person (Xperia fork, SHARED_PREFERENCES in
+ * src/lib/job-preferences.ts) as the first profile has them, for a new
+ * profile to start with: they're the same in every profile.
+ */
+async function firstSharedPreferences(db: Db) {
+  const first = await db.profile.findFirst({
+    orderBy: ORDER,
+    select: { githubUrl: true, portfolioUrl: true, noticePeriod: true, availableFrom: true, workPermit: true, drivingLicence: true },
+  });
+  return first ? { ...first, workPermit: first.workPermit ?? {}, drivingLicence: first.drivingLicence ?? {} } : {};
+}
+
+/** Saves the preferences about the person (Xperia fork) to every profile, as they're shared. */
+export async function saveSharedPreferences(preferences: Pick<JobPreferences, (typeof SHARED_PREFERENCES)[number]>, db: Db = prisma): Promise<void> {
+  await db.profile.updateMany({ data: sharedPreferenceData(preferences) });
+}
+
+/** Saves a profile's own target roles and salary expectation (Xperia fork). False when the profile is gone. */
+export async function saveProfileTargets(
+  profileId: string,
+  targets: Pick<JobPreferences, "targetRoles" | "salaryExpectationMin" | "salaryExpectationTarget" | "salaryCurrency">,
+  db: Db = prisma,
+): Promise<boolean> {
+  return (await db.profile.updateMany({ where: { id: profileId }, data: targets })).count > 0;
 }
 
 /** A profile's levels (E24-3); null until they're chosen. */
@@ -201,7 +230,28 @@ export async function copyProfile(fromId: string, name: string, db: PrismaClient
       tx.customSection.findMany({ ...own, include: { items: true } }),
     ]);
     const { id: profileId } = await tx.profile.create({
-      data: { name, sort: await nextProfileSort(tx), headline: from.headline, summary: from.summary, levelFrom: from.levelFrom, levelTo: from.levelTo, workplace: from.workplace ?? {}, workplaceSeenAt: from.workplaceSeenAt, settings: from.settings ?? {} },
+      data: {
+        name,
+        sort: await nextProfileSort(tx),
+        headline: from.headline,
+        summary: from.summary,
+        levelFrom: from.levelFrom,
+        levelTo: from.levelTo,
+        workplace: from.workplace ?? {},
+        workplaceSeenAt: from.workplaceSeenAt,
+        settings: from.settings ?? {},
+        // Xperia fork: its job preferences, the shared ones and its own.
+        targetRoles: from.targetRoles ?? [],
+        salaryExpectationMin: from.salaryExpectationMin,
+        salaryExpectationTarget: from.salaryExpectationTarget,
+        salaryCurrency: from.salaryCurrency,
+        githubUrl: from.githubUrl,
+        portfolioUrl: from.portfolioUrl,
+        noticePeriod: from.noticePeriod,
+        availableFrom: from.availableFrom,
+        workPermit: from.workPermit ?? {},
+        drivingLicence: from.drivingLicence ?? {},
+      },
       select: { id: true },
     });
     const copied = <T extends { id: string; profileId: string; updatedAt?: Date }>(row: T) => {

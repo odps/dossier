@@ -22,11 +22,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { LanguageLevel } from "@/generated/prisma/enums";
-import { LANGUAGE_LEVELS, languageLevelLabel, sameName, type ProfileData, type SkillItem } from "@/lib/profile";
+import { LanguageLevel, type SkillLevel } from "@/generated/prisma/enums";
+import { LANGUAGE_LEVELS, languageLevelLabel, sameName, SKILL_LEVELS, skillLevelLine, type ProfileData, type SkillItem } from "@/lib/profile";
 import { inEditorOrder, skillGroups } from "@/lib/skill-groups";
 
-import { addLanguage, addSkill, removeLanguage, removeSkill, renameSkillGroup, reorderSkills, setLanguageLevel, setSkillGroup, setSkillOrder } from "./actions";
+import { addLanguage, addSkill, removeLanguage, removeSkill, renameSkillGroup, reorderSkills, setLanguageLevel, setSkillGroup, setSkillLevel, setSkillOrder } from "./actions";
 import { useTrackSave } from "@/components/save-tracker";
 import { useProfileId } from "./profile-id";
 
@@ -93,6 +93,20 @@ function SkillsCard({ profile, update, order }: { profile: ProfileData; update: 
     const before = profile;
     update((current) => ({ ...current, skills: current.skills.map((skill) => (skill.id === id ? { ...skill, group } : skill)) }));
     const result = await track(setSkillGroup({ id, group }));
+    if (!result.ok) {
+      update(() => before);
+      toast(result.error);
+    }
+  }
+
+  /** How well the user knows it (Xperia fork), on screen first. */
+  async function level(id: string, change: Pick<SkillItem, "level" | "years">) {
+    const before = profile;
+    const skill = profile.skills.find((entry) => entry.id === id);
+    if (!skill) return;
+    const next = { level: skill.level ?? null, years: skill.years ?? null, ...change };
+    update((current) => ({ ...current, skills: current.skills.map((entry) => (entry.id === id ? { ...entry, ...next } : entry)) }));
+    const result = await track(setSkillLevel({ id, level: next.level ?? null, years: next.years ?? null }));
     if (!result.ok) {
       update(() => before);
       toast(result.error);
@@ -207,10 +221,11 @@ function SkillsCard({ profile, update, order }: { profile: ProfileData; update: 
           <ul className="flex flex-wrap gap-2" aria-label={label}>
             {skills.map((skill, index) => {
               const roles = roleCount(skill.id);
+              const meta = [skillLevelLine(skill), roles > 0 ? `${roles} ${roles === 1 ? "role" : "roles"}` : ""].filter(Boolean).join(" · ");
               return (
                 <SortableChip key={skill.id} id={skill.id}>
                   <RemovableChip
-                    meta={roles > 0 ? `${roles} ${roles === 1 ? "role" : "roles"}` : undefined}
+                    meta={meta || undefined}
                     removeLabel={`Remove ${skill.name}`}
                     onRemove={() => void remove(skill.id)}
                   >
@@ -221,6 +236,7 @@ function SkillsCard({ profile, update, order }: { profile: ProfileData; update: 
                       last={index === skills.length - 1}
                       onMove={(step) => void reorder(group, skills, index, index + step)}
                       onGroup={(to) => void move(skill.id, to)}
+                      onLevel={(change) => void level(skill.id, change)}
                     />
                   </RemovableChip>
                 </SortableChip>
@@ -314,6 +330,7 @@ function SkillMenu({
   last,
   onMove,
   onGroup,
+  onLevel,
 }: {
   skill: SkillItem;
   groups: readonly string[];
@@ -322,6 +339,8 @@ function SkillMenu({
   /** -1 for left, 1 for right. */
   onMove: (step: -1 | 1) => void;
   onGroup: (group: string) => void;
+  /** Its level or years (Xperia fork). */
+  onLevel: (change: Pick<SkillItem, "level" | "years">) => void;
 }) {
   return (
     <DropdownMenu>
@@ -350,10 +369,36 @@ function SkillMenu({
             </DropdownMenuRadioGroup>
           </>
         )}
+        {/* Xperia fork: how well and how long, for forms that ask; never printed. */}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Level</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={skill.level ?? ""} onValueChange={(value) => onLevel({ level: value ? (value as SkillLevel) : null })}>
+          <DropdownMenuRadioItem value="">Not saying</DropdownMenuRadioItem>
+          {SKILL_LEVELS.map((entry) => (
+            <DropdownMenuRadioItem key={entry.value} value={entry.value}>
+              {entry.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Years</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={skill.years ? String(skill.years) : ""} onValueChange={(value) => onLevel({ years: value ? Number(value) : null })}>
+          <DropdownMenuRadioItem value="">Not saying</DropdownMenuRadioItem>
+          {[...new Set([...SKILL_YEARS, ...(skill.years ? [skill.years] : [])])]
+            .sort((a, b) => a - b)
+            .map((years) => (
+              <DropdownMenuRadioItem key={years} value={String(years)}>
+                {years === 1 ? "1 year" : `${years} years`}
+              </DropdownMenuRadioItem>
+            ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
+
+/** The years a skill's menu offers (Xperia fork). */
+const SKILL_YEARS = [1, 2, 3, 4, 5, 7, 10, 15];
 
 /** A group's name, with Rename: Enter or leaving the field saves, Escape doesn't. */
 function GroupHeading({ name, others, onRename }: { name: string; others: readonly string[]; onRename: (to: string) => void }) {

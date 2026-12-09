@@ -14,13 +14,13 @@ vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unk
 
 const figures: DashboardFigures = {
   total: 9,
-  byStatus: { DRAFT: 2, SENT: 2, SCREENING: 1, INTERVIEW: 1, OFFER: 1, ACCEPTED: 0, REJECTED: 1, DECLINED: 1 },
+  byStatus: { DRAFT: 2, SENT: 2, SCREENING: 1, INTERVIEW: 1, OFFER: 1, ACCEPTED: 0, REJECTED: 1, DECLINED: 1, NO_RESPONSE: 0 },
   funnel: [
-    { stage: "SENT", count: 7, conversion: null, stopped: { open: 2, rejected: 0, declined: 0, archived: 0 } },
-    { stage: "SCREENING", count: 5, conversion: 71, stopped: { open: 1, rejected: 1, declined: 0, archived: 0 } },
-    { stage: "INTERVIEW", count: 3, conversion: 60, stopped: { open: 1, rejected: 0, declined: 0, archived: 0 } },
-    { stage: "OFFER", count: 2, conversion: 67, stopped: { open: 1, rejected: 0, declined: 1, archived: 0 } },
-    { stage: "ACCEPTED", count: 0, conversion: 0, stopped: { open: 0, rejected: 0, declined: 0, archived: 0 } },
+    { stage: "SENT", count: 7, conversion: null, stopped: { open: 2, rejected: 0, unanswered: 0, declined: 0, archived: 0 } },
+    { stage: "SCREENING", count: 5, conversion: 71, stopped: { open: 1, rejected: 1, unanswered: 0, declined: 0, archived: 0 } },
+    { stage: "INTERVIEW", count: 3, conversion: 60, stopped: { open: 1, rejected: 0, unanswered: 0, declined: 0, archived: 0 } },
+    { stage: "OFFER", count: 2, conversion: 67, stopped: { open: 1, rejected: 0, unanswered: 0, declined: 1, archived: 0 } },
+    { stage: "ACCEPTED", count: 0, conversion: 0, stopped: { open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 } },
   ],
   sent: 7,
   heardBack: 5,

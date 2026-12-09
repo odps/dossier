@@ -43,6 +43,27 @@ model Profile {
   workplace       Json            @default("{\"modes\":[\"ONSITE\",\"HYBRID\",\"REMOTE\"],\"radiusKm\":50,\"otherPlaces\":[],\"remoteOpenTo\":\"country\",\"remoteCountries\":[],\"relocate\":false,\"relocatePlaces\":[]}")
   /// When the user first looked at it; until then the Profile page asks them to check it.
   workplaceSeenAt DateTime?
+  // What forms and recruiters ask (read and written by src/lib/job-preferences.ts). The target roles and
+  // the salary expectation are each profile's own; the rest is about the person, so saving it writes
+  // every profile, and a new profile starts from the first one's.
+  /// The job titles it's after, as a JSON list of strings ("Product Manager").
+  targetRoles             Json            @default("[]")
+  /// The gross annual salary it asks for, in salaryCurrency: the least it takes and what it aims for; null when not said.
+  salaryExpectationMin    Int?
+  salaryExpectationTarget Int?
+  /// An ISO 4217 code, e.g. "EUR"; "" when not said.
+  salaryCurrency          String          @default("")
+  /// Always http(s), or empty. Shared.
+  githubUrl               String          @default("")
+  portfolioUrl            String          @default("")
+  /// As the user says it, e.g. "1 month" or "15 days"; "" when not said. Shared.
+  noticePeriod            String          @default("")
+  /// The first day they can start; null when not said. Shared.
+  availableFrom           DateTime?       @db.Date
+  /// Where they may work without sponsorship: { eu, countries, sponsorship } (workPermitSchema). Shared.
+  workPermit              Json            @default("{}")
+  /// Whether they hold a driving licence, and which: { held, type } (drivingLicenceSchema); held null when not said. Shared.
+  drivingLicence          Json            @default("{}")
   /// Its Base resume and the Profile page's orders, the settings that were
   /// global before E24: keys and values as in the Setting table, read by
   /// src/lib/profile-settings.ts.
@@ -82,11 +103,23 @@ model Skill {
   sort        Int               @default(0)
   /// The group it's printed under on resumes ("Technical SEO"); empty for none (#280).
   group       String            @default("")
+  /// How well the user knows it, when they say; never printed on resumes.
+  level       SkillLevel?
+  /// Years of use, when they say.
+  years       Int?
   experiences ExperienceSkill[]
   projects    ProjectSkill[]
   createdAt   DateTime          @default(now())
 
   @@unique([profileId, name])
+}
+
+/// How well the user knows a skill, from least to most.
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
 }
 
 enum LanguageLevel {
@@ -512,6 +545,45 @@ enum ApplicationStatus {
   ACCEPTED
   REJECTED
   DECLINED
+  /// Closed without an answer ("ghosted"): no reply after the follow-ups.
+  NO_RESPONSE
+}
+
+/// Where an application came from: the channel the funnel breaks down by.
+enum ApplicationChannel {
+  /// A job board or portal, e.g. LinkedIn or InfoJobs.
+  PORTAL
+  /// The company's own careers site or ATS.
+  COMPANY_SITE
+  /// Someone there referred the user.
+  REFERRAL
+  /// A recruiter wrote to the user first.
+  RECRUITER
+  /// The user's own network, without a formal referral.
+  NETWORK
+  /// Found and prepared by the job agent.
+  AGENT
+  OTHER
+}
+
+/// Why an application was rejected, as the user records it.
+enum RejectionReason {
+  POSITION_FILLED
+  NOT_ENOUGH_EXPERIENCE
+  SALARY
+  LOCATION
+  NO_REASON_GIVEN
+  OTHER
+}
+
+/// Who a contact is to the user, or their part in one application.
+enum ContactRelationship {
+  RECRUITER
+  HIRING_MANAGER
+  EMPLOYEE
+  REFERRER
+  FORMER_COLLEAGUE
+  OTHER
 }
 
 /// How an application was sent (E29-7), shown as "Sent 2 Nov by Gmail".
@@ -638,6 +710,18 @@ model Application {
   messageDraft        Json?
   /// When the user last wrote to them outside Gmail ("I sent it"), which restarts "Quiet for" (E30-8).
   contactedAt         DateTime?
+  /// Follow-ups sent while it's quiet: the sequence suggests the next one, then closing it as No response.
+  followUps           Int               @default(0)
+  /// Where it came from, when the user says; null when not said.
+  channel             ApplicationChannel?
+  /// Who referred the user; null once that contact is deleted.
+  referredById        String?
+  referredBy          Contact?          @relation("ReferredBy", fields: [referredById], references: [id], onDelete: SetNull)
+  /// The people involved in it, each with their part.
+  contacts            ApplicationContact[]
+  /// Why it was rejected, when the user says, with their own words in rejectionNote.
+  rejectionReason     RejectionReason?
+  rejectionNote       String            @default("")
   /// Its background jobs, deleted with it (their inputs and results hold the posting and the documents).
   jobs                Job[]
   createdAt           DateTime          @default(now())
@@ -758,6 +842,15 @@ model Offer {
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   /// As they wrote it, e.g. "€82,000 a year".
   salary        String      @default("")
+  /// The base salary, gross a year, in salaryCurrency: the least and the most (the same for one figure); null when not said.
+  salaryMin      Int?
+  salaryMax      Int?
+  /// An ISO 4217 code, e.g. "EUR"; "" when not said.
+  salaryCurrency String      @default("")
+  /// How many payments a year the gross is paid in: 12, or 14 in Spain; null when not said.
+  salaryPayments Int?
+  /// Variable pay or bonus a year, gross, at target; null when none or not said.
+  bonus          Int?
   decideBy      DateTime?   @db.Date
   startDate     DateTime?   @db.Date
   holidays      String      @default("")
@@ -790,10 +883,55 @@ model Interview {
   prep            Json?
   /// The prompt version that wrote the checklist.
   prepWrittenWith String?
+  /// One or two things from the conversation for the thank-you note to mention, typed by the user.
+  thankYouPoints  String      @default("")
+  /// When the thank-you note went out; null until the user says it did.
+  thankYouSentAt  DateTime?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
   @@unique([applicationId, round])
+}
+
+/// Someone the user knows or wrote to about a job: a recruiter, a hiring
+/// manager, someone who works there, someone who referred them. A third
+/// party's personal data: only what following up needs, and only their name,
+/// title, company and relationship go to the AI, when drafting a message to them.
+model Contact {
+  id              String               @id @default(cuid())
+  name            String               @default("")
+  /// Their job title, e.g. "Engineering Manager".
+  title           String               @default("")
+  company         String               @default("")
+  /// Always http(s), or empty.
+  linkedinUrl     String               @default("")
+  email           String               @default("")
+  /// Private: never sent to the AI.
+  notes           String               @default("")
+  relationship    ContactRelationship  @default(OTHER)
+  /// When the user last wrote to them ("I sent it" on a message to them, or by hand).
+  lastContactedAt DateTime?
+  applications    ApplicationContact[]
+  /// The applications they referred the user for.
+  referrals       Application[]        @relation("ReferredBy")
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([company])
+}
+
+/// A contact's part in an application. Deleting either side removes the link.
+model ApplicationContact {
+  applicationId String
+  application   Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  contactId     String
+  contact       Contact              @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  /// Their part in this application, when it isn't their relationship, e.g. the hiring manager here.
+  role          ContactRelationship?
+  createdAt     DateTime             @default(now())
+
+  @@id([applicationId, contactId])
+  @@index([contactId])
 }
 
 /// A requirement the user said they don't have, for one application (E30-5,

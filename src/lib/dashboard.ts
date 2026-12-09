@@ -33,9 +33,9 @@ export type DashboardApplication = {
  * Where an application that went no further than a stage is now: still
  * open, rejected, declined, or archived while it was still open.
  */
-export type FunnelOutcome = "open" | "rejected" | "declined" | "archived";
-/** The outcomes, in the order the funnel draws them. */
-export const FUNNEL_OUTCOMES: readonly FunnelOutcome[] = ["open", "rejected", "declined", "archived"];
+export type FunnelOutcome = "open" | "rejected" | "unanswered" | "declined" | "archived";
+/** The outcomes, in the order the funnel draws them. Unanswered is closed as No response (Xperia fork). */
+export const FUNNEL_OUTCOMES: readonly FunnelOutcome[] = ["open", "rejected", "unanswered", "declined", "archived"];
 
 export type FunnelStep = {
   stage: FunnelStage;
@@ -136,6 +136,7 @@ const rank = (stage: FunnelStage | null) => (stage === null ? -1 : FUNNEL_STAGES
 function outcome({ status, archived }: DashboardApplication): FunnelOutcome {
   if (status === ApplicationStatus.REJECTED) return "rejected";
   if (status === ApplicationStatus.DECLINED) return "declined";
+  if (status === ApplicationStatus.NO_RESPONSE) return "unanswered";
   return archived ? "archived" : "open";
 }
 

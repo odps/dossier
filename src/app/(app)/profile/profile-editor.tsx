@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { SavedIndicator } from "@/components/saved-indicator";
 import { buttonClassName } from "@/components/ui/button";
 import { toastResult } from "@/components/toast";
-import { factTexts, paidRoles, REQUIRED_BASICS, type CustomSection, type EntryOrder, type ProfileData } from "@/lib/profile";
+import { factTexts, paidRoles, REQUIRED_BASICS, unquantifiedBullets, type CustomSection, type EntryOrder, type ProfileData } from "@/lib/profile";
 import { withProfileRows, type SectionLayout } from "@/lib/resume-sections";
 import { levelRangeLabel, type LevelRange } from "@/lib/profile-levels";
 import type { Workplace } from "@/lib/profile-workplace";
@@ -39,6 +39,7 @@ import { SectionNav, type SectionStatus } from "./section-nav";
 import { ProfileIdProvider } from "./profile-id";
 import { ProfileSwitcher, type ProfileChoice } from "./profile-switcher";
 import { LevelsField } from "./levels-field";
+import { TargetsField, WorkDetailsCard } from "./preferences-fields";
 import { WorkplaceField } from "./workplace-field";
 import { navSections, sectionHref, SHARED_SECTIONS, type ProfilePage, type ProfileSectionId, type SectionId } from "./sections";
 
@@ -104,6 +105,7 @@ export function ProfileEditor({
   const basicsFilled = basicsAsked.filter((field) => profile.basics[field].trim()).length;
   const roles = paidRoles(profile.experience);
   const bareRoles = roles.filter((role) => !role.bullets.trim()).length;
+  const vagueLines = unquantifiedBullets(roles);
   const words = profile.basics.summary.trim() ? profile.basics.summary.trim().split(/\s+/).length : 0;
   const listed = (count: number, one: string, many: string, optional: boolean) =>
     count > 0 ? { status: "done" as const, note: plural(count, one, many) } : { status: optional ? ("empty" as const) : ("warn" as const), note: optional ? "Optional · none yet" : "None yet" };
@@ -116,7 +118,11 @@ export function ProfileEditor({
     experience:
       roles.length === 0
         ? { status: "warn", note: "No roles yet" }
-        : { status: bareRoles > 0 ? "warn" : "done", note: `${plural(roles.length, "role", "roles")}${bareRoles > 0 ? ` · ${bareRoles} without lines` : ""}` },
+        : {
+            status: bareRoles > 0 ? "warn" : "done",
+            // Xperia fork: lines with no figure, which the strength meter asks to quantify.
+            note: `${plural(roles.length, "role", "roles")}${bareRoles > 0 ? ` · ${bareRoles} without lines` : vagueLines > 0 ? ` · ${plural(vagueLines, "line", "lines")} without a figure` : ""}`,
+          },
     volunteering: listed(profile.experience.length - roles.length, "role", "roles", true),
     projects: listed(profile.projects.length, "project", "projects", true),
     education: listed(profile.education.length, "entry", "entries", false),
@@ -130,12 +136,16 @@ export function ProfileEditor({
 
   const body: Record<SectionId, ReactNode> = {
     basics: (
-      <BasicsSection
-        basics={profile.basics}
-        onChange={(basics) => setProfile((current) => ({ ...current, basics }))}
-        photo={profile.photo}
-        onPhotoChange={(photo) => setProfile((current) => ({ ...current, photo }))}
-      />
+      <>
+        <BasicsSection
+          basics={profile.basics}
+          onChange={(basics) => setProfile((current) => ({ ...current, basics }))}
+          photo={profile.photo}
+          onPhotoChange={(photo) => setProfile((current) => ({ ...current, photo }))}
+        />
+        {/* Xperia fork: links and work details, for forms and recruiters. */}
+        <WorkDetailsCard preferences={profile.preferences} onSaved={(preferences) => setProfile((current) => ({ ...current, preferences }))} />
+      </>
     ),
     summary: <SummarySection basics={profile.basics} onChange={(basics) => setProfile((current) => ({ ...current, basics }))} />,
     skills: <SkillsSection profile={profile} update={setProfile} order={order.skills} />,
@@ -226,6 +236,9 @@ export function ProfileEditor({
               </div>
               <Card>
                 <LevelsField profileId={profileId} initial={levels} onSaved={setLevels} />
+              </Card>
+              <Card>
+                <TargetsField profileId={profileId} preferences={profile.preferences} onSaved={(preferences) => setProfile((current) => ({ ...current, preferences }))} />
               </Card>
               <Card>
                 <WorkplaceField
