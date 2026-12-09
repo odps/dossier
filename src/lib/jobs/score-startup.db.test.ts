@@ -70,7 +70,7 @@ describe("Score on a startup (#524)", () => {
     expect(fake.sent[0]).toContain("Kotlin, Android.");
     expect(fake.sent[0]).not.toContain("jobs@acme.io");
     const row = await prisma().startup.findUniqueOrThrow({ where: { id } });
-    expect(row).toMatchObject({ score: 71, scoredWith: "score-posting@3", profileId: TEST_PROFILE_ID });
+    expect(row).toMatchObject({ score: 71, scoredWith: "score-posting@4", profileId: TEST_PROFILE_ID });
     expect(row.reasons).toContainEqual({ text: "Work experience 17/25: Work: mid.", good: true });
   });
 

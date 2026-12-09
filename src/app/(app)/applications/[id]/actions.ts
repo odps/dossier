@@ -273,6 +273,7 @@ export const saveUnit = action(
       }
       unit.text = clean;
       delete unit.unverified;
+      delete unit.unsupported;
     });
     refresh(id);
     return { text: clean };
@@ -339,6 +340,8 @@ export const restoreUnit = action(
       unit.text = text;
       if (unverified?.length) unit.unverified = unverified;
       else delete unit.unverified;
+      // What's unsupported isn't kept for Undo: the check this marker stays, in its plain form.
+      delete unit.unsupported;
     }, { version: { cause: VersionCause.UNDONE } });
     refresh(id);
     return null;
@@ -431,6 +434,7 @@ export const undoMessage = action(z.object({ id: z.string().min(1), messageId: z
       unit.text = edit.previousText;
       if (edit.previousUnverified?.length) unit.unverified = edit.previousUnverified;
       else delete unit.unverified;
+      delete unit.unsupported;
     }
     if (message.previousTone) await tx.application.update({ where: { id }, data: { tone: message.previousTone } });
     // Only once, even when two clicks race.

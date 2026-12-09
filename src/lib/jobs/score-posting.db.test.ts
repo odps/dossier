@@ -75,7 +75,7 @@ describe("Score in Positions (#208)", () => {
 
     expect(
       await prisma().postingScore.findUniqueOrThrow({ where: { source_externalId_profileId: { source: "ADZUNA", externalId: "az-1", profileId: TEST_PROFILE_ID } } }),
-    ).toMatchObject({ score: 71, scoredWith: "score-posting@3", breakdown: fit!.breakdown });
+    ).toMatchObject({ score: 71, scoredWith: "score-posting@4", breakdown: fit!.breakdown });
     expect((await postingStates([posting])).get("ADZUNA:az-1")?.score).toEqual(fit);
   });
 

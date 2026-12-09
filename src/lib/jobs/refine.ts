@@ -129,6 +129,7 @@ export const refineJob = defineJob({
         unit.text = edit.text;
         if (edit.unverified?.length) unit.unverified = edit.unverified;
         else delete unit.unverified;
+        delete unit.unsupported;
         applied.push(edit);
       }
       if (data.tone) await tx.application.update({ where: { id: applicationId }, data: { tone: data.tone } });

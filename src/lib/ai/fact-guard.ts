@@ -3,15 +3,27 @@ import { citationText } from "@/lib/citation";
 import { experienceMonths, formatDateRange, formatMonthYear, languageLevelLabel, type ProfileData } from "@/lib/profile";
 
 // The fact guard (E6-6, PRD §7, §12 "zero invented facts"): after each
-// generation, the names, numbers, percentages, years and credentials in the
-// text are checked against the profile and the posting. What can't be found
-// is stored with the unit and shown as "check this" (E8-3). It's a safety
-// net for strict mode, tuned to stay quiet about what's legitimately there.
+// generation, the names, numbers, percentages, years, credentials and the
+// posting's own requirements in the text are checked. What can't be backed is
+// stored with the unit and shown as "check this" (E8-3).
+//
+// The profile is the ground truth: the candidate's own words, facts and
+// years. The posting is context only. It may be named (its company, place,
+// products, salary) but it never backs a claim about the candidate: a
+// requirement it asks for ("Kubernetes", "stakeholder management") that the
+// text claims without the profile showing it is flagged as unsupported, the
+// strongest flag, unless the sentence says it's a gap ("not yet", "aún no").
+// Deterministic and fast: word lists and lookups, accents folded, English and
+// Spanish words, no model.
 
 const NUMBER_WORDS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
   eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100,
+  // Spanish, folded. Not "once" (11), which is an English word too.
+  uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19,
+  veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100,
 };
 
 const MONTHS_AND_DAYS = new Set(
@@ -19,16 +31,69 @@ const MONTHS_AND_DAYS = new Set(
     "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
     "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    // Spanish, folded: capitalised at a line's start or in dates ("Marzo de 2021").
+    "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "setiembre", "octubre", "noviembre", "diciembre",
+    "ene", "abr", "ago", "dic",
+    "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo",
   ],
 );
 
-// Capitalised mid-sentence, but not names.
-const NOT_NAMES = new Set(["i", "i'm", "i’m", "i've", "i’ve", "i'd", "i’d", "i'll", "i’ll", "ok"]);
+// Capitalised mid-sentence, but not names: "I" and its forms, and forms of address.
+const NOT_NAMES = new Set([
+  "i", "i'm", "i’m", "i've", "i’ve", "i'd", "i’d", "i'll", "i’ll", "ok",
+  "ud", "uds", "vd", "vds", "usted", "ustedes", "sr", "sra", "srta", "sres", "sras", "dr", "dra", "don", "dona",
+]);
 
-// Credentials said in words rather than as an acronym.
-const CREDENTIAL = /\b(certified|certification|certificate|licensed|license|accredited|chartered)\b/gi;
+// Credentials said in words rather than as an acronym, in English, Spanish and a few more.
+const CREDENTIAL =
+  /(?<![\p{L}])(certified|certification|certificate|licensed|license|licence|accredited|chartered|certificad[oa]s?|certificaci[oó]n(?:es)?|acreditad[oa]s?|colegiad[oa]s?|homologad[oa]s?|titulad[oa]s?|licenciad[oa]s?|certifi[ée]e?s?|zertifiziert[a-z]*)(?![\p{L}])/giu;
 
-// A number as people write it: "4,000+", "4 000", "120k", "30%", "2.5", "12".
+// A sentence that says the candidate doesn't have something yet: naming a requirement there is honest.
+const GAP_CUES =
+  /(?<![\p{L}])(?:not|never|yet|lack\w*|learn\w*|new to|no (?:direct |hands-on |professional |formal )?experience|without (?:direct |hands-on |professional |formal )?experience|aun no|todavia|nunca|no (?:he|tengo|cuento|domino|conozco|trabaje)|sin experiencia|aprend\w*|desconoc\w*)(?![\p{L}])|n['’]t(?![\p{L}])/iu;
+
+// Words a term is made of that say nothing on their own.
+const STOP_WORDS = new Set([
+  "a", "an", "the", "of", "and", "or", "in", "on", "for", "with", "to", "at", "by", "as", "is", "are", "be",
+  "el", "la", "los", "las", "un", "una", "de", "del", "y", "o", "e", "en", "con", "para", "por", "al", "que",
+]);
+
+// Several words for one thing, folded, as one token.
+const PHRASES: [RegExp, string][] = [
+  [/\bmachine learning\b|\baprendizaje automatico\b/g, "ml"],
+  [/\bartificial intelligence\b|\binteligencia artificial\b/g, "ai"],
+  [/\bamazon web services\b/g, "aws"],
+  [/\bgoogle cloud(?: platform)?\b/g, "gcp"],
+  [/\buser experience\b|\bexperiencia de usuario\b/g, "ux"],
+  [/\buser interface\b|\binterfaz de usuario\b/g, "ui"],
+];
+
+// Short and long names for one tool, folded: the posting's "JavaScript" is backed by the profile's "JS".
+const ALIASES: Record<string, string> = {
+  js: "javascript", ecmascript: "javascript", ts: "typescript", k8s: "kubernetes", postgres: "postgresql",
+  golang: "go", nodejs: "node", "node.js": "node", reactjs: "react", "react.js": "react", vuejs: "vue", "vue.js": "vue",
+  ia: "ai", py: "python",
+};
+
+/** Lowercase, without accents: "Gestión" and "gestion" are one word. */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** One word's canonical form: its alias, and without a plural "s". */
+function canonical(word: string): string {
+  const alias = ALIASES[word] ?? word;
+  return alias.length > 3 && /[^s]s$/.test(alias) && !/(?:ss|us|is)$/.test(alias) ? alias.slice(0, -1) : alias;
+}
+
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}&'’.+#/-]*/gu;
+
+/** A text's words, folded and canonical, multi-word names joined, trailing marks off. */
+function tokens(text: string): string[] {
+  let folded = fold(text);
+  for (const [phrase, token] of PHRASES) folded = folded.replace(phrase, token);
+  return (folded.match(WORD) ?? []).map((word) => canonical(trimEnd(word, ".'’/-")));
+}
+
+/** A number as people write it: "4,000+", "4 000", "120k", "30%", "2.5", "12". */
 const NUMBER = /(?<![\p{L}\p{N}])(\d{1,3}(?:[,.\u00A0\u202F ]\d{3})+|\d+(?:[.,]\d+)?)\s*(k|m)?%?(?![\p{L}\p{N}])/giu;
 
 /** A number's value, whatever its formatting: "4,000+" and "4000" are the same. */
@@ -41,29 +106,98 @@ function numberValue(digits: string, suffix: string | undefined): number {
 
 function numbersIn(text: string): { raw: string; value: number }[] {
   const found = [...text.matchAll(NUMBER)].map((match) => ({ raw: match[0].trim(), value: numberValue(match[1], match[2]) }));
-  for (const match of text.matchAll(/\b([a-z]+)\b/gi)) {
-    const value = NUMBER_WORDS[match[1].toLowerCase()];
-    if (value !== undefined) found.push({ raw: match[1], value });
+  for (const match of text.matchAll(/[\p{L}]+/gu)) {
+    const value = NUMBER_WORDS[fold(match[0])];
+    if (value !== undefined) found.push({ raw: match[0], value });
   }
   return found;
 }
 
-/** Everything a claim may be backed by, lowercased for word lookups. */
-export type FactSources = { text: string; words: Set<string>; numbers: Set<number> };
+/** Text that backs or explains: as written (`raw`), folded (`text`), its words and numbers. */
+type Backing = { raw: string; text: string; words: Set<string>; numbers: Set<number> };
 
-export function factSources(parts: string[]): FactSources {
-  const text = parts.join("\n").toLowerCase();
-  return {
-    text,
-    words: new Set(text.match(/[\p{L}\p{N}][\p{L}\p{N}&'’.+#-]*/gu)?.map((word) => trimEnd(word, ".'’")) ?? []),
-    numbers: new Set(numbersIn(text).map((number) => number.value)),
-  };
+function backing(parts: readonly string[]): Backing {
+  const joined = parts.filter(Boolean).join("\n");
+  const text = fold(joined);
+  const words = new Set<string>();
+  for (const match of text.match(WORD) ?? []) {
+    const word = trimEnd(match, ".'’/-");
+    words.add(word);
+    words.add(canonical(word));
+  }
+  for (const token of tokens(joined)) words.add(token);
+  return { raw: joined, text, words, numbers: new Set(numbersIn(joined).map((number) => number.value)) };
 }
 
-/** The profile and posting as fact sources, plus the years of experience the profile adds up to. */
-export function sourcesFor(profile: ProfileData, extracted: Extracted | null, posting: string, experienceYears?: number): FactSources {
+/**
+ * Something the posting asks for: as it wrote it, and its content words. A
+ * short one ("IT", "Go", "R") is matched as written, capitals and all, so
+ * "it" and "go" in a sentence aren't claims.
+ */
+type Asked = { term: string; words: string[]; exact?: RegExp };
+
+/**
+ * Everything a claim may be backed by (the profile, `text`, `words`,
+ * `numbers`), what may be named without being a claim (`context`: the
+ * posting, an email), and what the posting asks for (`asked`), which only
+ * the profile can back. The numbers its requirements give (`askedNumbers`,
+ * "5+ years") are claims too when the text gives them.
+ */
+export type FactSources = Backing & {
+  context?: Backing;
+  asked?: Asked[];
+  askedNumbers?: Set<number>;
+};
+
+/** Sources from plain text: everything in `parts` backs claims, everything in `context` may be named. */
+export function factSources(parts: string[], context: string[] = []): FactSources {
+  return { ...backing(parts), ...(context.length > 0 ? { context: backing(context) } : {}) };
+}
+
+/** The same sources with more that may be named, such as the email a reply answers. */
+export function withContext(sources: FactSources, context: string[]): FactSources {
+  return { ...sources, context: backing([sources.context?.text ?? "", ...context]) };
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A term the posting asks for, unless it's empty or only stop words. */
+function asked(term: string): Asked | null {
+  const trimmed = term.trim();
+  const words = tokens(trimmed).filter((word) => !STOP_WORDS.has(word) && (word.length > 1 || trimmed.length === 1));
+  if (words.length === 0 || NOT_TERMS.has(fold(trimmed))) return null;
+  const short = /^[\p{L}\p{N}+#.]{1,4}$/u.test(trimmed);
+  return { term: trimmed, words, ...(short ? { exact: new RegExp(`(?<![\\p{L}\\p{N}])${escaped(trimmed)}(?![\\p{L}\\p{N}])`, "u") } : {}) };
+}
+
+/** Tool-like at a glance, but not tools. */
+const NOT_TERMS = new Set(["e.g", "i.e", "etc", "p.ej", "ej"]);
+
+/** A tool-like word in a requirement: an acronym (AWS, CI/CD), letters with digits (B2B, ES6) or marks (C++, C#, Node.js). */
+const TOOL_LIKE = /^(?=.*\p{L})(?:.*\p{Lu}.*\p{Lu}|.*\p{L}.*\d|.*\d.*\p{L}|.*\p{L}[+#]|.*\p{L}\.\p{L})/u;
+
+/** What the posting asks for, from its requirements: their skills, languages and tool-like words. */
+export function askedTerms(requirements: Extracted["requirements"]): Asked[] {
+  const found = new Map<string, Asked>();
+  const add = (term: string | null) => {
+    const entry = term ? asked(term) : null;
+    if (entry && !found.has(entry.words.join(" "))) found.set(entry.words.join(" "), entry);
+  };
+  for (const requirement of requirements) {
+    add(requirement.skill);
+    add(requirement.language);
+    for (const word of requirement.text.match(WORD) ?? []) {
+      const trimmed = trimEnd(word, ".'’,;:)/-");
+      if (TOOL_LIKE.test(trimmed)) add(trimmed);
+    }
+  }
+  return [...found.values()];
+}
+
+/** The profile as fact sources, plus the years of experience the profile adds up to. */
+function profileParts(profile: ProfileData, experienceYears?: number): string[] {
   const { basics } = profile;
-  const parts = [
+  return [
     basics.name, basics.headline, basics.city, basics.country, basics.summary,
     ...profile.skills.map((skill) => skill.name),
     ...profile.languages.map((language) => `${language.name} ${languageLevelLabel(language.level)}`),
@@ -88,11 +222,24 @@ export function sourcesFor(profile: ProfileData, extracted: Extracted | null, po
     ...profile.references.flatMap((reference) => [reference.name, reference.relation, reference.company]),
     // What the candidate says about themselves backs claims like the rest (PRO-14).
     ...profile.facts.map((fact) => fact.text),
-    extracted ? [extracted.title, extracted.company, extracted.role, extracted.location, extracted.mode, extracted.salary].filter(Boolean).join(" ") : "",
-    posting,
     experienceYears === undefined ? "" : String(experienceYears),
   ];
-  return factSources(parts);
+}
+
+/**
+ * The profile as fact sources, with the posting (and what was read from it)
+ * as context, and its requirements as what only the profile can back.
+ * `facts` are what the candidate tells the AI for this application (APP-15): true, like the profile.
+ */
+export function sourcesFor(profile: ProfileData, extracted: Extracted | null, posting: string, experienceYears?: number, facts: string[] = []): FactSources {
+  const requirements = extracted?.requirements ?? [];
+  const identity = extracted ? [extracted.title, extracted.company, extracted.role, extracted.location, extracted.mode, extracted.salary].filter(Boolean).join(" ") : "";
+  return {
+    ...backing([...profileParts(profile, experienceYears), ...facts]),
+    context: backing([identity, posting]),
+    asked: askedTerms(requirements),
+    askedNumbers: new Set(requirements.flatMap((requirement) => [...numbersIn(requirement.text).map((number) => number.value), ...(requirement.years === null ? [] : [requirement.years])])),
+  };
 }
 
 /** `word` without any of `marks` at its end: a loop, as a pattern would be slow on a long run of them inside a word. */
@@ -102,64 +249,134 @@ function trimEnd(word: string, marks: string): string {
   return word.slice(0, end);
 }
 
-/** Where sentences start: capitals there are grammar, not names. */
+const OPENING_MARKS = "¿¡\"“‘«([";
+
+/** Where sentences start: capitals there are grammar, not names. Opening marks ("¿", "«") don't count. */
 function sentenceStarts(text: string): Set<number> {
-  const starts = new Set<number>([0]);
+  const starts = new Set<number>();
+  const add = (index: number) => {
+    let at = index;
+    while (at < text.length && (OPENING_MARKS.includes(text[at]) || text[at] === " ")) at++;
+    starts.add(at);
+  };
+  add(/^\s*(?:[-*•·]\s+)?/.exec(text)![0].length);
   // Trimmed: blank lines at the end, which models sometimes write by the thousand, would make this search slow.
-  for (const match of text.trimEnd().matchAll(/(?:[.!?:;]["”’)]?\s+|\n)\s*(?:[-*•·]\s+)?(?=\S)/g)) starts.add(match.index + match[0].length);
+  for (const match of text.trimEnd().matchAll(/(?:[.!?:;]["”’»)]?\s+|\n)\s*(?:[-*•·]\s+)?(?=\S)/g)) add(match.index + match[0].length);
   return starts;
 }
 
+/** The text's sentences, for gap cues: split at full stops and line ends. */
+function sentencesOf(text: string): string[] {
+  return text.trimEnd().split(/(?<=[.!?])\s+|\n+/).filter((sentence) => sentence.trim());
+}
+
+/** Whether the profile backs a word: as written, as its alias, or inside a longer name ("Delft" in "TU Delft"). */
+function backs(source: Backing, word: string): boolean {
+  const folded = fold(word);
+  return source.words.has(folded) || source.words.has(canonical(folded)) || source.text.includes(folded);
+}
+
+/** Whether the profile backs a term the posting asks for: every word of a one-word term, at least half of a longer one's. */
+function backsTerm(source: Backing, term: Asked): boolean {
+  // A short one as written ("IT", not "it"), or by its long name ("JS" for "JavaScript").
+  if (term.exact) return term.exact.test(source.raw) || (ALIASES[fold(term.term)] !== undefined && source.words.has(term.words[0]));
+  const backed = term.words.filter((word) => source.words.has(word)).length;
+  return term.words.length === 1 ? backed === 1 : backed >= Math.ceil(term.words.length / 2);
+}
+
+/** Whether `words` holds `term`'s words in a row, stop words aside. */
+function holds(words: readonly string[], term: Asked): boolean {
+  const content = words.filter((word) => !STOP_WORDS.has(word));
+  outer: for (let index = 0; index + term.words.length <= content.length; index++) {
+    for (let offset = 0; offset < term.words.length; offset++) if (content[index + offset] !== term.words[offset]) continue outer;
+    return true;
+  }
+  return false;
+}
+
+/** What a check found: everything to check, and of those, what the posting asks for and the profile doesn't show. */
+export type FactCheck = { unverified: string[]; unsupported: string[] };
+
 /**
- * What in `text` the sources don't back: names and acronyms, numbers
- * (including years and percentages) and credentials, in order, once each.
+ * What in `text` the sources don't back, in order, once each: names and
+ * acronyms, numbers (including years and percentages), credentials, then the
+ * posting's requirements the text claims (`unsupported`, also in `unverified`).
+ * `role` checks the job's own title too, for a headline that claims it.
  */
-export function unverifiedFacts(text: string, sources: FactSources): string[] {
+export function checkFacts(text: string, sources: FactSources, { role = false }: { role?: boolean } = {}): FactCheck {
   const flags: string[] = [];
-  const flag = (value: string) => {
-    if (!flags.includes(value)) flags.push(value);
+  const unsupported: string[] = [];
+  const flag = (value: string, strong = false) => {
+    if (!flags.some((entry) => fold(entry) === fold(value))) flags.push(value);
+    if (strong && !unsupported.some((entry) => fold(entry) === fold(value))) unsupported.push(value);
   };
+  const askedTerms = (sources.asked ?? []).filter((term) => !backsTerm(sources, term));
+  const askedWords = new Set(askedTerms.flatMap((term) => term.words));
+  // A headline's "Senior Kubernetes Engineer" is a claim even though the posting's title says it.
+  const context = role ? null : sources.context;
 
   // Names: capitalised words that don't start a sentence, and acronyms anywhere.
   const starts = sentenceStarts(text);
   for (const match of text.matchAll(/[\p{Lu}][\p{L}\p{N}&'’+#-]*/gu)) {
     const word = trimEnd(match[0].replace(/['’]s$/, ""), "-'’");
-    const lower = word.toLowerCase();
+    const lower = fold(word);
     // Two capitals or more (PhD, MBA, UX) mark an acronym or credential, even at a sentence's start.
     const acronym = (word.match(/\p{Lu}/gu)?.length ?? 0) >= 2;
     if (starts.has(match.index) && !acronym) continue;
     if (NOT_NAMES.has(lower) || MONTHS_AND_DAYS.has(lower)) continue;
-    if (sources.words.has(lower) || sources.text.includes(lower)) continue;
+    if (backs(sources, word)) continue;
+    // What the posting asks for is checked below, with its gap cues.
+    if (askedWords.has(canonical(lower))) continue;
+    if (context && backs(context, word)) continue;
     flag(word);
   }
 
-  // Numbers, years and percentages, however they're formatted.
+  // Numbers, years and percentages, however they're formatted. The posting's own
+  // (its salary, its days in the office) may be named, but not the ones it asks for.
   for (const number of numbersIn(text)) {
     if (sources.numbers.has(number.value)) continue;
     // "one of the…", "a single…" aren't claims.
-    if (/^[a-z]+$/i.test(number.raw) && number.value <= 2) continue;
+    if (/^\p{L}+$/u.test(number.raw) && number.value <= 2) continue;
+    if (context?.numbers.has(number.value) && !sources.askedNumbers?.has(number.value)) continue;
     flag(number.raw);
   }
 
-  // Credentials in words: "certified", "licensed"…
+  // Credentials in words: "certified", "licensed", "colegiado"… backed only by the profile.
   for (const match of text.matchAll(CREDENTIAL)) {
-    if (!sources.text.includes(match[1].toLowerCase().slice(0, 7))) flag(match[1]);
+    if (!sources.text.includes(fold(match[1]).slice(0, 7))) flag(match[1]);
   }
-  return flags;
+
+  // What the posting asks for, claimed without the profile showing it, outside sentences that admit a gap.
+  if (askedTerms.length > 0) {
+    for (const sentence of sentencesOf(text)) {
+      if (GAP_CUES.test(fold(sentence))) continue;
+      const words = tokens(sentence);
+      for (const term of askedTerms) if (term.exact ? term.exact.test(sentence) : holds(words, term)) flag(term.term, true);
+    }
+  }
+  return { unverified: flags, unsupported };
 }
 
+/** What in `text` the sources don't back (see checkFacts), as one list. */
+export function unverifiedFacts(text: string, sources: FactSources): string[] {
+  return checkFacts(text, sources).unverified;
+}
+
+/** Units the guard doesn't read: built from the profile in code (skills, languages), or the letter's sign-off. */
+const UNCHECKED = ["skills", "languages", "sign-off"];
+
 /**
- * Checks each unit and notes what couldn't be backed on the unit itself.
- * Units built from the profile in code (skills, languages, the sign-off)
- * aren't checked.
+ * Checks each unit and notes what couldn't be backed on the unit itself:
+ * `unverified`, and `unsupported` for what the posting asks for that the
+ * profile doesn't show. Units built from the profile in code aren't checked.
  */
 export function guardUnits(units: Unit[], sources: FactSources): Unit[] {
   return units.map(({ id, label, text, serves }) => {
     // Which requirements it serves (E30-4) stays; a new guard replaces an old one.
     const unit = { id, label, text, ...(serves ? { serves } : {}) };
-    if (["skills", "languages", "sign-off"].includes(id)) return unit;
-    const unverified = unverifiedFacts(text, sources);
-    return unverified.length > 0 ? { ...unit, unverified } : unit;
+    if (UNCHECKED.includes(id)) return unit;
+    const { unverified, unsupported } = checkFacts(text, sources, { role: id === "headline" });
+    return unverified.length > 0 ? { ...unit, unverified, ...(unsupported.length > 0 ? { unsupported } : {}) } : unit;
   });
 }
 
@@ -171,5 +388,5 @@ export function guardSources(
   facts: string[] = [],
   today = new Date(),
 ): FactSources {
-  return sourcesFor(profile, extracted, [posting, ...facts].join("\n"), Math.floor(experienceMonths(profile, today) / 12));
+  return sourcesFor(profile, extracted, posting, Math.floor(experienceMonths(profile, today) / 12), facts);
 }

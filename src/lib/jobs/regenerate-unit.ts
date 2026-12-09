@@ -73,6 +73,9 @@ export const regenerateUnitJob = defineJob({
       current.text = data.text;
       if (data.unverified?.length) current.unverified = data.unverified;
       else delete current.unverified;
+      // What the posting asks for and the profile doesn't show (Xperia), marked more strongly.
+      if (data.unsupported?.length) current.unsupported = data.unsupported;
+      else delete current.unsupported;
       return { outcome: "rewritten" as const, previous, unit: { ...current } };
     }, { version: { cause: VersionCause.REGENERATED, detail: unit.label } });
   },

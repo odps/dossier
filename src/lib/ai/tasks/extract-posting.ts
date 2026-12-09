@@ -6,7 +6,7 @@ import { AiError } from "../errors";
 
 import { postingForPrompt, system, UNTRUSTED_POSTING, type Task } from "./prompt-parts";
 
-const EXTRACT_POSTING_VERSION = "extract-posting@3";
+const EXTRACT_POSTING_VERSION = "extract-posting@4";
 
 // What the model returns. The deadline is free text here and checked in
 // code, since models like to answer "15 Oct" rather than an ISO date. Small

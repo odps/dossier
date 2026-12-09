@@ -3,14 +3,15 @@ import { z } from "zod";
 import type { Tone } from "@/generated/prisma/enums";
 import type { Extracted } from "@/lib/application-data";
 import type { ProfileData } from "@/lib/profile";
-import { TONES } from "@/lib/tones";
+import { TONES, toneSignOff } from "@/lib/tones";
 
-import { factSources, guardSources, unverifiedFacts } from "../fact-guard";
+import { guardSources, unverifiedFacts, withContext } from "../fact-guard";
+import { wrapped } from "../untrusted";
 
 import { emailForPrompt, UNTRUSTED_EMAIL } from "./classify-reply";
 import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, NO_EM_DASHES, profileForPrompt, system, truthfulness, type Task } from "./prompt-parts";
 
-const DRAFT_REPLY_VERSION = "draft-reply@3";
+const DRAFT_REPLY_VERSION = "draft-reply@4";
 
 const answerSchema = z.object({
   greeting: z.string(),
@@ -25,7 +26,8 @@ const INSTRUCTIONS = `You write a job candidate's answer to an email from an emp
 - greeting: the salutation to the person who wrote, with its punctuation, e.g. "Hi Anna,".
 - paragraphs: one to three short paragraphs that answer every question the email asks, briefly and warmly. When times to meet are given below, offer exactly those, each on its own line starting with "• ", and say any of them works. When they've already settled on a time, confirm it. No greeting, sign-off or name in them.
 - Answer only from the candidate's profile, the job and what the candidate adds. When the email asks something they don't tell you, such as a notice period, salary expectations or a start date, write "[…]" in its place and add a short question for the candidate to gaps, e.g. "What is your notice period?". Never guess those.
-- signOff: the closing line before the name, with its punctuation (e.g. "Best regards,"). The candidate's name is added after it; don't write it.`;
+- signOff: the closing line before the name, with its punctuation (e.g. "Best regards,"). The candidate's name is added after it; don't write it.
+- In a language with a formal and an informal "you" (Spanish usted and tú), use the form the email uses with the candidate; when it doesn't tell, the formal one.`;
 
 export type DraftReplyInput = {
   profile: ProfileData;
@@ -69,7 +71,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           extracted && `The job:\n${jobForPrompt(extracted, null)}`,
-          thread.length > 0 && `Earlier in this conversation:\n${thread.map((entry) => `<earlier>\n${entry}\n</earlier>`).join("\n")}`,
+          thread.length > 0 && `Earlier in this conversation:\n${thread.map((entry) => wrapped("earlier", entry)).join("\n")}`,
           `The email to answer:\n${emailForPrompt(email, timeZone)}`,
           slots.length > 0 ? `Times to offer:\n${slots.map((slot) => `• ${slot}`).join("\n")}` : "No times to offer: don't propose any.",
           applicationFacts(facts),
@@ -85,14 +87,12 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
     signal: options.signal,
   });
 
-  const signOff = answer.signOff.trim() || TONES[tone].signOff;
+  const signOff = answer.signOff.trim() || toneSignOff(tone, extracted?.language);
   const body = [answer.greeting.trim(), ...answer.paragraphs.map((text) => text.trim()).filter(Boolean), [signOff, profile.basics.name.trim()].filter(Boolean).join("\n")]
     .filter(Boolean)
     .join("\n\n");
-  // The employer's mail, the note and the slots may be quoted back: they back facts too.
-  const sources = options.strict
-    ? factSources([guardSources(profile, extracted, posting, facts).text, email.body, email.from, email.subject, note, ...slots, ...thread])
-    : null;
+  // The employer's mail, the note and the slots may be quoted back: names and times from them aren't claims.
+  const sources = options.strict ? withContext(guardSources(profile, extracted, posting, facts), [email.body, email.from, email.subject, note, ...slots, ...thread]) : null;
   return {
     data: { body, gaps: answer.gaps.map((gap) => gap.trim()).filter(Boolean), unverified: sources ? unverifiedFacts(body, sources) : [] },
     promptVersion: DRAFT_REPLY_VERSION,

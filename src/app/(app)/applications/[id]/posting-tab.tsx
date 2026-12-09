@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
 import { FactList } from "@/components/fact-list";
+import { AI_INSTRUCTIONS_WARNING, aiInstructions } from "@/lib/ai/untrusted";
 import type { FactItem } from "@/lib/profile";
 
 import { sectionHref } from "../../profile/sections";
@@ -45,6 +46,8 @@ export function PostingTab({
   setFacts: (change: (facts: FactItem[]) => FactItem[]) => void;
 }) {
   const factsHint = useId();
+  // Instructions hidden for AI tools (Xperia): never followed, but worth knowing about.
+  const aimedAtAi = useMemo(() => aiInstructions(posting.text), [posting.text]);
   return (
     <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-10 pt-11 pb-[var(--composer-space,4rem)]">
       <section
@@ -92,6 +95,14 @@ export function PostingTab({
         </span>
         <span>Pasted {posting.pasted}</span>
       </div>
+      {aimedAtAi.length > 0 && (
+        <div role="note" className="flex w-full max-w-[640px] flex-col gap-1.5 rounded-card border border-warning-line bg-warning-surface px-4 py-3 text-meta text-warning">
+          <p className="font-medium">{AI_INSTRUCTIONS_WARNING}</p>
+          {aimedAtAi.map((line) => (
+            <p key={line}>“{line}”</p>
+          ))}
+        </div>
+      )}
       <div className="flex w-full max-w-[640px] flex-col gap-[22px] rounded-panel border border-line-card bg-card px-[30px] py-7">
         <div className="flex flex-col gap-2.5">
           <h2 className="text-[15px] font-medium">Original posting</h2>

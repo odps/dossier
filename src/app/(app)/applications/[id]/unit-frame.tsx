@@ -144,7 +144,7 @@ export function UnitFrame({
         {!editing && children}
       </div>
       {editing && <UnitEditor unit={unit} saving={saving} onCancel={onCancel} onSave={onSave} />}
-      {flagged && <CheckThis facts={unit.unverified!} />}
+      {flagged && <CheckThis facts={unit.unverified!} unsupported={unit.unsupported ?? []} />}
       {landed && !busy ? (
         <div role="status" className={cn(styles.status, "flex items-center gap-0.5 rounded-control bg-inverse p-[3px] pl-2.5 font-sans text-xs leading-[1.2] font-medium whitespace-nowrap text-on-inverse shadow-toolbar")}>
           <span className="pr-1.5">Changed just now</span>
@@ -246,9 +246,15 @@ function UnitEditor({
   );
 }
 
-/** The fact guard's hint (E6-6): details the profile and the posting don't back. */
-function CheckThis({ facts }: { facts: string[] }) {
+/**
+ * The fact guard's hint (E6-6): details the profile doesn't back. What the
+ * posting asks for and the profile doesn't show (Xperia) is marked more
+ * strongly: it reads as a claim the candidate can't stand behind.
+ */
+function CheckThis({ facts, unsupported }: { facts: string[]; unsupported: string[] }) {
   const quoted = facts.map((fact) => `“${fact}”`).join(", ");
+  const asked = unsupported.map((fact) => `“${fact}”`).join(", ");
+  const strong = unsupported.length > 0;
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -256,7 +262,8 @@ function CheckThis({ facts }: { facts: string[] }) {
         title="Check this"
         className={cn(
           styles.check,
-          "grid size-4 place-items-center rounded-full border border-warning-line bg-warning-surface font-sans text-[11px] leading-none font-bold text-warning",
+          "grid size-4 place-items-center rounded-full border font-sans text-[11px] leading-none font-bold",
+          strong ? "border-danger-line bg-danger-surface text-error" : "border-warning-line bg-warning-surface text-warning",
         )}
       >
         !
@@ -270,9 +277,14 @@ function CheckThis({ facts }: { facts: string[] }) {
           className="z-30 flex max-w-[280px] flex-col gap-1 rounded-card border border-line-popover bg-card px-3.5 py-3 text-meta shadow-menu"
         >
           <p className="font-medium">Check this</p>
+          {strong && (
+            <p className="text-error">
+              The posting asks for {asked}, but your profile doesn&apos;t show {unsupported.length === 1 ? "it" : "them"}. Take {unsupported.length === 1 ? "it" : "them"} out, or add{" "}
+              {unsupported.length === 1 ? "it" : "them"} to your profile if {unsupported.length === 1 ? "it's" : "they're"} true.
+            </p>
+          )}
           <p className="text-muted">
-            I couldn&apos;t find {quoted} in your profile or the posting. If {facts.length === 1 ? "it isn't" : "they aren't"}{" "}
-            right, edit this part before you send it.
+            I couldn&apos;t find {quoted} in your profile. If {facts.length === 1 ? "it isn't" : "they aren't"} right, edit this part before you send it.
           </p>
         </Popover.Content>
       </Popover.Portal>

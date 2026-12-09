@@ -3,7 +3,7 @@ import { experienceMonths, factTexts, formatDateRange, formatMonthYear, language
 import { levelRangeLabel, type LevelRange } from "@/lib/profile-levels";
 import { REMOTE_OPEN_TO, WORK_MODES, type Workplace } from "@/lib/profile-workplace";
 
-import { LOCATION_FITS, SENIORITY_FITS, type FactorAnswers, type LevelAnswer, type LocationFit, type RequirementAnswer, type SeniorityFit } from "./factors";
+import { LOCATION_FITS, SENIORITY_FITS, type FactorAnswers, type LevelAnswer, type LocationFit, type RequirementAnswer, type SalaryFit, type SeniorityFit } from "./factors";
 import type { Answer, ChoiceQuestion, NoulQuestion, Question, ScoreQuestion } from "./typesafe";
 
 // The six factors as typed questions (E25-1, #408), the same for every
@@ -92,6 +92,21 @@ export const LOCATION_OPTIONS: Record<LocationFit, Option> = {
   },
 };
 
+export const SALARY_OPTIONS: Record<SalaryFit, Option> = {
+  fits: {
+    means: "The posting's pay meets the candidate's expectation, or its range reaches it.",
+    says: "The posting's pay meets what you expect.",
+  },
+  below: {
+    means: "The posting's pay is clearly below the candidate's expectation: even the top of its range is lower, in the same currency and period.",
+    says: "The posting pays less than you expect.",
+  },
+  unknown: {
+    means: "The posting gives no pay, the candidate gives no expectation, or they can't be compared (another currency or period).",
+    says: "The posting's pay can't be compared with what you expect.",
+  },
+};
+
 const scoreQuestion = (instructions: string, levels: readonly Level[]): ScoreQuestion => ({ type: "score", instructions, criteria: levels.map((level) => level.means) });
 const choiceQuestion = (instructions: string, options: Record<string, Option>): ChoiceQuestion => ({
   type: "choice",
@@ -113,7 +128,7 @@ const SENIORITY: ChoiceQuestion = choiceQuestion(
   SENIORITY_OPTIONS,
 );
 const LOCATION: ChoiceQuestion = choiceQuestion(
-  "Can the candidate work where and how the job in `posting` is, by `candidate.location`: where they live, the ways of working they accept, how far they'd go, where they'd work remotely for, whether they'd move, and their facts about work permits?",
+  "Can the candidate work where and how the job in `posting` is, by `candidate.location`: where they live, the ways of working they accept, how far they'd go, where they'd work remotely for, whether they'd move, their work permit (`candidate.location.workPermit`, when given) and their facts about work permits?",
   LOCATION_OPTIONS,
 );
 const THIN: NoulQuestion = {
@@ -187,6 +202,31 @@ function customEntries(sections: readonly CustomSection[], countsAs: CustomSecti
 
 const yearsOf = (months: number) => Math.round((months / 12) * 10) / 10;
 
+/** A profile field that says something: not missing, null or empty. */
+const said = (value: unknown) => value !== undefined && value !== null && !(typeof value === "string" && value.trim() === "") && !(typeof value === "number" && !Number.isFinite(value));
+
+/**
+ * What the profile says about pay and where it may work, once it has such
+ * fields (Xperia: the profile is getting `salaryExpectation…`, `workPermit`,
+ * `drivingLicence` and `noticePeriod`). Read by name, on the profile or its
+ * basics, so this works before and after they exist; what's missing is left out.
+ * TODO(Xperia): read them typed once the profile schema has them.
+ */
+export function profileTerms(profile: ProfileData): { salaryExpectation?: Record<string, unknown>; workPermit?: unknown; drivingLicence?: unknown } {
+  const places = [profile as unknown as Record<string, unknown>, profile.basics as unknown as Record<string, unknown>];
+  const salary = Object.fromEntries(
+    places.flatMap((place) => Object.entries(place).filter(([key, value]) => /^salaryExpectation/.test(key) && said(value) && value !== 0)),
+  );
+  const field = (name: string) => places.map((place) => place[name]).find(said);
+  const workPermit = field("workPermit");
+  const drivingLicence = field("drivingLicence");
+  return {
+    ...(Object.keys(salary).length > 0 ? { salaryExpectation: salary } : {}),
+    ...(workPermit === undefined ? {} : { workPermit }),
+    ...(drivingLicence === undefined ? {} : { drivingLicence }),
+  };
+}
+
 /**
  * What a scoring model reads, grouped by the factor that reads it (M4). Items
  * kept off resumes are in it too: hiding is about a resume's length, not
@@ -238,6 +278,8 @@ export function scoringState(posting: ScoringPosting, { data: profile, levels, w
         ...(customEntries(profile.customSections, "EDUCATION").length > 0 ? { otherEducation: customEntries(profile.customSections, "EDUCATION") } : {}),
       },
       ...seniorityAndLocation({ data: profile, levels, workplace }, today),
+      // What the candidate expects to earn (Xperia), when the profile says.
+      ...(profileTerms(profile).salaryExpectation ? { salaryExpectation: profileTerms(profile).salaryExpectation } : {}),
     },
   };
 }
@@ -245,6 +287,7 @@ export function scoringState(posting: ScoringPosting, { data: profile, levels, w
 /** The levels a profile is for and where it wants to work, as scoring models read them; the Claude connector's get_profile gives Claude the same. */
 export function seniorityAndLocation({ data: profile, levels, workplace }: ScoringProfile, today = new Date()) {
   const { basics } = profile;
+  const { workPermit, drivingLicence } = profileTerms(profile);
   return {
     seniority: {
       levels: levelRangeLabel(levels),
@@ -267,6 +310,9 @@ export function seniorityAndLocation({ data: profile, levels, workplace }: Scori
           }
         : {}),
       willingToMove: workplace.relocate ? (workplace.relocatePlaces.length > 0 ? workplace.relocatePlaces : true) : false,
+      // Where the candidate may work, and whether they can drive (Xperia), when the profile says.
+      ...(workPermit === undefined ? {} : { workPermit }),
+      ...(drivingLicence === undefined ? {} : { drivingLicence }),
     },
   };
 }

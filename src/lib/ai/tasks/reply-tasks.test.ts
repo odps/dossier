@@ -84,4 +84,32 @@ describe("draftReply (E15-4)", () => {
     expect(data.body).toContain("Warm regards,");
     expect(provider.calls[0].messages[0].content).toContain("No times to offer");
   });
+
+  it("answers in the email's form of address, and signs a Spanish reply in Spanish (Xperia)", async () => {
+    const provider = new MockProvider({ reply: () => ({ greeting: "Hola, Anna:", paragraphs: ["Gracias, me viene bien."], signOff: "", gaps: [] }) });
+    const extracted = { title: null, company: null, role: null, location: null, mode: null, salary: null, deadline: null, requirements: [], asksForReferences: false, language: "Spanish" };
+    const { data } = await draftReply(provider, { ...input, extracted, slots: [] }, options);
+    expect(provider.calls[0].system).toMatch(/use the form the email uses with the candidate; when it doesn't tell, the formal one/);
+    expect(data.body.endsWith(`Un cordial saludo,\n${profile.basics.name}`)).toBe(true);
+  });
+
+  it("flags a requirement of the posting the reply claims and the profile doesn't show (Xperia)", async () => {
+    const provider = new MockProvider({ reply: () => ({ greeting: "Hi Anna,", paragraphs: ["Yes, I've run Kubernetes in production for years."], signOff: "", gaps: [] }) });
+    const extracted = {
+      title: null,
+      company: "Ledgerly",
+      role: null,
+      location: null,
+      mode: null,
+      salary: null,
+      deadline: null,
+      requirements: [{ text: "Runs Kubernetes in production", kind: "skill" as const, skill: "Kubernetes", years: null, language: null }],
+      asksForReferences: false,
+      language: "English",
+    };
+    const asked = { ...email, body: "Do you have Kubernetes experience?" };
+    const { data } = await draftReply(provider, { ...input, extracted, email: asked, slots: [], posting: "Runs Kubernetes in production." }, options);
+    // The mail names it too, but only the profile can back the claim.
+    expect(data.unverified).toEqual(["Kubernetes"]);
+  });
 });

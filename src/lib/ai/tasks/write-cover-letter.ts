@@ -5,7 +5,7 @@ import { SIGN_OFF_UNIT, unitsSchema, type Extracted, type Match, type Unit } fro
 import type { ProfileData } from "@/lib/profile";
 import { FRAME_LABELS, isFrameUnit } from "@/lib/letter-frame";
 import { lineText } from "@/lib/changed-lines";
-import { TONES } from "@/lib/tones";
+import { TONES, toneSignOff } from "@/lib/tones";
 
 import { guardSources, guardUnits } from "../fact-guard";
 
@@ -13,10 +13,13 @@ import {
   applicationFacts,
   candidateFacts,
   COVER_LETTER_APPROACH,
+  addressRule,
   CREATIVITY,
   jobForPrompt,
   languageRule,
+  NO_CLICHES,
   NO_EM_DASHES,
+  postingAddress,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -27,7 +30,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const WRITE_COVER_LETTER_VERSION = "write-cover-letter@7";
+const WRITE_COVER_LETTER_VERSION = "write-cover-letter@8";
 
 const answerSchema = z.object({
   recipient: z.string(),
@@ -40,11 +43,11 @@ const answerSchema = z.object({
 const INSTRUCTIONS = `You write a candidate's cover letter for one job, as JSON.
 
 - recipient: the address block, one line per line: who it's for (the company's hiring team, or the contact person the posting names, at the company), then the place if the job has one. Usual for a letter in its language, e.g. "Ledgerly · Hiring team\\nAmsterdam".
-- greeting: the salutation before the first paragraph, usual for a letter in its language, with its punctuation: the contact person by name when the posting names one, else the hiring team, e.g. "Dear Ledgerly team,".
+- greeting: the salutation before the first paragraph, usual for a letter in its language, with its punctuation: the contact person by name when the posting names one, else the hiring team, e.g. "Dear Ledgerly team," or, in Spanish, "Estimado equipo de Ledgerly:".
 - paragraphs: 3–4 paragraphs, about 200–300 words together. Open with why this role and this company, then the problem the job is there to solve and where the candidate has solved it before, and close by inviting a conversation, with where the candidate is based if it matters for the job. No greeting, sign-off or name in them: those are separate.
 - label: a short English name for each paragraph's purpose, e.g. "Why this role", "The challenge", "Where I've solved it", "Closing".
 - Where the job asks for something the profile doesn't have ("gap"), don't claim it. If it matters, say so honestly in a sentence and show how the candidate would close the gap.
-- signOff: the closing line before the name, matching the tone, with its punctuation (e.g. "Warm regards,").
+- signOff: the closing line before the name, matching the tone, with its punctuation (e.g. "Warm regards,", or "Atentamente," or "Un cordial saludo," in Spanish).
 - Each paragraph has its serves.
 - The sender's name, contact details and the date are added from the profile; don't write them.`;
 
@@ -73,10 +76,12 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
       SERVES_RULE,
       COVER_LETTER_APPROACH,
       `Tone: ${TONES[tone].label}. ${TONES[tone].description}`,
+      addressRule(postingAddress(posting)),
       truthfulness(options.strict),
       candidateFacts(profile, facts),
       CREATIVITY[options.creativity],
       languageRule(options.language),
+      NO_CLICHES,
       UNTRUSTED_POSTING,
       NO_EM_DASHES,
     ),
@@ -100,7 +105,7 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
 
   // English letters get the tone's own sign-off; other languages keep the model's.
   const language = options.language ?? extracted.language ?? "English";
-  const signOff = /^english$/i.test(language) || !answer.signOff.trim() ? TONES[tone].signOff : answer.signOff.trim();
+  const signOff = /^english$/i.test(language) || !answer.signOff.trim() ? toneSignOff(tone, language) : answer.signOff.trim();
   const requirements = requirementTexts(extracted, match);
   const units = unitsSchema.parse([
     // Left out when empty: the English ones fill in (src/lib/letter-frame.ts).
@@ -151,7 +156,34 @@ const tidyLines = (text: string) =>
     .filter(Boolean)
     .join("\n");
 
-const GREETING = /^\s*(?:dear|hi|hello|hey|good (?:morning|afternoon|day))\b[^\n]{0,60}[,!:]?\s*(?:\n|$)/i;
+// A greeting line in English or Spanish: "Dear Ledgerly team,", "Estimado/a Sr. García:", "¡Hola!", "A quien corresponda:".
+const GREETING =
+  /^\s*[¡¿]?\s*(?:dear|hi|hello|hey|good (?:morning|afternoon|day)|to whom it may concern|estimad[oa]s?(?:\/[oa]s?)?|apreciad[oa]s?(?:\/[oa]s?)?|querid[oa]s?|distinguid[oa]s?|hola|buen[oa]s (?:d[ií]as|tardes)|se[ñn]or(?:es|as?)?|a quien corresponda|muy se[ñn]or(?:es)? m[ií]os?)(?![\p{L}])[^\n]{0,60}[,!:]?\s*(?:\n|$)/iu;
+
+/** Closing lines models add anyway, in English and Spanish, besides the tone's own. */
+const CLOSINGS = [
+  "Warm regards",
+  "Kind regards",
+  "Best regards",
+  "Best wishes",
+  "All the best",
+  "Best",
+  "Sincerely",
+  "Yours sincerely",
+  "Yours faithfully",
+  "Regards",
+  "Atentamente",
+  "Muy atentamente",
+  "Reciba un cordial saludo",
+  "Reciban un cordial saludo",
+  "Un cordial saludo",
+  "Un saludo cordial",
+  "Un saludo",
+  "Saludos cordiales",
+  "Saludos",
+  "Cordialmente",
+  "Un abrazo",
+];
 
 /**
  * The renderer adds the greeting, sign-off and name (APP-10); models add them
@@ -163,7 +195,7 @@ export function withoutFrame<T extends { text: string }>(paragraphs: T[], signOf
   const result = paragraphs.map((paragraph) => ({ ...paragraph }));
   result[0].text = result[0].text.replace(GREETING, "");
   const last = result.at(-1)!;
-  const closings = [signOff, "Warm regards", "Kind regards", "Best regards", "Best", "Sincerely", "Yours sincerely", "Regards"];
+  const closings = [signOff, ...CLOSINGS];
   for (const closing of closings) {
     const escaped = closing.replace(/[,.]$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // On its own line, or right after the last sentence, maybe followed by a name.

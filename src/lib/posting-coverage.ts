@@ -5,7 +5,7 @@ import type { Breakdown } from "@/lib/scoring/factors";
 // breakdown. It's what rings show, lists sort by and cut-offs ask for; the
 // 0–100 score no longer decides anything for postings.
 
-/** Requirements covered, in all, and must-haves not covered. */
+/** Requirements covered (partly covered ones too, as How you match counts them), in all, and must-haves not covered at all. */
 export type Coverage = { hit: number; total: number; mustMissing: number };
 
 export const NO_COVERAGE: Coverage = { hit: 0, total: 0, mustMissing: 0 };
@@ -14,9 +14,9 @@ export const NO_COVERAGE: Coverage = { hit: 0, total: 0, mustMissing: 0 };
 export function coverageOf(fit: { breakdown?: Breakdown | null } | null | undefined): Coverage {
   const requirements = fit?.breakdown?.requirements ?? [];
   return {
-    hit: requirements.filter((requirement) => requirement.covered).length,
+    hit: requirements.filter((requirement) => requirement.covered || requirement.partial === true).length,
     total: requirements.length,
-    mustMissing: requirements.filter((requirement) => requirement.mustHave && !requirement.covered).length,
+    mustMissing: requirements.filter((requirement) => requirement.mustHave && !requirement.covered && requirement.partial !== true).length,
   };
 }
 

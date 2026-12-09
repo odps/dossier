@@ -4,17 +4,20 @@ import type { Tone } from "@/generated/prisma/enums";
 import type { Extracted, Match, Unit } from "@/lib/application-data";
 import { emailUnits, isEmailAddress } from "@/lib/application-email";
 import type { ProfileData } from "@/lib/profile";
-import { TONES } from "@/lib/tones";
+import { TONES, toneSignOff } from "@/lib/tones";
 
 import { guardSources, guardUnits } from "../fact-guard";
 
 import {
   applicationFacts,
   candidateFacts,
+  addressRule,
   CREATIVITY,
   jobForPrompt,
   languageRule,
+  NO_CLICHES,
   NO_EM_DASHES,
+  postingAddress,
   postingForPrompt,
   profileForPrompt,
   system,
@@ -24,7 +27,7 @@ import {
 } from "./prompt-parts";
 import { withoutFrame } from "./write-cover-letter";
 
-const WRITE_EMAIL_VERSION = "write-email@2";
+const WRITE_EMAIL_VERSION = "write-email@3";
 
 const answerSchema = z.object({
   contactName: z.string().nullable(),
@@ -69,10 +72,12 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
     system: system(
       INSTRUCTIONS,
       `Tone: ${TONES[tone].label}. ${TONES[tone].description}`,
+      addressRule(postingAddress(posting)),
       truthfulness(options.strict),
       candidateFacts(profile, facts),
       CREATIVITY[options.creativity],
       languageRule(options.language),
+      NO_CLICHES,
       UNTRUSTED_POSTING,
       NO_EM_DASHES,
     ),
@@ -98,7 +103,7 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
 
   // English emails get the tone's own sign-off, as letters do; other languages keep the model's.
   const language = options.language ?? extracted.language ?? "English";
-  const signOff = /^english$/i.test(language) || !answer.signOff.trim() ? TONES[tone].signOff : answer.signOff.trim();
+  const signOff = /^english$/i.test(language) || !answer.signOff.trim() ? toneSignOff(tone, language) : answer.signOff.trim();
   const paragraphs = withoutFrame(answer.paragraphs.map((text) => ({ text })), signOff)
     .map((paragraph) => paragraph.text.trim())
     .filter(Boolean);
