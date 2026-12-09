@@ -203,7 +203,9 @@ export class OpenAICompatibleProvider extends BaseProvider {
     { noTemperature, maxCompletionTokens, noEffort, thinks, json }: Quirks,
   ): Promise<ChatAnswer> {
     const effort = noEffort ? undefined : this.reasoningEffort(call);
-    const maxTokens = call.maxTokens + (thinks ? this.thinkingRoom() : 0);
+    // (Xperia fork) With a reasoning effort set, room to think from the first
+    // call: at "high" the 4096 tokens go to thinking and the call is cut off.
+    const maxTokens = call.maxTokens + (thinks || (effort && effort !== "none") ? this.thinkingRoom() : 0);
     // Without schema support, the schema goes into the instructions instead.
     const system = call.json && json !== "schema" ? withJsonSchema(call.system, call.json.schema) : call.system;
     const responseFormat = !call.json

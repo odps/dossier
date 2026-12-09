@@ -122,6 +122,9 @@ describe("OpenAICompatibleProvider", () => {
     }
     await provider.complete({ ...ask });
     expect(requests.map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort)).toEqual(["high", "low", "minimal", undefined, undefined]);
+    // Room to think from the first call when an effort goes along.
+    const room = (body: unknown) => (body as { max_tokens?: number; max_completion_tokens?: number });
+    expect(requests.map(({ body }) => room(body).max_tokens ?? room(body).max_completion_tokens)).toEqual([16_096, 16_096, 16_096, 4096, 4096]);
   });
 
   it("asks for a strict JSON schema", async () => {
