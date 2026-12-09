@@ -154,3 +154,25 @@ describe("proxy", () => {
     expect(getRedirectUrl(response)).toContain("/login");
   });
 });
+
+// (Xperia fork) Behind the homeserver's gateway, which signs people in.
+describe("proxy behind the homeserver's gateway", () => {
+  it("opens a session for a request the gateway signed in, only when trusted", async () => {
+    vi.stubEnv("DOSSIER_TRUST_PROXY_AUTH", "1");
+    try {
+      const response = await proxy(request("/profile", { headers: { "x-auth-user": "oscar", "x-forwarded-proto": "https" } }));
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      const cookie = response.cookies.get(SESSION_COOKIE);
+      expect(cookie?.value).toBeTruthy();
+      expect(cookie?.httpOnly).toBe(true);
+      expect(cookie?.secure).toBe(true);
+      // Without the gateway's header, to the sign-in page as before.
+      expect(getRedirectUrl(await proxy(request("/profile")))).toBe("http://localhost:3000/login?next=%2Fprofile");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // Not trusted (upstream's default): the header changes nothing.
+    const untrusted = await proxy(request("/profile", { headers: { "x-auth-user": "oscar" } }));
+    expect(getRedirectUrl(untrusted)).toBe("http://localhost:3000/login?next=%2Fprofile");
+  });
+});

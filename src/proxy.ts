@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { decodeSession, SESSION_COOKIE, sessionTokenOptions } from "@/lib/auth/session";
+import { decodeSession, encodeSession, SESSION_COOKIE, sessionTokenOptions } from "@/lib/auth/session";
 import { contentSecurityPolicy, createNonce } from "@/lib/csp";
 import { messages } from "@/lib/messages";
 import { PRINT_TOKEN_HEADER, verifyPrintToken } from "@/lib/pdf/print-token";
@@ -33,6 +33,11 @@ export async function proxy(request: NextRequest) {
   );
   if (session) return pass(request);
 
+  // (Xperia fork) Behind the homeserver's gateway, which has already signed
+  // the visitor in: a session is opened without Dossier's own password.
+  const trusted = await trustedProxySession(request);
+  if (trusted) return trusted;
+
   // Server Actions answer a signed-out call with a friendly error themselves
   // (see action()); a redirect here would break their response.
   if (request.headers.has("next-action")) return pass(request);
@@ -53,6 +58,25 @@ export async function proxy(request: NextRequest) {
   const login = new URL("/login", request.url);
   if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);
   return NextResponse.redirect(login);
+}
+
+/**
+ * (Xperia fork) With DOSSIER_TRUST_PROXY_AUTH=1, a request that the
+ * homeserver's gateway has signed in (it sets X-Auth-User, and removes any
+ * that the browser sends) gets a session as if it had signed in here: the
+ * cookie goes on the request, for the pages and actions that check it
+ * themselves, and on the response. Only for a Dossier that listens on
+ * 127.0.0.1 behind that gateway: anyone who can reach it directly could set
+ * the header.
+ */
+async function trustedProxySession(request: NextRequest): Promise<NextResponse | null> {
+  if (process.env.DOSSIER_TRUST_PROXY_AUTH !== "1" || !request.headers.get("x-auth-user")) return null;
+  const token = await encodeSession({ persistent: false }, sessionTokenOptions());
+  request.cookies.set(SESSION_COOKIE, token);
+  const response = pass(request);
+  const https = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() === "https";
+  response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", secure: https });
+  return response;
 }
 
 /**

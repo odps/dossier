@@ -34,6 +34,16 @@ type Pool = {
 const globalForPdf = globalThis as unknown as { pdfPool?: Pool };
 const pool: Pool = (globalForPdf.pdfPool ??= { browser: null, active: 0, queue: [], idleTimer: null });
 
+/**
+ * (Xperia fork) Extra flags for a system Chromium: DOSSIER_CHROMIUM_ARGS,
+ * separated by spaces. Termux's Chromium has no sandbox it can use on
+ * Android, so there it is "--no-sandbox"; it only opens Dossier's own print
+ * pages, from localhost.
+ */
+function extraChromiumArgs(): string[] {
+  return (process.env.DOSSIER_CHROMIUM_ARGS ?? "").split(/\s+/).filter(Boolean);
+}
+
 /** Where the app itself is listening, for Chromium to open print pages. */
 function appOrigin(): string {
   return `http://localhost:${process.env.PORT ?? 3000}`;
@@ -44,7 +54,10 @@ function browser(): Promise<Browser> {
     const launching = chromium
       .launch({
         // Docker gives /dev/shm only 64 MB.
-        args: ["--disable-dev-shm-usage"],
+        args: ["--disable-dev-shm-usage", ...extraChromiumArgs()],
+        // (Xperia fork) Where Playwright's own Chromium has no build, as on
+        // Android with Termux, the system's: DOSSIER_CHROMIUM_PATH.
+        executablePath: process.env.DOSSIER_CHROMIUM_PATH || undefined,
       })
       .then((launched) => {
         // A crashed or closed browser is replaced on the next render.

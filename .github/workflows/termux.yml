@@ -1,0 +1,92 @@
+name: Termux
+
+# (Xperia fork) The build for the homeserver: Dossier on an Android phone with
+# Termux, without Docker. A tag xperia-v<upstream version>.<n> (xperia-v1.15.3.1)
+# makes a release with dossier-termux.tar.gz and its SHA-256, which the
+# homeserver's release picks up (deploy/dossier.json in odps/homeserver).
+#
+# The tarball is the standalone server, Next's static files, the migrations,
+# the seed and scripts/termux/start.ts, all JavaScript: no native module goes
+# along (better-sqlite3 has no Android build, and PostgreSQL is used), and the
+# job fails if one would.
+
+on:
+  push:
+    tags: ["xperia-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: termux-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Dependencies
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - name: Build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          yarn generate
+          yarn build
+
+      - name: Assemble
+        run: |
+          set -euo pipefail
+          out=dist/dossier
+          rm -rf dist && mkdir -p "$out/.next"
+          cp -a .next/standalone/. "$out/"
+          cp -a .next/static "$out/.next/static"
+          cp -a public "$out/public"
+          cp -a prisma/migrations "$out/migrations"
+          # The seed and the start, as single files (as in the Dockerfile).
+          node_modules/.bin/esbuild prisma/seed.ts --bundle --platform=node --format=esm --target=node24 \
+            --external:pg-native --external:better-sqlite3 --outfile="$out/seed.mjs" \
+            --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);'
+          node_modules/.bin/esbuild scripts/termux/start.ts --bundle --platform=node --format=esm --target=node24 \
+            --external:pg-native --outfile="$out/start.mjs" \
+            --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);'
+          # Native modules: none may go. SQLite's isn't used with PostgreSQL
+          # (src/lib/database.ts loads it only for SQLite).
+          rm -rf "$out/node_modules/better-sqlite3" "$out"/.next/node_modules/better-sqlite3-* "$out/node_modules/@img" "$out/node_modules/sharp"
+          if find "$out" -name '*.node' | grep .; then
+            echo "::error::A native module would go in the Termux build (above)."
+            exit 1
+          fi
+          printf '%s\n' "${GITHUB_REF_NAME}" > "$out/VERSION"
+          tar --owner=0 --group=0 --mode='u+rwX,go+rX,go-w' -czf dossier-termux.tar.gz -C dist dossier
+          sha256sum dossier-termux.tar.gz > dossier-termux.tar.gz.sha256
+          du -sh "$out" dossier-termux.tar.gz
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/xperia-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dossier-termux.tar.gz dossier-termux.tar.gz.sha256 \
+            --title "$GITHUB_REF_NAME" --notes "Dossier para el homeserver (Termux). Ver XPERIA.md." --latest=false
+
+      - name: Artifact
+        if: ${{ !startsWith(github.ref, 'refs/tags/xperia-v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dossier-termux
+          path: dossier-termux.tar.gz*
