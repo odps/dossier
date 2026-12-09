@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { AiProvider, Creativity, DateFormat, PaperSize, Tone } from "@/generated/prisma/enums";
 import { announcementFeedSchema } from "@/lib/announcements/contract";
+import { DEFAULT_FILE_NAME_PATTERN } from "@/lib/file-name";
 import { JOB_SOURCES, JSEARCH_HOSTS } from "@/lib/job-search/search";
 import { setupGuideSchema } from "@/lib/setup-guide";
 import { SCORERS } from "@/lib/scoring/scorers";
@@ -164,8 +165,11 @@ const settingsSchema = z.object({
   docLanguage: z.string().nullable().catch(null),
   /** Languages added with "Other language…", kept in the list. */
   customLanguages: stringList.catch([]),
-  fileNamePattern: z.string().catch("{name} – {company} – {doc}"),
+  /** (Xperia fork) "Jane_Doe_Product_Designer_CV.pdf" by default; upstream had "{name} – {company} – {doc}". */
+  fileNamePattern: z.string().catch(DEFAULT_FILE_NAME_PATTERN),
   includeRefs: flag(false),
+  /** (Xperia fork) Resumes in the ATS-safe layout: one column, contact details first, dates beside the titles (resolveTheme). */
+  atsSafeLayout: flag(false),
   /** What New application writes unless chosen there (#367). */
   documentsToWrite: z.enum(DOCUMENTS_TO_WRITE).catch("both"),
   nightlyBackup: flag(true),

@@ -283,10 +283,15 @@ function documentFamily(font: ThemeFont): string {
  * A theme's settings resolved for rendering. `layout` overrides the theme's
  * own, e.g. a tailored resume in a single column (E5-1 decision); `fit` is
  * how far the density is squeezed to fit one page (public issue 69).
+ * (Xperia fork) `atsSafe` prints it the way job portals read best: one
+ * column, so the contact details come first, dates beside each title and
+ * section titles without spaced letters (see ATS_RATINGS).
  */
-export function resolveTheme(theme: ThemeData, layout: ThemeLayout = theme.layout, fit = 0) {
+export function resolveTheme(theme: ThemeData, asked: ThemeLayout = theme.layout, fit = 0, atsSafe = false) {
+  const layout = atsSafe ? ThemeLayout.SINGLE : asked;
   const split = hasSidebar(layout);
   const serifHeading = THEME_FONTS[theme.headFont].serif;
+  const heading = HEADING_STYLES[theme.headingStyle];
   return {
     /** A sidebar layout, the sidebar on either side. */
     split,
@@ -296,7 +301,7 @@ export function resolveTheme(theme: ThemeData, layout: ThemeLayout = theme.layou
     // Sidebar layouts always align the header left.
     centered: !split && theme.align === ThemeAlign.CENTER,
     banner: theme.headerStyle === HeaderStyle.BANNER,
-    timeline: theme.dateStyle === DateStyle.TIMELINE,
+    timeline: !atsSafe && theme.dateStyle === DateStyle.TIMELINE,
     photo: {
       shape: theme.photoShape,
       // Only a sidebar layout has a sidebar to put it in.
@@ -307,12 +312,43 @@ export function resolveTheme(theme: ThemeData, layout: ThemeLayout = theme.layou
     accent: theme.accent,
     /** Text on the accent, e.g. in a banner: white, or ink when that reads better. */
     onAccent: contrastRatio(theme.accent, "#ffffff") >= contrastRatio(theme.accent, INK) ? "#ffffff" : INK,
-    heading: HEADING_STYLES[theme.headingStyle],
+    // Spaced capitals print apart ("E X P E R I E N C E"); the PDF never
+    // spaces them (document.module.css), and the ATS-safe layout doesn't on screen either.
+    heading: atsSafe ? { ...heading, tracking: "0" } : heading,
     density: squeeze(DENSITIES[theme.density], fit),
     name: serifHeading ? { size: 30, weight: 500 } : { size: 25, weight: 600 },
   };
 }
 export type ResolvedTheme = ReturnType<typeof resolveTheme>;
+
+/**
+ * (Xperia fork) How well job portals read a theme's PDF: each built-in was
+ * printed and read back with pdf.js and pdftotext, as portals and AI
+ * screeners do. Single-column themes read in order; side headings keep
+ * their order but sit beside the text; a sidebar or a timeline puts some
+ * lines in a column of their own, which some parsers read apart, and a
+ * sidebar on the right leaves the contact details for last.
+ */
+export const ATS_RATINGS = {
+  safe: { label: "ATS: safe", description: "One column: job portals read it in order." },
+  almost: { label: "ATS: almost", description: "Section titles sit beside their sections; most portals still read it in order." },
+  risky: { label: "ATS: risky", description: "Some lines print in a column of their own, which some portals read apart. Best handed over in person." },
+  avoid: { label: "ATS: avoid", description: "The contact details print last, in a sidebar on the right. Don't upload it to job portals." },
+} as const;
+export type AtsRating = keyof typeof ATS_RATINGS;
+
+/** What Settings' "ATS-safe layout" does, where it can be switched (Settings → Documents, Base resume). */
+export const ATS_SAFE_DESCRIPTION =
+  "Every resume in one column, as job portals read best: your contact details first, dates beside each title, no sidebar or timeline. Keeps the theme's fonts and colors.";
+
+/** A theme's rating (ATS_RATINGS), from its layout and dates; the ATS-safe layout makes any theme safe. */
+export function atsRating(theme: Pick<ThemeData, "layout" | "dateStyle">, atsSafe = false): AtsRating {
+  if (atsSafe) return "safe";
+  if (theme.layout === ThemeLayout.SPLIT_END) return "avoid";
+  if (theme.layout === ThemeLayout.SPLIT || theme.dateStyle === DateStyle.TIMELINE) return "risky";
+  if (theme.layout === ThemeLayout.SIDE_HEADINGS) return "almost";
+  return "safe";
+}
 
 /** Millimetres for a length in page units on the given paper. */
 export function unitsToMm(units: number, paper: PaperSize): number {

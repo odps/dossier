@@ -2,23 +2,29 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getSession } from "@/lib/auth/session";
+import { loadDocumentExport, type DocumentExport, type DownloadDoc } from "@/lib/document-export";
 import { renderPdf } from "@/lib/pdf/render";
-import { prisma } from "@/lib/prisma";
-import { loadProfileName } from "@/lib/profile-data";
 import { profileSettingsFrom } from "@/lib/profile-settings";
 import { loadProfileSettings } from "@/lib/profiles";
-import { settingsFromRows } from "@/lib/settings";
-import { loadSettings } from "@/lib/settings-data";
 
 import { GET as GET_HELD } from "./[id]/route";
 import { GET, POST } from "./route";
 
 vi.mock("@/lib/auth/session", () => ({ getSession: vi.fn() }));
 vi.mock("@/lib/pdf/render", () => ({ renderPdf: vi.fn() }));
-vi.mock("@/lib/profile-data", () => ({ loadProfileName: vi.fn() }));
-vi.mock("@/lib/settings-data", () => ({ loadSettings: vi.fn() }));
+vi.mock("@/lib/document-export", () => ({ loadDocumentExport: vi.fn() }));
 vi.mock("@/lib/profiles", () => ({ loadProfileSettings: vi.fn(), profileIdOr: async (id: string | null) => id ?? "first" }));
-vi.mock("@/lib/prisma", () => ({ prisma: { application: { findUnique: vi.fn() } } }));
+
+/** What loadDocumentExport gives for Jane Doe's documents, with upstream's file name pattern. */
+const exported = (doc: DownloadDoc): DocumentExport => ({
+  blocks: [],
+  info: { title: "Jane Doe – Resume", author: "Jane Doe", subject: "Senior Product Designer @ Ledgerly" },
+  language: "en-US",
+  rtl: false,
+  paper: "A4",
+  file: doc === "base" ? { name: "Jane Doe", doc: "RESUME", date: new Date() } : { name: "Jane Doe", company: "Ledgerly", role: "Senior Product Designer", doc: doc === "letter" ? "COVER_LETTER" : "RESUME", date: new Date() },
+  pattern: "{name} – {company} – {doc}",
+});
 
 const get = (query: string) => GET(new NextRequest(`http://localhost:3000/api/pdf${query}`), undefined);
 const post = (query: string) =>
@@ -34,17 +40,10 @@ const getHeld = (url: string) => {
 beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date() });
   vi.mocked(renderPdf).mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
-  vi.mocked(loadProfileName).mockResolvedValue("Jane Doe");
-  // The defaults, with the pattern "{name} – {company} – {doc}".
-  vi.mocked(loadSettings).mockResolvedValue(settingsFromRows([]));
   vi.mocked(loadProfileSettings).mockResolvedValue(profileSettingsFrom({}));
   vi.mocked(renderPdf).mockClear();
   // An application with both documents.
-  vi.mocked(prisma.application.findUnique).mockReset().mockResolvedValue({
-    company: "Ledgerly",
-    role: "Senior Product Designer",
-    documents: [{ id: "doc-1" }],
-  } as never);
+  vi.mocked(loadDocumentExport).mockReset().mockImplementation(async (doc) => exported(doc));
 });
 
 describe("GET /api/pdf", () => {
@@ -106,13 +105,20 @@ describe("GET /api/pdf", () => {
     const letter = await get("?doc=letter&application=app1");
     expect(renderPdf).toHaveBeenLastCalledWith("/print/letter/app1");
     expect(letter.headers.get("content-disposition")).toContain("Ledgerly%20%E2%80%93%20Cover%20letter.pdf");
-    expect(prisma.application.findUnique).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { id: "app1" }, select: expect.objectContaining({ documents: { where: { kind: "COVER_LETTER" }, select: { id: true } } }) }),
-    );
+    expect(loadDocumentExport).toHaveBeenLastCalledWith("letter", { profileId: null, applicationId: "app1" });
+  });
+
+  it("names the person and the job in the PDF's properties, not the browser (Xperia fork)", async () => {
+    const chromium = ["%PDF-1.4", "1 0 obj", "<</Creator (HeadlessChrome) /Producer (Skia/PDF)>>", "endobj", "trailer", "<</Size 2 /Root 2 0 R /Info 1 0 R>>", "startxref", "9", "%%EOF", ""].join("\n");
+    vi.mocked(renderPdf).mockResolvedValue(new TextEncoder().encode(chromium));
+    const pdf = new TextDecoder("latin1").decode(await (await get("?doc=resume&application=app1")).arrayBuffer());
+    expect(pdf).not.toContain("HeadlessChrome");
+    expect(pdf).toContain("/Creator (Dossier)");
+    expect(pdf).toContain("/Author <FEFF004A0061006E006500200044006F0065>");
   });
 
   it("says which document an application doesn't have", async () => {
-    vi.mocked(prisma.application.findUnique).mockResolvedValue({ company: "Ledgerly", role: "", documents: [] } as never);
+    vi.mocked(loadDocumentExport).mockResolvedValue({ error: "This application has no cover letter." });
     const response = await get("?doc=letter&application=app1");
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "This application has no cover letter." });
@@ -120,7 +126,7 @@ describe("GET /api/pdf", () => {
   });
 
   it("never prints for an application that isn't there, or an id that isn't one", async () => {
-    vi.mocked(prisma.application.findUnique).mockResolvedValue(null);
+    vi.mocked(loadDocumentExport).mockResolvedValue({ error: "That application no longer exists." });
     expect((await get("?doc=resume&application=gone")).status).toBe(404);
     expect((await get("?doc=resume&application=..%2Fbase")).status).toBe(404);
     expect((await get("?doc=resume")).status).toBe(404);
@@ -147,7 +153,7 @@ describe("POST /api/pdf, then GET /api/pdf/{id}", () => {
   });
 
   it("answers with the same errors as a direct download", async () => {
-    vi.mocked(prisma.application.findUnique).mockResolvedValue(null);
+    vi.mocked(loadDocumentExport).mockResolvedValue({ error: "That application no longer exists." });
     const response = await post("?doc=letter&application=gone");
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "That application no longer exists." });

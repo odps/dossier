@@ -1118,12 +1118,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -1169,12 +1174,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -1217,12 +1227,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -1277,12 +1292,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -1329,12 +1349,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -1357,12 +1382,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -1389,12 +1419,17 @@ exports[`ResumeDocument > renders the demo profile in Classic 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -1669,12 +1704,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -1720,12 +1760,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -1768,12 +1813,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -1828,12 +1878,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -1880,12 +1935,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -1908,12 +1968,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -1940,12 +2005,17 @@ exports[`ResumeDocument > renders the demo profile in Console 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -2133,12 +2203,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -2184,12 +2259,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -2232,12 +2312,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -2292,12 +2377,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -2344,12 +2434,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -2372,12 +2467,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -2404,12 +2504,17 @@ exports[`ResumeDocument > renders the demo profile in Editorial 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -2631,12 +2736,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -2682,12 +2792,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -2730,12 +2845,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -2790,12 +2910,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -2842,12 +2967,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -2870,12 +3000,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -2902,12 +3037,17 @@ exports[`ResumeDocument > renders the demo profile in Folio 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -3182,12 +3322,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -3233,12 +3378,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -3281,12 +3431,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -3341,12 +3496,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -3393,12 +3553,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -3421,12 +3586,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -3453,12 +3623,17 @@ exports[`ResumeDocument > renders the demo profile in Ledger 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -3646,12 +3821,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -3697,12 +3877,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -3745,12 +3930,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -3805,12 +3995,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -3857,12 +4052,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -3885,12 +4085,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -3917,12 +4122,17 @@ exports[`ResumeDocument > renders the demo profile in Minimal 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -4197,12 +4407,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -4248,12 +4463,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -4296,12 +4516,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -4356,12 +4581,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -4408,12 +4638,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -4436,12 +4671,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -4468,12 +4708,17 @@ exports[`ResumeDocument > renders the demo profile in Modern 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -4661,12 +4906,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -4712,12 +4962,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -4760,12 +5015,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -4820,12 +5080,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -4872,12 +5137,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -4900,12 +5170,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -4932,12 +5207,17 @@ exports[`ResumeDocument > renders the demo profile in Signal 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -5105,12 +5385,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -5156,12 +5441,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -5204,12 +5494,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -5264,12 +5559,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -5316,12 +5616,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -5344,12 +5649,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -5376,12 +5686,17 @@ exports[`ResumeDocument > renders the demo profile in Studio 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -5729,12 +6044,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
               </span>
               , 
               Northwind Logistics
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Mar 2021 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Mar 2021 – Present
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -5780,12 +6100,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
               </span>
               , 
               Fieldnote
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2018 – Feb 2021
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2018 – Feb 2021
-            </span>
           </div>
           <p
             class="_descriptor_fa1ef7"
@@ -5828,12 +6153,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
               </span>
               , 
               Studio Brik
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Sep 2015 – May 2018
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Sep 2015 – May 2018
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -5888,12 +6218,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
                   github.com/janedoe/tidewater
                 </bdi>
               </a>
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jan 2023 – Present
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jan 2023 – Present
-            </span>
           </div>
           <ul
             class="_bullets_fa1ef7"
@@ -5940,12 +6275,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
               </span>
               , 
               TU Delft
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2013 – 2015
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2013 – 2015
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"
@@ -5968,12 +6308,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
               </span>
               , 
               Willem de Kooning Academy
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                2010 – 2013
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              2010 – 2013
-            </span>
           </div>
         </div>
       </section>
@@ -6000,12 +6345,17 @@ exports[`ResumeDocument > renders the demo profile in Technical 1`] = `
               </span>
               , 
               Inclusive Design Institute
+              <span
+                class="_dateSeparator_fa1ef7"
+              >
+                 · 
+              </span>
+              <span
+                class="_dates_fa1ef7"
+              >
+                Jun 2022
+              </span>
             </p>
-            <span
-              class="_dates_fa1ef7"
-            >
-              Jun 2022
-            </span>
           </div>
           <p
             class="_muted_fa1ef7"

@@ -13,7 +13,7 @@ import { DocumentKind, type DateFormat, type PaperSize, type Tone } from "@/gene
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import { FILE_NAME_TOKENS, resolveFileName } from "@/lib/file-name";
 import { DATE_FORMATS, DOCUMENTS_TO_WRITE, DOCUMENTS_TO_WRITE_LABELS, type DocumentsToWrite } from "@/lib/settings";
-import { PAPER_SIZES } from "@/lib/themes";
+import { ATS_SAFE_DESCRIPTION, PAPER_SIZES } from "@/lib/themes";
 import { TONES } from "@/lib/tones";
 import { useAutosave } from "@/hooks/use-autosave";
 
@@ -29,6 +29,8 @@ export type DocumentSettings = {
   customLanguages: string[];
   fileNamePattern: string;
   includeRefs: boolean;
+  /** (Xperia fork) Resumes in one column, as job portals read best. */
+  atsSafeLayout: boolean;
   documentsToWrite: DocumentsToWrite;
 };
 
@@ -206,6 +208,9 @@ export function DocumentsSection({
             <span>Preview</span>
             <output className="font-mono text-label [overflow-wrap:anywhere] text-ink">{previewName}</output>
           </p>
+          <p className="text-meta text-muted">
+            The Word and text copies are named the same way. With underscores and no spaces between the tokens, the name is written in plain letters, as job portals keep it.
+          </p>
         </div>
       </Card>
 
@@ -216,6 +221,13 @@ export function DocumentsSection({
           description="Add your references to resumes when a posting asks for them. Otherwise they're left out."
           checked={settings.includeRefs}
           onCheckedChange={(includeRefs) => change({ includeRefs })}
+        />
+        <Toggle
+          className="border-t border-line py-4"
+          label="ATS-safe layout"
+          description={ATS_SAFE_DESCRIPTION}
+          checked={settings.atsSafeLayout}
+          onCheckedChange={(atsSafeLayout) => change({ atsSafeLayout })}
         />
       </Card>
     </>

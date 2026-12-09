@@ -5,14 +5,43 @@ import {
   clampCrop,
   cropSource,
   isPhotoDataUrl,
+  locationCountry,
   MAX_ZOOM,
   PHOTO_MAX_LENGTH,
   photoFromFields,
+  photoShownFor,
   zoomCrop,
 } from "./photo";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 const base64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
+
+describe("the photo by the posting's country (Xperia fork)", () => {
+  it("reads the country a posting's location names", () => {
+    expect(locationCountry("Madrid, Spain")).toBe("es");
+    expect(locationCountry("Valencia, Comunidad Valenciana, España")).toBe("es");
+    expect(locationCountry("Remote - UK")).toBe("gb");
+    expect(locationCountry("Berlin (Deutschland)")).toBe("de");
+    expect(locationCountry("New York, NY, USA")).toBe("us");
+    expect(locationCountry("Dublin · Ireland · Hybrid")).toBe("ie");
+    // Two letters are a US state as often as a country.
+    expect(locationCountry("Wilmington, DE")).toBe("");
+    expect(locationCountry("Remote")).toBe("");
+    expect(locationCountry("")).toBe("");
+  });
+
+  it("leaves the photo off for postings where it counts against a resume, and follows the profile elsewhere", () => {
+    const on = { onResumes: true };
+    expect(photoShownFor(on, "Madrid, Spain")).toBe(true);
+    expect(photoShownFor(on, "Zürich, Switzerland")).toBe(true);
+    expect(photoShownFor(on, "Remote")).toBe(true);
+    for (const place of ["Austin, TX, United States", "London, UK", "Dublin, Ireland", "Toronto, Canada", "Sydney, Australia", "Auckland, New Zealand"]) {
+      expect(photoShownFor(on, place)).toBe(false);
+    }
+    expect(photoShownFor({ onResumes: false }, "Madrid, Spain")).toBe(false);
+    expect(photoShownFor(null, "Madrid, Spain")).toBe(false);
+  });
+});
 
 describe("isPhotoDataUrl (#224)", () => {
   it("takes JPEG, PNG and WebP data URLs whose bytes start like one", () => {

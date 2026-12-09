@@ -6,6 +6,7 @@ import { unitsSchema } from "@/lib/application-data";
 import { emailAddresses, emailParts } from "@/lib/application-email";
 import { messageDraftSchema } from "@/lib/message-draft";
 import { resolveFileName } from "@/lib/file-name";
+import { applicationPdfInfo, withPdfInfo } from "@/lib/pdf/info";
 import { renderPdf } from "@/lib/pdf/render";
 import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
@@ -57,7 +58,8 @@ export async function sendApplicationEmail(applicationId: string): Promise<SentA
     attachments.push({
       fileName: resolveFileName(settings.fileNamePattern, { name, company: application.company, role: application.role, doc: kind, date: new Date() }),
       contentType: "application/pdf",
-      data: await renderPdf(`/print/${path}/${applicationId}`),
+      // (Xperia fork) With the person and the job as its properties, not the browser.
+      data: withPdfInfo(await renderPdf(`/print/${path}/${applicationId}`), applicationPdfInfo(name, kind, application)),
     });
   }
 

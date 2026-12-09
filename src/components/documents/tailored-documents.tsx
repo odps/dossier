@@ -1,5 +1,6 @@
 import type { DateFormat, PaperSize, Tone } from "@/generated/prisma/enums";
 import type { DocumentData } from "@/lib/application-documents";
+import { photoShownFor } from "@/lib/photo";
 import type { ProfileData } from "@/lib/profile";
 import type { SectionLayout } from "@/lib/resume-sections";
 import { withoutSidebar } from "@/lib/themes";
@@ -17,9 +18,11 @@ export function TailoredResume({
   paper,
   followThemeLayout,
   showPhoto,
+  location = "",
   language,
   includeReferences,
   sections,
+  atsSafe = false,
   renderUnit,
 }: {
   resume: DocumentData;
@@ -27,12 +30,16 @@ export function TailoredResume({
   paper: PaperSize;
   /** The theme's own layout, sidebar included; otherwise its sidebar folds into a single column (APP-4). */
   followThemeLayout: boolean;
-  /** The application's Photo switch (#224); null follows the profile. */
+  /** The application's Photo switch (#224); null follows the profile, and the posting's country (Xperia fork, photoShownFor). */
   showPhoto: boolean | null;
+  /** The posting's location, for the photo's default. */
+  location?: string;
   language: string;
   includeReferences: boolean;
   /** Its sections' order and which are off (#297). */
   sections: SectionLayout;
+  /** (Xperia fork) Settings' ATS-safe layout. */
+  atsSafe?: boolean;
   renderUnit?: UnitRenderer;
 }) {
   return (
@@ -42,10 +49,11 @@ export function TailoredResume({
       paper={paper}
       units={resume.units}
       layout={followThemeLayout ? undefined : withoutSidebar(resume.theme.layout)}
-      showPhoto={showPhoto}
+      showPhoto={showPhoto ?? photoShownFor(profile.photo, location)}
       language={language}
       includeReferences={includeReferences}
       sections={sections}
+      atsSafe={atsSafe}
       renderUnit={renderUnit}
     />
   );

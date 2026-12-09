@@ -29,7 +29,8 @@ test("builds a theme, makes it the base theme and downloads the resume as a PDF"
   expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   // Chromium's headless shell names every blob download "download", so the name is checked at the source.
   const response = await page.request.get("/api/pdf?doc=base");
-  expect(response.headers()["content-disposition"]).toContain("filename*=UTF-8''Jane%20Doe%20%E2%80%93%20Resume.pdf");
+  // (Xperia fork) The default names it in plain letters, with the headline as the job.
+  expect(response.headers()["content-disposition"]).toContain("filename*=UTF-8''Jane_Doe_Senior_Product_Designer_CV.pdf");
 });
 
 /** A PDF's Title, which Chromium writes as a literal string or, with other than ASCII in it, as UTF-16 in hex. */

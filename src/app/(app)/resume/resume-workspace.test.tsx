@@ -12,8 +12,10 @@ import { themeFile } from "@/lib/theme-file";
 
 import { deleteTheme, duplicateTheme, importTheme, saveResumeSections, saveTheme, setBaseResumeLanguage, setBaseTheme, setFitBaseResume } from "./actions";
 import { ResumeWorkspace, type ResumeWorkspaceProps } from "./resume-workspace";
+import { updateSettings } from "../settings/actions";
 
 vi.mock("./actions", () => ({ setBaseTheme: vi.fn(), saveTheme: vi.fn(), duplicateTheme: vi.fn(), deleteTheme: vi.fn(), importTheme: vi.fn(), saveResumeSections: vi.fn(), setFitBaseResume: vi.fn(), setBaseResumeLanguage: vi.fn() }));
+vi.mock("../settings/actions", () => ({ updateSettings: vi.fn() }));
 vi.mock("../profile/profiles-actions", () => ({ newProfile: vi.fn(), renameProfileAction: vi.fn(), deleteProfileAction: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/toast", () => {
@@ -40,6 +42,7 @@ const props: ResumeWorkspaceProps = {
   language: null,
   sections: DEFAULT_SECTION_LAYOUT,
   fitToPage: false,
+  atsSafe: false,
 };
 
 /** The theme name above the preview, next to "A4 · 1 page". */
@@ -285,5 +288,35 @@ describe("Fit to one page (public issue 69)", () => {
     render(<ResumeWorkspace {...props} />);
     await user.click(screen.getByRole("switch", { name: "Fit to one page" }));
     await waitFor(() => expect(screen.getByRole("switch", { name: "Fit to one page" })).toHaveAttribute("aria-checked", "false"));
+  });
+});
+
+describe("ATS (Xperia fork)", () => {
+  it("rates each theme for job portals, and saves the ATS-safe layout for every resume", async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateSettings).mockResolvedValue({ ok: true, data: null });
+    render(<ResumeWorkspace {...props} />);
+    expect(screen.getByRole("button", { name: "Studio theme" })).toHaveAccessibleDescription("ATS: avoid");
+    expect(screen.getByRole("button", { name: "Editorial theme" })).toHaveAccessibleDescription("ATS: safe");
+    // Modern's sidebar, in the preview, until the layout folds it into one column.
+    expect(screen.getByRole("heading", { name: "Contact" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "ATS-safe layout" }));
+    expect(updateSettings).toHaveBeenCalledWith({ atsSafeLayout: true });
+    expect(screen.queryByRole("heading", { name: "Contact" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Studio theme" })).toHaveAccessibleDescription("ATS: safe");
+  });
+
+  it("copies the resume as plain text", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+    render(<ResumeWorkspace {...props} />);
+    await user.click(screen.getByRole("button", { name: /Other formats/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy as plain text" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0][0]).toMatch(/^Jane Doe\nSenior Product Designer\njane\.doe@example\.com \| /);
+    expect(toast).toHaveBeenCalledWith("Copied the resume as plain text.");
   });
 });

@@ -8,6 +8,7 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import { plainUnit, type UnitRenderer } from "@/components/documents/document-page";
 import { DocumentPreview } from "@/components/documents/document-preview";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
+import { OtherFormatsMenu } from "@/components/documents/other-formats-menu";
 import { TailoredLetter, TailoredResume } from "@/components/documents/tailored-documents";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,8 @@ import type { WriteEmailResult } from "@/lib/jobs/write-email";
 import type { FactItem, ProfileData } from "@/lib/profile";
 import type { RefineSuggestions } from "@/lib/refine-suggestions";
 import { resumeContent, sectionsWithContent } from "@/lib/resume-content";
+import { blocksText, resumeBlocks } from "@/lib/resume-export";
+import { photoShownFor } from "@/lib/photo";
 import { inSidebar, sectionName, type SectionLayout } from "@/lib/resume-sections";
 import { hasSidebar, type ThemeData } from "@/lib/themes";
 import { TONES } from "@/lib/tones";
@@ -251,6 +254,8 @@ export type ApplicationViewProps = {
   gmail?: { sender: GmailSender; sentBefore: boolean; emails: EmailView[]; moveTo: { id: string; label: string }[]; reading: boolean };
   profile: ProfileData;
   paper: PaperSize;
+  /** (Xperia fork) Settings' "ATS-safe layout". */
+  atsSafe?: boolean;
   dateFormat: DateFormat;
   /** Settings → "Include references", when the posting asks for them (SET-9). */
   includeReferences: boolean;
@@ -315,6 +320,7 @@ export function ApplicationView({
   gmail,
   profile,
   paper,
+  atsSafe = false,
   dateFormat,
   includeReferences,
   letterDate,
@@ -333,7 +339,8 @@ export function ApplicationView({
   const [facts, setFacts] = useState(factsAtLoad);
   const [followLayout, showFollowLayout] = useOptimistic(application.followThemeLayout);
   const [photoChoice, showPhotoChoice] = useOptimistic(application.showPhoto);
-  const showPhoto = photoChoice ?? profile.photo?.onResumes ?? false;
+  // Unset, it follows the profile, and the posting's country (Xperia fork).
+  const showPhoto = photoChoice ?? photoShownFor(profile.photo, application.location);
   // A theme just picked from the Theme menu, until the page has it (#226).
   const [themeChoice, showThemeChoice] = useOptimistic<ThemeData | null>(null);
   const resumeTheme = themeChoice ?? resume?.theme;
@@ -1061,14 +1068,26 @@ export function ApplicationView({
     const text = letterText(withFrame(units, letterFrame), TONES[application.tone].signOff);
     toast((await copyText(text)) ? "Copied the letter, from the greeting to your name." : "That didn't copy. Select the text and copy it yourself.");
   };
-  /** The document's PDF (E30-2), in its toolbar rather than the header. */
+  /** The tailored resume as plain text (Xperia fork), as its Plain text download writes it. */
+  const resumeText = () => {
+    const labels = documentLabels(application.language);
+    const content = resumeContent(profile, { units: resumeUnits ?? [], includeReferences }, labels);
+    return blocksText(resumeBlocks(content, { sections: sectionsChoice, labels }), labels.locale);
+  };
+  /**
+   * The document's PDF (E30-2), in its toolbar rather than the header, and
+   * (Xperia fork) its Word and text copies. The letter has Copy text already.
+   */
   const pdfButton = (doc: "resume" | "letter") => {
     const what = doc === "letter" ? "cover letter" : "tailored resume";
     return (
-      <DownloadPdfButton variant="secondary" size="sm" href={`/api/pdf?doc=${doc}&application=${application.id}`} progress={`Rendering your ${what} as a PDF…`}>
-        <Download size={14} aria-hidden="true" />
-        <span className="sr-only">Download the {what} as a</span> PDF
-      </DownloadPdfButton>
+      <span className="flex items-center gap-3">
+        <OtherFormatsMenu variant="text" size="sm" query={`doc=${doc}&application=${application.id}`} what={what} copy={doc === "resume" ? resumeText : undefined} />
+        <DownloadPdfButton variant="secondary" size="sm" href={`/api/pdf?doc=${doc}&application=${application.id}`} progress={`Rendering your ${what} as a PDF…`}>
+          <Download size={14} aria-hidden="true" />
+          <span className="sr-only">Download the {what} as a</span> PDF
+        </DownloadPdfButton>
+      </span>
     );
   };
   const historyButton = (document: DocumentKind) => (
@@ -1246,7 +1265,7 @@ export function ApplicationView({
                 <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="text-[13.5px] font-medium text-ink">Tailored resume</span>
                   {themeMenu(resumeTheme, [
-                    ...(hasSidebar(resumeTheme.layout) ? [{ label: "Sidebar layout", checked: followLayout, onChange: changeLayout }] : []),
+                    ...(!atsSafe && hasSidebar(resumeTheme.layout) ? [{ label: "Sidebar layout", checked: followLayout, onChange: changeLayout }] : []),
                     ...(profile.photo ? [{ label: "Photo", checked: showPhoto, onChange: changePhoto }] : []),
                   ])}
                   <SectionsMenu
@@ -1255,7 +1274,7 @@ export function ApplicationView({
                     base={baseSections.map((section) => section.key)}
                     nameOf={(key) => baseSections.find((section) => section.key === key)?.name ?? sectionName(key, profile.customSections)}
                     isSidebar={(key) => inSidebar(key, profile.customSections)}
-                    sidebar={followLayout && hasSidebar(resumeTheme.layout)}
+                    sidebar={!atsSafe && followLayout && hasSidebar(resumeTheme.layout)}
                     own={ownSections}
                     sent={sent}
                     canUpdate={canUpdate}
@@ -1274,9 +1293,11 @@ export function ApplicationView({
                 paper={paper}
                 followThemeLayout={followLayout}
                 showPhoto={photoChoice}
+                location={application.location}
                 language={application.language}
                 includeReferences={includeReferences}
                 sections={sectionsChoice}
+                atsSafe={atsSafe}
                 renderUnit={unitsOf(DocumentKind.RESUME, resumeUnits)}
               />
             </DocumentPreview>

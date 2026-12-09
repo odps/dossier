@@ -66,6 +66,25 @@ describe("ResumeDocument", () => {
     expect(screen.getByRole("article", { name: "Resume" }).className).toMatch(/timeline/);
   });
 
+  it("keeps each role's dates in its title's line of text, for parsers to read with it (Xperia fork)", () => {
+    render(<ResumeDocument theme={theme("classic")} profile={profile} paper="A4" today={today} />);
+    const title = screen.getByText("UX Designer").closest("p")!;
+    expect(title).toHaveTextContent(/^UX Designer, Studio Brik · Sep 2015 – May 2018$/);
+  });
+
+  it("prints any theme in one column with the contact details first in the ATS-safe layout (Xperia fork)", () => {
+    for (const id of ["studio", "atlas", "folio"]) {
+      const { unmount } = render(<ResumeDocument theme={theme(id)} profile={profile} paper="A4" today={today} atsSafe />);
+      const page = screen.getByRole("article", { name: "Resume" });
+      expect(page.className).not.toMatch(/split|timeline|sideHeadings/);
+      expect(page.style.getPropertyValue("--heading-tracking")).toBe("0");
+      expect(screen.queryByRole("heading", { name: "Contact" })).not.toBeInTheDocument();
+      expect(screen.getByText("jane.doe@example.com").closest("header")).not.toBeNull();
+      expect(screen.getByText("UX Designer").closest("p")).toHaveTextContent(/^UX Designer, Studio Brik · Sep 2015 – May 2018$/);
+      unmount();
+    }
+  });
+
   it("marks the page with the theme's structure, and gives a banner its text colour", () => {
     render(<ResumeDocument theme={theme("atlas")} profile={profile} paper="A4" today={today} />);
     const page = screen.getByRole("article", { name: "Resume" });
@@ -84,7 +103,7 @@ describe("ResumeDocument", () => {
     render(<ResumeDocument theme={theme("editorial")} profile={profile} paper="A4" today={today} />);
     const role = screen.getByText("UX Designer").closest("[data-unit]")!;
     expect(role).toHaveAttribute("data-unit", "experience:e3");
-    expect(role).toHaveTextContent("UX Designer, Studio BrikSep 2015 – May 2018");
+    expect(role).toHaveTextContent("UX Designer, Studio Brik · Sep 2015 – May 2018");
     expect(role).toHaveTextContent("Skills · HTML & CSS, Interaction design");
     expect(screen.getByText("Thesis on trust in automated scheduling tools")).toBeInTheDocument();
   });
@@ -208,7 +227,7 @@ describe("ResumeDocument", () => {
     render(<ResumeDocument theme={theme("editorial")} profile={profile} paper="A4" today={today} language="German" />);
     const certification = screen.getByText("Certified Accessibility Specialist").closest("[data-unit]")!;
     expect(certification).toHaveAttribute("data-unit", "certification:c1");
-    expect(certification).toHaveTextContent("Certified Accessibility Specialist, Inclusive Design InstituteJuni 2022");
+    expect(certification).toHaveTextContent("Certified Accessibility Specialist, Inclusive Design Institute · Juni 2022");
     expect(certification).toHaveTextContent("Gültig bis Juni 2028 · Zertifikats-ID IDI-20481 · verify.example.org/IDI-20481");
     expect(within(certification as HTMLElement).getByRole("link", { name: "verify.example.org/IDI-20481" })).toHaveAttribute(
       "href",
@@ -220,7 +239,7 @@ describe("ResumeDocument", () => {
     const plain = { ...profile, certifications: profile.certifications.map((entry) => ({ ...entry, expiryYear: null, expiryMonth: null, credentialId: "", link: "" })) };
     render(<ResumeDocument theme={theme("editorial")} profile={plain} paper="A4" today={today} />);
     const certification = screen.getByText("Certified Accessibility Specialist").closest("[data-unit]")!;
-    expect(certification).toHaveTextContent(/^Certified Accessibility Specialist, Inclusive Design InstituteJun 2022$/);
+    expect(certification).toHaveTextContent(/^Certified Accessibility Specialist, Inclusive Design Institute · Jun 2022$/);
   });
 
   it("shows volunteering under its own heading, after Experience (#294)", () => {

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { DocumentKind } from "@/generated/prisma/enums";
 import { env } from "@/lib/env";
 import { resolveFileName } from "@/lib/file-name";
+import { applicationPdfInfo, withPdfInfo } from "@/lib/pdf/info";
 import { renderPdf } from "@/lib/pdf/render";
 import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
@@ -101,7 +102,9 @@ export const zipPdfsJob = defineJob({
     const rendered = await Promise.all(
       documents.map(async ({ application, kind }) => {
         signal.throwIfAborted();
-        const pdf = await renderPdf(`/print/${kind === DocumentKind.RESUME ? "resume" : "letter"}/${application.id}`);
+        const printed = await renderPdf(`/print/${kind === DocumentKind.RESUME ? "resume" : "letter"}/${application.id}`);
+        // (Xperia fork) With the person and the job as its properties, not the browser.
+        const pdf = withPdfInfo(printed, applicationPdfInfo(name, kind, application));
         done += 1;
         await step(`Rendered ${done} of ${documents.length}`);
         return { application, kind, pdf };

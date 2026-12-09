@@ -153,6 +153,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             customLanguages: settings.customLanguages,
             fileNamePattern: settings.fileNamePattern,
             includeRefs: settings.includeRefs,
+            atsSafeLayout: settings.atsSafeLayout,
             documentsToWrite: settings.documentsToWrite,
           }}
           preview={await filePreview()}
