@@ -19,29 +19,32 @@ export function isSqliteUrl(url: string): boolean {
 export const usesSqlite = (): boolean => isSqliteUrl(process.env.DATABASE_URL ?? "");
 
 /**
- * The connection string without Prisma's `schema` parameter, and that schema.
- * (Xperia fork) With `?schema=dossier` the tables live in their own schema of
- * a shared PostgreSQL database, as the homeserver gives each app; without it,
- * in `public`, as upstream.
+ * The connection string without Prisma's `schema` and `pool_max` parameters,
+ * and their values. (Xperia fork) With `?schema=dossier` the tables live in
+ * their own schema of a shared PostgreSQL database, as the homeserver gives
+ * each app; without it, in `public`, as upstream. `pool_max` caps the
+ * connections (node-postgres' default is 10), where the server allows few.
  */
-export function pgOptions(url: string): { connectionString: string; schema?: string } {
+export function pgOptions(url: string): { connectionString: string; schema?: string; max?: number } {
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
     return { connectionString: url };
   }
-  const schema = parsed.searchParams.get("schema") ?? undefined;
-  if (!schema) return { connectionString: url };
+  const schema = parsed.searchParams.get("schema") || undefined;
+  const max = Number(parsed.searchParams.get("pool_max")) || undefined;
+  if (!schema && !max) return { connectionString: url };
   parsed.searchParams.delete("schema");
-  return { connectionString: parsed.toString(), schema };
+  parsed.searchParams.delete("pool_max");
+  return { connectionString: parsed.toString(), ...(schema ? { schema } : {}), ...(max ? { max } : {}) };
 }
 
 /** A client for the database at `url`. */
 export function createPrismaClient(url: string): PrismaClient {
   if (!isSqliteUrl(url)) {
-    const { connectionString, schema } = pgOptions(url);
-    return new PrismaClient({ adapter: new PrismaPg({ connectionString }, schema ? { schema } : undefined) });
+    const { connectionString, schema, max } = pgOptions(url);
+    return new PrismaClient({ adapter: new PrismaPg({ connectionString, ...(max ? { max } : {}) }, schema ? { schema } : undefined) });
   }
   return new SqliteClient({ adapter: oneAtATime(url) }) as unknown as PrismaClient;
 }

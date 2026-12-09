@@ -57,6 +57,8 @@ function withSchema(url: string, schema: string): string {
   const parsed = new URL(url);
   parsed.searchParams.set("schema", schema);
   parsed.searchParams.set("options", `-c search_path=${schema},public`);
+  // The homeserver's PostgreSQL allows few connections, shared by every app.
+  parsed.searchParams.set("pool_max", process.env.DOSSIER_DB_POOL_MAX || "4");
   return parsed.toString();
 }
 
@@ -129,6 +131,10 @@ async function main() {
   const { secret, password } = await credentials(dataDir);
   process.env.DOSSIER_SECRET ||= secret;
   process.env.DOSSIER_PASSWORD ||= password;
+  // Playwright looks for its browsers' folder when it loads, and on Android
+  // ("Unsupported platform: android") it has no default: one is given here.
+  // The browser itself is the system's (DOSSIER_CHROMIUM_PATH).
+  process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(dataDir, "ms-playwright");
 
   await migrate(url, schema, path.join(here, "migrations"));
   process.env.DATABASE_URL = withSchema(url, schema);
