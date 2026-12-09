@@ -22,6 +22,7 @@ const initial: DocumentSettings = {
   customLanguages: ["Farsi"],
   fileNamePattern: "{name} – {company} – {doc}",
   includeRefs: false,
+  atsSafeLayout: false,
 };
 const preview = { name: "Jane Doe", company: "Ledgerly", role: "Senior Product Designer" };
 const open = () => render(<DocumentsSection initial={initial} preview={preview} />);
@@ -63,6 +64,9 @@ describe("Documents settings (E10-3)", () => {
     expect(updateSettings).toHaveBeenLastCalledWith({ docLanguage: null });
     await user.click(screen.getByRole("switch", { name: "Include references" }));
     expect(updateSettings).toHaveBeenLastCalledWith({ includeRefs: true });
+    // (Xperia fork)
+    await user.click(screen.getByRole("switch", { name: "ATS-safe layout" }));
+    expect(updateSettings).toHaveBeenLastCalledWith({ atsSafeLayout: true });
   });
 
   it("chooses which documents New application writes (#367)", async () => {

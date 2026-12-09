@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { contentDisposition, resolveFileName, type FileNameContext } from "./file-name";
+import { contentDisposition, DEFAULT_FILE_NAME_PATTERN, resolveFileName, type FileNameContext } from "./file-name";
 
 const DEFAULT = "{name} – {company} – {doc}";
 const ledgerly: FileNameContext = {
@@ -30,7 +30,7 @@ describe("resolveFileName", () => {
   it("collapses a missing value with its separator", () => {
     const base = { ...ledgerly, company: "", role: "" };
     expect(resolveFileName(DEFAULT, base)).toBe("Jane Doe – Resume.pdf");
-    expect(resolveFileName("{company}_{name}_{doc}", base)).toBe("Jane Doe_Resume.pdf");
+    expect(resolveFileName("{company}_{name}_{doc}", base)).toBe("Jane_Doe_Resume.pdf");
     expect(resolveFileName("{name}, {role}", base)).toBe("Jane Doe.pdf");
     expect(resolveFileName(DEFAULT, { ...base, name: "" })).toBe("Resume.pdf");
   });
@@ -64,6 +64,25 @@ describe("resolveFileName", () => {
   it("keeps accents and non-Latin names", () => {
     expect(resolveFileName(DEFAULT, { ...ledgerly, name: "Zoë Müller" })).toBe("Zoë Müller – Ledgerly – Resume.pdf");
     expect(resolveFileName(DEFAULT, { ...ledgerly, name: "آیین", company: "" })).toBe("آیین – Resume.pdf");
+  });
+
+  it("gives the Xperia default in plain ASCII words joined by underscores", () => {
+    expect(resolveFileName(DEFAULT_FILE_NAME_PATTERN, ledgerly)).toBe("Jane_Doe_Senior_Product_Designer_CV.pdf");
+    expect(resolveFileName(DEFAULT_FILE_NAME_PATTERN, { ...ledgerly, doc: "COVER_LETTER" })).toBe("Jane_Doe_Senior_Product_Designer_Cover_Letter.pdf");
+    expect(resolveFileName(DEFAULT_FILE_NAME_PATTERN, { ...ledgerly, name: "José Núñez-Groß", role: "Ingeniero/a de Datos (Sr.)" })).toBe(
+      "Jose_Nunez_Gross_Ingeniero_a_de_Datos_Sr_CV.pdf",
+    );
+    expect(resolveFileName(DEFAULT_FILE_NAME_PATTERN, { ...ledgerly, role: "" })).toBe("Jane_Doe_CV.pdf");
+    // A name with no Latin letters keeps its own rather than vanish.
+    expect(resolveFileName(DEFAULT_FILE_NAME_PATTERN, { ...ledgerly, name: "آیین نیک", role: "" })).toBe("آیین_نیک_CV.pdf");
+    // The date keeps its dashes; a pattern with spaces keeps the values as written.
+    expect(resolveFileName("{name}_{date}", ledgerly)).toBe("Jane_Doe_2026-09-27.pdf");
+    expect(resolveFileName("{name} {cv}", { ...ledgerly, name: "Zoë Müller" })).toBe("Zoë Müller CV.pdf");
+  });
+
+  it("names the Word and text copies with their own extension", () => {
+    expect(resolveFileName(DEFAULT_FILE_NAME_PATTERN, ledgerly, "docx")).toBe("Jane_Doe_Senior_Product_Designer_CV.docx");
+    expect(resolveFileName("", ledgerly, "txt")).toBe("untitled.txt");
   });
 
   it("avoids names Windows reserves", () => {

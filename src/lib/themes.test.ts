@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ACCENTS,
+  atsRating,
   BUILT_IN_THEMES,
   contrastRatio,
   DENSITIES,
@@ -120,5 +121,37 @@ describe("squeeze (public issue 69)", () => {
     expect(resolveTheme(editorial, undefined, 2).density.gap).toBeLessThan(resolveTheme(editorial).density.gap);
     expect(printCss(editorial, "A4", 1)).toContain(`margin: ${unitsToMm(35, "A4")}mm`);
     expect(printCss(editorial, "A4")).toContain(`margin: ${unitsToMm(50, "A4")}mm`);
+  });
+});
+
+describe("ATS (Xperia fork)", () => {
+  it("rates each built-in as its PDF read back with pdf.js and pdftotext", () => {
+    const ratings = Object.fromEntries(BUILT_IN_THEMES.map((entry) => [entry.id, atsRating(entry)]));
+    expect(ratings).toEqual({
+      editorial: "safe",
+      classic: "safe",
+      minimal: "safe",
+      signal: "safe",
+      folio: "almost",
+      chronicle: "risky",
+      atlas: "risky",
+      modern: "risky",
+      technical: "risky",
+      ledger: "risky",
+      console: "risky",
+      studio: "avoid",
+    });
+    expect(BUILT_IN_THEMES.every((entry) => atsRating(entry, true) === "safe")).toBe(true);
+  });
+
+  it("prints any theme in one column, without a timeline or spaced headings, in the ATS-safe layout", () => {
+    for (const entry of BUILT_IN_THEMES) {
+      const resolved = resolveTheme(entry, undefined, 0, true);
+      expect(resolved).toMatchObject({ split: false, sidebarEnd: false, tintedSidebar: false, sideHeadings: false, timeline: false });
+      expect(resolved.heading.tracking).toBe("0");
+    }
+    // The theme's own look stays.
+    expect(resolveTheme(theme("atlas"), undefined, 0, true)).toMatchObject({ banner: true, centered: true, accent: "#a14a1f" });
+    expect(resolveTheme(theme("minimal")).heading.tracking).toBe(".14em");
   });
 });

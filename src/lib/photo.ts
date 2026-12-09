@@ -1,3 +1,5 @@
+import { countryCodeFor } from "@/lib/job-search/countries";
+
 // The profile photo (#224): cropped 3:4 in the browser and kept as a data
 // URL in the ProfileField table, so exports, backups and Delete everything
 // cover it like the rest of the profile. It's only ever drawn on resumes:
@@ -56,6 +58,46 @@ export function photoFromFields(rows: readonly { key: string; value: string }[])
   const src = values.get(PHOTO_KEY);
   if (!src || !isPhotoDataUrl(src)) return null;
   return { src, onResumes: values.get(PHOTO_ON_RESUMES_KEY) !== "false" };
+}
+
+// ─── Photo by country (Xperia fork) ─────────────────────────────────────────
+// A photo is usual on resumes in much of continental Europe and counts
+// against them in English-speaking countries, where employers avoid it for
+// discrimination law. So a tailored resume's Photo switch, until the user
+// sets it, follows the posting's country when its location names one:
+// off in those countries; elsewhere (Spain, Germany, Austria, Switzerland,
+// France, Italy, Portugal, Belgium, the Netherlands…) and when the country
+// isn't known, as the profile's "Show on resumes" says.
+
+/** Where a photo counts against a resume. */
+const NO_PHOTO_COUNTRIES: ReadonlySet<string> = new Set(["us", "gb", "ie", "ca", "au", "nz"]);
+
+/**
+ * The country a posting's location names ("Madrid, Spain", "Remote - UK",
+ * "Berlin (Deutschland)"), as an ISO code, or "" when it names none. Two
+ * letters only count as "US" or "UK": "Wilmington, DE" is in Delaware.
+ */
+export function locationCountry(location: string): string {
+  const parts = location
+    .split(/[,;·|/()–—]|\s-\s/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const part of parts.reverse()) {
+    if (/^[a-z]{2}$/i.test(part) && !/^(us|uk)$/i.test(part)) continue;
+    const code = countryCodeFor(part);
+    if (code) return code;
+  }
+  return "";
+}
+
+/**
+ * Whether a tailored resume shows the photo while its Photo switch is unset:
+ * as the profile's "Show on resumes" says, except that a posting in a country
+ * where photos count against a resume leaves it off.
+ */
+export function photoShownFor(photo: Pick<ProfilePhoto, "onResumes"> | null, location: string): boolean {
+  if (!photo?.onResumes) return false;
+  return !NO_PHOTO_COUNTRIES.has(locationCountry(location));
 }
 
 // ─── Cropping ────────────────────────────────────────────────────────────────

@@ -251,6 +251,30 @@ describe("the document tabs (E8-2)", () => {
     expect(setShowPhoto).toHaveBeenCalledWith({ id: "app-1", show: false });
   });
 
+  it("leaves the photo off for a posting where it counts against a resume, until the switch says otherwise (Xperia fork)", async () => {
+    const user = userEvent.setup();
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const profile = { ...props.profile, photo: { src: png, onResumes: true } };
+    const { unmount } = render(<ApplicationView {...props} profile={profile} application={{ ...props.application, location: "London, UK" }} />);
+    expect(within(screen.getByRole("article", { name: "Resume" })).queryByRole("img")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editorial theme" }));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Photo" })).toHaveAttribute("aria-checked", "false");
+    unmount();
+
+    render(<ApplicationView {...props} profile={profile} application={{ ...props.application, location: "London, UK", showPhoto: true }} />);
+    expect(within(screen.getByRole("article", { name: "Resume" })).getByRole("img")).toBeInTheDocument();
+  });
+
+  it("prints the tailored resume in one column with the ATS-safe layout, and offers it as Word or plain text (Xperia fork)", async () => {
+    const user = userEvent.setup();
+    render(<ApplicationView {...props} resume={{ ...props.resume!, theme: theme("studio") }} application={{ ...props.application, followThemeLayout: true }} atsSafe />);
+    const resume = screen.getByRole("article", { name: "Resume" });
+    expect(resume.className).not.toMatch(/split/);
+    await user.click(screen.getAllByRole("button", { name: /Other formats/ })[0]);
+    expect(await screen.findByRole("menuitem", { name: "Word file (.docx)" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Copy as plain text" })).toBeInTheDocument();
+  });
+
   it("shows the photo as the application says (#224)", async () => {
     const user = userEvent.setup();
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";

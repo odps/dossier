@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { DocumentPreview } from "@/components/documents/document-preview";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
+import { OtherFormatsMenu } from "@/components/documents/other-formats-menu";
 import { ResumeDocument } from "@/components/documents/resume-document";
 import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
@@ -13,15 +14,19 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
+import { documentLabels } from "@/lib/document-labels";
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import type { PaperSize } from "@/generated/prisma/enums";
 import type { ProfileData } from "@/lib/profile";
+import { resumeContent } from "@/lib/resume-content";
+import { blocksText, resumeBlocks } from "@/lib/resume-export";
 import { saveFile } from "@/lib/save-file";
 import type { SectionLayout } from "@/lib/resume-sections";
 import { parseThemeFile, themeFile, themeFileName } from "@/lib/theme-file";
-import { FIT_LEVELS, hasSidebar, PAPER_SIZES, type ThemeData } from "@/lib/themes";
+import { ATS_SAFE_DESCRIPTION, FIT_LEVELS, hasSidebar, PAPER_SIZES, type ThemeData } from "@/lib/themes";
 
 import { ProfileIdProvider } from "../profile/profile-id";
+import { updateSettings } from "../settings/actions";
 import { ProfileSwitcher, type ProfileChoice } from "../profile/profile-switcher";
 import { deleteTheme, duplicateTheme, importTheme, saveResumeSections, saveTheme, setBaseResumeLanguage, setBaseTheme, setFitBaseResume } from "./actions";
 import { SectionsPanel } from "./sections-panel";
@@ -45,6 +50,8 @@ export type ResumeWorkspaceProps = {
   sections: SectionLayout;
   /** "Fit to one page" (public issue 69). */
   fitToPage: boolean;
+  /** (Xperia fork) Settings' "ATS-safe layout", for every resume. */
+  atsSafe: boolean;
   /** `/resume?panel=sections` opens the Sections tab. */
   initialPanel?: Panel;
 };
@@ -69,10 +76,12 @@ export function ResumeWorkspace({
   language: initialLanguage,
   sections: initialSections,
   fitToPage: initialFit,
+  atsSafe: initialAtsSafe,
   initialPanel = "themes",
 }: ResumeWorkspaceProps) {
   const [themes, setThemes] = useState(initialThemes);
   const [fitToPage, setFitToPage] = useState(initialFit);
+  const [atsSafe, setAtsSafe] = useState(initialAtsSafe);
   const [language, setLanguage] = useState(initialLanguage);
   // How far the resume is squeezed to fit one page (public issue 69): the
   // preview measures itself, and goes a step tighter while it runs over.
@@ -95,7 +104,7 @@ export function ResumeWorkspace({
   const base = themes.find((entry) => entry.id === baseId) ?? themes[0];
   const theme: ThemeData = draft ? { ...draft, id: draft.id ?? "draft", builtIn: false } : base;
   // The squeeze starts over from the theme as it is whenever what's on the page changes.
-  const shown = [draft, base, profile, paper, includeReferences, language, sections, fitToPage] as const;
+  const shown = [draft, base, profile, paper, includeReferences, language, sections, fitToPage, atsSafe] as const;
   const [squeezed, setSqueezed] = useState(shown);
   if (shown.some((input, index) => input !== squeezed[index])) {
     setSqueezed(shown);
@@ -114,6 +123,15 @@ export function ResumeWorkspace({
   const toggleFit = async (next: boolean) => {
     setFitToPage(next);
     if (!toastResult(await setFitBaseResume({ profileId, fit: next })).ok) setFitToPage(!next);
+  };
+  const toggleAtsSafe = async (next: boolean) => {
+    setAtsSafe(next);
+    if (!toastResult(await updateSettings({ atsSafeLayout: next })).ok) setAtsSafe(!next);
+  };
+  /** The resume as plain text (Xperia fork), as the Plain text download writes it. */
+  const plainText = () => {
+    const labels = documentLabels(language);
+    return blocksText(resumeBlocks(resumeContent(profile, { includeReferences }, labels), { sections, labels }), labels.locale);
   };
   const empty =
     !profile.basics.name.trim() &&
@@ -231,6 +249,7 @@ export function ResumeWorkspace({
             <Link href={`/profile?profile=${profileId}`} className={buttonClassName("secondary")}>
               Edit profile
             </Link>
+            <OtherFormatsMenu query={`doc=base&profile=${profileId}`} what="resume" copy={plainText} />
             <DownloadPdfButton href={`/api/pdf?doc=base&profile=${profileId}`}>Download PDF</DownloadPdfButton>
           </>
         }
@@ -252,7 +271,7 @@ export function ResumeWorkspace({
             ) : null
           }
         >
-          <ResumeDocument theme={theme} profile={profile} paper={paper} includeReferences={includeReferences} language={language} sections={sections} fit={fitToPage ? fit : 0} />
+          <ResumeDocument theme={theme} profile={profile} paper={paper} includeReferences={includeReferences} language={language} sections={sections} fit={fitToPage ? fit : 0} atsSafe={atsSafe} />
         </DocumentPreview>
         <aside
           ref={panelArea}
@@ -273,6 +292,7 @@ export function ResumeWorkspace({
             checked={fitToPage}
             onCheckedChange={(next) => void toggleFit(next)}
           />
+          <Toggle label="ATS-safe layout" description={ATS_SAFE_DESCRIPTION} checked={atsSafe} onCheckedChange={(next) => void toggleAtsSafe(next)} />
           <Select
             label="Language"
             hint="For its headings and dates. Tailored documents use their application's language."
@@ -298,6 +318,7 @@ export function ResumeWorkspace({
                 userName={profile.basics.name.trim() || "Your name"}
                 onSelect={selectTheme}
                 onCustomize={() => openPanel("customize", true)}
+                atsSafe={atsSafe}
                 actions={{
                   duplicate: () => void duplicate(),
                   exportFile,
@@ -322,7 +343,7 @@ export function ResumeWorkspace({
                 profile={profile}
                 includeReferences={includeReferences}
                 sections={sections}
-                sidebar={hasSidebar(theme.layout)}
+                sidebar={!atsSafe && hasSidebar(theme.layout)}
                 onChange={(next) => void changeSections(next)}
               />
             </TabsContent>

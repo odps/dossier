@@ -54,13 +54,13 @@ describe("zipPdfsJob (E10-5)", () => {
 
     const zip = unzipSync(await readFile(path.join(dataDir.path, "downloads", result.file)));
     expect(Object.keys(zip).sort()).toEqual([
-      "Ledgerly/Jane Doe – Ledgerly – Cover letter.pdf",
-      "Ledgerly/Jane Doe – Ledgerly – Resume (2).pdf",
-      "Ledgerly/Jane Doe – Ledgerly – Resume.pdf",
-      "Oaken Studio/Jane Doe – Oaken Studio – Cover letter.pdf",
-      "Oaken Studio/Jane Doe – Oaken Studio – Resume.pdf",
+      "Ledgerly/Jane_Doe_Designer_CV (2).pdf",
+      "Ledgerly/Jane_Doe_Designer_CV.pdf",
+      "Ledgerly/Jane_Doe_Designer_Cover_Letter.pdf",
+      "Oaken Studio/Jane_Doe_CV.pdf",
+      "Oaken Studio/Jane_Doe_Cover_Letter.pdf",
     ]);
-    expect(new TextDecoder().decode(zip["Ledgerly/Jane Doe – Ledgerly – Resume.pdf"])).toBe("%PDF /print/resume/a1");
+    expect(new TextDecoder().decode(zip["Ledgerly/Jane_Doe_Designer_CV.pdf"])).toBe("%PDF /print/resume/a1");
     expect(steps).toEqual(["Rendering 5 documents", ...[1, 2, 3, 4, 5].map((n) => `Rendered ${n} of 5`), "Zipping"]);
     expect(await countTailoredDocuments()).toBe(5);
   });

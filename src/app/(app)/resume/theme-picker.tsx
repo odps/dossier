@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, type CSSProperties } from "react";
+import { useId, useRef, type CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { resolveTheme, THEME_FONTS, type ThemeData } from "@/lib/themes";
+import { ATS_RATINGS, atsRating, resolveTheme, THEME_FONTS, type AtsRating, type ThemeData } from "@/lib/themes";
 
 type ThemePickerProps = {
   themes: ThemeData[];
@@ -13,6 +13,8 @@ type ThemePickerProps = {
   userName: string;
   onSelect: (id: string) => void;
   onCustomize: () => void;
+  /** (Xperia fork) The ATS-safe layout is on, so every theme prints as one column. */
+  atsSafe?: boolean;
   /** What can be done with the theme in use (E5-7). */
   actions?: {
     duplicate: () => void;
@@ -38,7 +40,7 @@ function NameSuffix({ active }: { active: boolean }) {
 }
 
 /** The Themes tab: built-in thumbnails, your own themes, and a way to make one (RES-2, RES-4). */
-export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize, actions }: ThemePickerProps) {
+export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize, atsSafe = false, actions }: ThemePickerProps) {
   const builtIn = themes.filter((theme) => theme.builtIn);
   const custom = themes.filter((theme) => !theme.builtIn);
   const active = themes.find((theme) => theme.id === activeId);
@@ -47,6 +49,7 @@ export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize,
   return (
     <div className="flex flex-col gap-3.5">
       <h2 className="text-label text-muted">Built-in</h2>
+      {atsSafe && <p className="text-meta text-muted">The ATS-safe layout is on: every theme prints as one column, with your contact details first.</p>}
       <div className="grid grid-cols-2 gap-3.5">
         {builtIn.map((theme) => (
           <ThemeThumbnail
@@ -54,6 +57,7 @@ export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize,
             theme={theme}
             active={theme.id === activeId}
             userName={userName}
+            rating={atsRating(theme, atsSafe)}
             onSelect={() => onSelect(theme.id)}
           />
         ))}
@@ -64,11 +68,13 @@ export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize,
         <div className="flex flex-col gap-1.5">
           {custom.map((theme) => {
             const active = theme.id === activeId;
+            const ratingId = `theme-rating-${theme.id}`;
             return (
               <button
                 key={theme.id}
                 type="button"
                 data-in-use={active || undefined}
+                aria-describedby={ratingId}
                 onClick={() => onSelect(theme.id)}
                 className={cn(
                   "flex items-center gap-3 rounded-[10px] border bg-card px-3.5 py-3 text-left",
@@ -80,6 +86,7 @@ export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize,
                   {theme.name}
                   <NameSuffix active={active} />
                 </span>
+                <RatingBadge id={ratingId} rating={atsRating(theme, atsSafe)} />
                 {active && (
                   <span aria-hidden className="text-xs text-muted">
                     In use
@@ -148,14 +155,17 @@ function ThemeThumbnail({
   theme,
   active,
   userName,
+  rating,
   onSelect,
 }: {
   theme: ThemeData;
   active: boolean;
   userName: string;
+  rating: AtsRating;
   onSelect: () => void;
 }) {
   const { split, sidebarEnd, tintedSidebar, sideHeadings, centered, banner, onAccent, timeline } = resolveTheme(theme);
+  const ratingId = useId();
   const accent = { background: theme.accent };
   const name = (
     <span
@@ -181,6 +191,7 @@ function ThemeThumbnail({
     <button
       type="button"
       data-in-use={active || undefined}
+      aria-describedby={ratingId}
       onClick={onSelect}
       className="group flex flex-col gap-2 text-left"
     >
@@ -227,7 +238,30 @@ function ThemeThumbnail({
           </span>
         )}
       </span>
+      <RatingBadge id={ratingId} rating={rating} />
     </button>
+  );
+}
+
+/**
+ * (Xperia fork) How well job portals read the theme's PDF (ATS_RATINGS), its
+ * reason on hover. Its button names it in aria-describedby, so screen
+ * readers hear it after the theme's name and the button keeps its name.
+ */
+function RatingBadge({ id, rating }: { id: string; rating: AtsRating }) {
+  const { label, description } = ATS_RATINGS[rating];
+  return (
+    <span
+      id={id}
+      aria-hidden
+      title={description}
+      className={cn(
+        "text-xs",
+        rating === "safe" ? "text-success" : rating === "almost" ? "text-muted" : rating === "risky" ? "text-warning" : "text-danger",
+      )}
+    >
+      {label}
+    </span>
   );
 }
 

@@ -28,6 +28,8 @@ type ResumeDocumentProps = ResumeOptions & {
   renderUnit?: UnitRenderer;
   /** How far the spacing and type are squeezed to fit one page (public issue 69); 0 for the theme as it is. */
   fit?: number;
+  /** (Xperia fork) Settings' ATS-safe layout: one column, contact details first, dates beside the titles. */
+  atsSafe?: boolean;
 };
 
 /** Enough of a resume's own words to tell its script and direction. */
@@ -49,8 +51,8 @@ const sampleText = (content: ResumeContent) =>
  * Sections without content are left out. Each tailored part is drawn by
  * `renderUnit` with its unit id, for editing it in place (E8-3).
  */
-export function ResumeDocument({ theme, profile, paper, layout, sections = DEFAULT_SECTION_LAYOUT, language, renderUnit = plainUnit, fit = 0, ...options }: ResumeDocumentProps) {
-  const resolved = resolveTheme(theme, layout, fit);
+export function ResumeDocument({ theme, profile, paper, layout, sections = DEFAULT_SECTION_LAYOUT, language, renderUnit = plainUnit, fit = 0, atsSafe = false, ...options }: ResumeDocumentProps) {
+  const resolved = resolveTheme(theme, layout, fit, atsSafe);
   const labels = documentLabels(language);
   const content = resumeContent(profile, options, labels);
   const { lang, dir } = documentLanguage(language, sampleText(content));
@@ -332,9 +334,11 @@ const breakAfterDash = (dates: string) =>
     .join(" – ");
 
 /**
- * "Senior Product Designer, Northwind Logistics" with the dates at the end of
- * the line, or before it in a timeline column (the dates come first then, so
- * they float into the column next to the title).
+ * "Senior Product Designer, Northwind Logistics · Mar 2021 – Present", the
+ * dates in the title's own line of text (Xperia fork: at the end of the line
+ * they printed as a column parsers read apart), or before it in a timeline
+ * column (the dates come first then, so they float into the column next to
+ * the title).
  */
 function EntryHead({ title, at, dates, timeline }: { title: string; at: ReactNode; dates: string; timeline: boolean }) {
   const datesSpan = dates && <span className={styles.dates}>{timeline ? breakAfterDash(dates) : dates}</span>;
@@ -349,8 +353,13 @@ function EntryHead({ title, at, dates, timeline }: { title: string; at: ReactNod
             {at}
           </>
         )}
+        {!timeline && datesSpan && (
+          <>
+            {(title || at) && <span className={styles.dateSeparator}>{" · "}</span>}
+            {datesSpan}
+          </>
+        )}
       </p>
-      {!timeline && datesSpan}
     </div>
   );
 }

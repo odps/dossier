@@ -35,8 +35,12 @@
   overflow-wrap: break-word;
   print-color-adjust: exact;
   /* A printed "fi" or "fl" ligature is one glyph, which job portals' parsers
-     read as "ﬁ" (U+FB01), so "workflow" stops matching a search for it. */
-  font-variant-ligatures: no-common-ligatures;
+     read as "ﬁ" (U+FB01), so "workflow" stops matching a search for it.
+     (Xperia fork) Contextual alternates go too: Inter swaps "–" and "+" for
+     glyphs of their own beside figures and capitals, which some Chromium
+     builds print without their character, so pdf.js read "Sep 2015  May
+     2018" and "34 600…" for an international phone. */
+  font-variant-ligatures: no-common-ligatures no-contextual;
 }
 
 .page:lang(ja) {
@@ -50,6 +54,11 @@
 /* Letter-spacing would pull joined Arabic letters and Devanagari conjuncts apart. */
 .page:is([dir="rtl"], :lang(hi)) :is(.name, .sectionTitle) {
   letter-spacing: 0;
+}
+
+/* Arabic and Devanagari fonts may shape with contextual alternates: they keep them. */
+.page:is([dir="rtl"], :lang(hi)) {
+  font-variant-ligatures: no-common-ligatures;
 }
 
 /* ─── Header ───────────────────────────────────────────────────────────── */
@@ -86,6 +95,12 @@
   /* Keeps the double spaces around each "·". */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* (Xperia fork) The line wraps between details, not inside one: a web address
+   split at its "-" reads back without it ("janedoeexample"). */
+.contactLine bdi {
+  white-space: nowrap;
 }
 
 /*
@@ -195,12 +210,14 @@
   margin-top: calc(var(--u) * var(--item-gap));
 }
 
-/* A role's or degree's title line stays with what follows it. */
+/*
+ * A role's or degree's title line stays with what follows it. (Xperia fork)
+ * Its dates follow the title in the same line of text, "Title, Company ·
+ * Sep 2015 – May 2018": dates pushed to the right edge printed as a column
+ * of their own, which pdftotext and the job portals behind it read after
+ * the whole section, away from their roles.
+ */
 .entryHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: calc(var(--u) * 12);
   break-after: avoid;
   break-inside: avoid;
 }
@@ -211,25 +228,36 @@
 }
 
 .dates {
-  flex: none;
   font-size: 0.9em;
   color: var(--doc-muted);
   white-space: nowrap;
 }
 
-/* A line about the company or the role, under its title (#257). */
+.dateSeparator {
+  color: var(--doc-muted);
+}
+
+/*
+ * A line about the company or the role, under its title (#257). (Xperia
+ * fork) Upright: in italic, pdf.js ran it into the dates above it
+ * ("Mar 2021 – PresentFreight platform…").
+ */
 .descriptor {
   margin-top: calc(var(--u) * 2);
   font-size: 0.9em;
-  font-style: italic;
   color: var(--doc-muted);
   break-before: avoid;
 }
 
+/*
+ * (Xperia fork) The bullet is a character, not a drawn disc: printed as
+ * text, it starts each point's line, so parsers keep the points apart
+ * instead of running a role's bullets into one line.
+ */
 .bullets {
   margin-top: calc(var(--u) * 3);
   padding-inline-start: 1.1em;
-  list-style: disc;
+  list-style-type: "•\00a0\00a0";
 }
 
 .bullets li {
@@ -534,5 +562,13 @@
     width: auto;
     min-height: 0;
     padding: 0;
+  }
+
+  /* (Xperia fork) Spaced capitals print as letters apart, which parsers
+     read as "E X P E R I E N C E", so a portal can't find the section. */
+  .sectionTitle {
+    letter-spacing: 0;
+    /* Newsreader kerns "f" away from "i" far enough for pdftotext to read a space: "Prof ile". */
+    font-kerning: none;
   }
 }

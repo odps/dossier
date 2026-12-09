@@ -215,6 +215,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       }
       profile={profile}
       paper={settings.paper}
+      atsSafe={settings.atsSafeLayout}
       dateFormat={settings.dateFormat}
       includeReferences={includeReferences}
       sections={sections}

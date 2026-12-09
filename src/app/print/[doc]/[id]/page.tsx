@@ -37,9 +37,11 @@ export default async function PrintTailoredDocumentPage({ params }: PageProps<"/
           paper={settings.paper}
           followThemeLayout={application.followThemeLayout}
           showPhoto={application.showPhoto}
+          location={application.location}
           language={application.language}
           includeReferences={includeReferences}
           sections={sections}
+          atsSafe={settings.atsSafeLayout}
         />
       ) : (
         <TailoredLetter
