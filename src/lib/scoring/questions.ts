@@ -206,24 +206,23 @@ const yearsOf = (months: number) => Math.round((months / 12) * 10) / 10;
 const said = (value: unknown) => value !== undefined && value !== null && !(typeof value === "string" && value.trim() === "") && !(typeof value === "number" && !Number.isFinite(value));
 
 /**
- * What the profile says about pay and where it may work, once it has such
- * fields (Xperia: the profile is getting `salaryExpectation…`, `workPermit`,
- * `drivingLicence` and `noticePeriod`). Read by name, on the profile or its
- * basics, so this works before and after they exist; what's missing is left out.
- * TODO(Xperia): read them typed once the profile schema has them.
+ * What the profile's job preferences say about pay and where it may work
+ * (Xperia fork, src/lib/job-preferences.ts); what isn't said is left out.
  */
 export function profileTerms(profile: ProfileData): { salaryExpectation?: Record<string, unknown>; workPermit?: unknown; drivingLicence?: unknown } {
-  const places = [profile as unknown as Record<string, unknown>, profile.basics as unknown as Record<string, unknown>];
-  const salary = Object.fromEntries(
-    places.flatMap((place) => Object.entries(place).filter(([key, value]) => /^salaryExpectation/.test(key) && said(value) && value !== 0)),
-  );
-  const field = (name: string) => places.map((place) => place[name]).find(said);
-  const workPermit = field("workPermit");
-  const drivingLicence = field("drivingLicence");
+  const preferences = profile.preferences;
+  if (!preferences) return {};
+  const { salaryExpectationMin: min, salaryExpectationTarget: target, salaryCurrency: currency, workPermit, drivingLicence } = preferences;
+  const salary = {
+    ...(min ? { salaryExpectationMin: min } : {}),
+    ...(target ? { salaryExpectationTarget: target } : {}),
+    ...(currency && (min || target) ? { salaryExpectationCurrency: currency } : {}),
+  };
+  const permitSaid = workPermit.eu || workPermit.countries.length > 0 || workPermit.needsSponsorship;
   return {
     ...(Object.keys(salary).length > 0 ? { salaryExpectation: salary } : {}),
-    ...(workPermit === undefined ? {} : { workPermit }),
-    ...(drivingLicence === undefined ? {} : { drivingLicence }),
+    ...(permitSaid ? { workPermit } : {}),
+    ...(drivingLicence.held === null ? {} : { drivingLicence }),
   };
 }
 

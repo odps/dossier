@@ -165,7 +165,7 @@ describe("nextMissing (E33-1)", () => {
   const basics = { ...(Object.fromEntries(BASICS_FIELDS.map((field) => [field, ""])) as Record<(typeof BASICS_FIELDS)[number], string>), showAge: false };
   const full = { ...basics, name: "L", headline: "h", email: "e", city: "c", country: "n", summary: "s" };
   const role = (bullets: string, volunteering = false) => ({ bullets, volunteering }) as never;
-  const profile = (over: object) => ({ basics: full, experience: [role("Led it")], education: [{} as never], skills: [{} as never], ...over });
+  const profile = (over: object) => ({ basics: full, experience: [role("Led it to 3 launches")], education: [{} as never], skills: [{} as never], ...over });
 
   it("names the next thing to add, in the order the meter weighs them", () => {
     expect(nextMissing(profile({ basics }))).toBe("Add your name in Basics.");
@@ -178,6 +178,11 @@ describe("nextMissing (E33-1)", () => {
     expect(nextMissing(profile({ experience: [role(""), role(" ")] }))).toBe("2 roles have no lines yet.");
     expect(nextMissing(profile({ education: [] }))).toBe("Add your education.");
     expect(nextMissing(profile({ skills: [] }))).toBe("Add your skills.");
+    // Xperia fork: lines without a figure come last.
+    expect(nextMissing(profile({ experience: [role("- Led it\n- Grew sales by 20%\n- Ran the team")] }))).toBe(
+      "2 lines in your roles have no figure. Add one where you can: how many, how much, how fast, or by what percentage.",
+    );
+    expect(nextMissing(profile({ experience: [role("Led it")] }))).toMatch(/^One line in your roles has no figure\./);
     expect(nextMissing(profile({}))).toBeNull();
   });
 });

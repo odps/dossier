@@ -1,10 +1,18 @@
 import { z } from "zod";
 
 // A message drafted on a click (E30-7, E30-8): an answer to the offer, or a
-// follow-up, kept on the application until it's sent or let go.
+// follow-up, kept on the application until it's sent or let go. The Xperia
+// fork adds a thank-you after an interview round, and a short message to one
+// of the application's contacts: asking them for a referral, or a note to the
+// hiring manager.
 
-export const MESSAGE_KINDS = ["accept", "more", "decline", "follow-up"] as const;
+export const MESSAGE_KINDS = ["accept", "more", "decline", "follow-up", "thank-you", "referral", "hiring-manager"] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
+
+/** The kinds written to one of the application's contacts, which say which (Xperia fork). */
+export const CONTACT_KINDS: readonly MessageKind[] = ["referral", "hiring-manager"];
+/** The kinds that answer in the application's own Gmail thread; the others are copied, or opened in the mail app. */
+export const THREAD_KINDS: readonly MessageKind[] = ["accept", "more", "decline", "follow-up"];
 
 /** Application.messageDraft */
 export const messageDraftSchema = z.object({
@@ -16,6 +24,10 @@ export const messageDraftSchema = z.object({
   writtenWith: z.string(),
   /** ISO. */
   at: z.string(),
+  /** The contact it's to, for a referral ask or a note to the hiring manager (Xperia fork). */
+  contactId: z.string().optional(),
+  /** The interview round it thanks them for (Xperia fork). */
+  interviewId: z.string().optional(),
 });
 export type MessageDraft = z.infer<typeof messageDraftSchema>;
 
@@ -25,4 +37,7 @@ export const MESSAGE_TITLES: Record<MessageKind, string> = {
   more: "Asking for more",
   decline: "Declining politely",
   "follow-up": "A follow-up",
+  "thank-you": "A thank-you note",
+  referral: "Asking for a referral",
+  "hiring-manager": "A note to the hiring manager",
 };

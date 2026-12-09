@@ -1,16 +1,11 @@
-// (Xperia fork) ─── TEMPORARY: switch to typed access after merging ────────────
-//
-// The profile fields application forms ask for that upstream Dossier doesn't
-// have yet (GitHub, portfolio, salary expectation, notice period, start date,
-// work permit, driving licence, target roles) are being added on another
-// branch. Until that's merged, this is the ONLY place that reads them, and it
-// reads them defensively, by name, from whatever holds them (the Profile row,
-// the ProfileField rows or the loaded profile), so it compiles and works
-// before and after that change: before it, every value is "".
-//
-// After the merge: replace `pick()` with the typed fields (e.g.
-// `profile.githubUrl`), drop the `Record<string, unknown>` casts, and keep
-// `profileExtrasFrom()`'s output the same, so nothing else changes.
+import type { JobPreferences } from "@/lib/job-preferences";
+
+// (Xperia fork) The profile fields application forms ask for that a resume
+// doesn't say (GitHub, portfolio, salary expectation, notice period, start
+// date, work permit, driving licence, target roles), as form text. They're
+// the profile's job preferences (src/lib/job-preferences.ts), turned into
+// text by preferenceExtras(); profileExtrasFrom() also takes other sources,
+// the first that has a field winning.
 
 /** The extra fields, as text for a form. */
 export type ProfileExtras = {
@@ -80,4 +75,27 @@ function pick(sources: readonly unknown[], field: string): string {
  */
 export function profileExtrasFrom(...sources: unknown[]): ProfileExtras {
   return Object.fromEntries(EXTRA_FIELDS.map((field) => [field, pick(sources, field)])) as ProfileExtras;
+}
+
+/** The profile's job preferences as form text; what isn't said stays out. */
+export function preferenceExtras(preferences: JobPreferences | undefined): Partial<ProfileExtras> {
+  if (!preferences) return {};
+  const { workPermit, drivingLicence } = preferences;
+  const permit = [
+    workPermit.eu ? "Can work in the EU/EEA" : "",
+    workPermit.countries.length > 0 ? `Can work in ${workPermit.countries.join(", ")}` : "",
+    workPermit.needsSponsorship ? "needs visa sponsorship elsewhere" : "",
+  ].filter(Boolean);
+  return {
+    githubUrl: preferences.githubUrl,
+    portfolioUrl: preferences.portfolioUrl,
+    salaryExpectationMin: asText(preferences.salaryExpectationMin),
+    salaryExpectationTarget: asText(preferences.salaryExpectationTarget),
+    salaryCurrency: preferences.salaryCurrency,
+    noticePeriod: preferences.noticePeriod,
+    availableFrom: preferences.availableFrom ?? "",
+    workPermit: permit.join("; "),
+    drivingLicence: drivingLicence.held === null ? "" : drivingLicence.held ? drivingLicence.type.trim() || "Yes" : "No",
+    targetRoles: preferences.targetRoles.join(", "),
+  };
 }

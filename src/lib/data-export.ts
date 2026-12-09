@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import type { PrismaClient } from "@/generated/prisma/client";
-import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, ChatRole, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, NotificationChannelType, PhotoPosition, PhotoShape, SentVia, SidebarStyle, StartupStatus, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
+import { AgentCandidateStatus, ApplicationChannel, ApplicationOrigin, ApplicationStatus, ChatRole, ContactRelationship, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, NotificationChannelType, PhotoPosition, PhotoShape, RejectionReason, SentVia, SidebarStyle, SkillLevel, StartupStatus, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
 import { SCORER_KEY_SETTINGS } from "@/lib/scoring/scorers";
 import { decryptApiKey } from "@/lib/ai/api-key";
 import { agentSearchInputSchema, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
@@ -13,6 +13,7 @@ import { decryptSecret, JOB_SOURCE_KEY } from "@/lib/secrets";
 import { settingsFromRows } from "@/lib/settings";
 import { appVersion } from "@/lib/version";
 import { workplaceFrom } from "@/lib/profile-workplace";
+import { drivingLicenceSchema, EMPTY_PREFERENCES, targetRolesSchema, workPermitSchema } from "@/lib/job-preferences";
 
 // Everything a user keeps in Dossier as one JSON file (E10-4, SET-10): the
 // profile, custom themes, settings and applications with their history,
@@ -24,10 +25,10 @@ import { workplaceFrom } from "@/lib/profile-workplace";
 // behind: they belong to the server or the mailbox, not the user's data.
 
 export const EXPORT_FORMAT = "dossier-export";
-/** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5). */
-export const EXPORT_SCHEMA_VERSION = 16;
+/** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5), 17 (Xperia fork) contacts and referrals, the application's channel, follow-ups and rejection reason, thank-you notes, the offer's salary as figures, skill levels and the profile's job preferences. */
+export const EXPORT_SCHEMA_VERSION = 17;
 /** The versions imports can read. */
-export const EXPORT_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+export const EXPORT_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
 /** The setting that holds the encrypted API key, which only this server can read. */
 const API_KEY_SETTING = "apiKeyEnc";
@@ -80,7 +81,8 @@ const text = z.string();
 /** The profile a row belongs to (E24-1); absent in files before version 13, whose rows all go to one profile. */
 const profileId = text.optional();
 // Groups came in version 7 (#280); older files have none.
-const skill = z.object({ id: text, profileId, name: text, sort: int, group: text.default(""), createdAt: date });
+// Level and years came in version 17 (Xperia fork); older files have none.
+const skill = z.object({ id: text, profileId, name: text, sort: int, group: text.default(""), level: z.enum(SkillLevel).nullable().default(null), years: int.nullable().default(null), createdAt: date });
 const language = z.object({ id: text, name: text, level: z.enum(LanguageLevel), sort: int, createdAt: date });
 const span = {
   startYear: int.nullable(),
@@ -190,6 +192,17 @@ const profileRow = z.object({
   /** Where it wants to work (E24-4, src/lib/profile-workplace.ts), and when the user first looked at it. */
   workplace: z.record(text, z.unknown()).optional(),
   workplaceSeenAt: optionalDate.optional(),
+  /** Its job preferences (Xperia fork, src/lib/job-preferences.ts); absent in files before version 17. */
+  targetRoles: z.array(text).optional(),
+  salaryExpectationMin: int.nullable().optional(),
+  salaryExpectationTarget: int.nullable().optional(),
+  salaryCurrency: text.optional(),
+  githubUrl: text.optional(),
+  portfolioUrl: text.optional(),
+  noticePeriod: text.optional(),
+  availableFrom: optionalDate.optional(),
+  workPermit: z.record(text, z.unknown()).optional(),
+  drivingLicence: z.record(text, z.unknown()).optional(),
   settings: z.record(text, text),
   createdAt: date,
   updatedAt: date,
@@ -283,6 +296,14 @@ const application = z.object({
   contactedAt: date.nullable().optional(),
   /** The next interview (E9-9); absent in older files. */
   nextInterviewAt: optionalDate.optional(),
+  /** Xperia fork, version 17: follow-ups sent, where it came from, who referred the user and why it was rejected; absent before. */
+  followUps: int.optional(),
+  channel: z.enum(ApplicationChannel).nullable().optional(),
+  referredById: text.nullable().optional(),
+  rejectionReason: z.enum(RejectionReason).nullable().optional(),
+  rejectionNote: text.optional(),
+  /** The contacts involved in it, each with their part (version 17). */
+  contacts: z.array(z.object({ contactId: text, role: z.enum(ContactRelationship).nullable(), createdAt: date })).default([]),
   tone: z.enum(Tone),
   /** "Anything I should know?" in files before version 4; read as the application's first fact. */
   userNote: text.optional(),
@@ -316,6 +337,12 @@ const application = z.object({
     .object({
       id: text,
       salary: text,
+      /** The salary as figures (Xperia fork); absent before version 17. */
+      salaryMin: int.nullable().optional(),
+      salaryMax: int.nullable().optional(),
+      salaryCurrency: text.optional(),
+      salaryPayments: int.nullable().optional(),
+      bonus: int.nullable().optional(),
       decideBy: date.nullable(),
       startDate: date.nullable(),
       holidays: text,
@@ -339,6 +366,9 @@ const application = z.object({
         notes: text,
         prep: z.unknown().nullable().optional(),
         prepWrittenWith: text.nullable(),
+        /** The thank-you note (Xperia fork); absent before version 17. */
+        thankYouPoints: text.optional(),
+        thankYouSentAt: optionalDate.optional(),
         createdAt: date,
         updatedAt: date,
       }),
@@ -463,10 +493,25 @@ const postingSearch = z.object({
   updatedAt: date,
 });
 
+/** Someone the user knows or wrote to about a job (Xperia fork, version 17). */
+const contact = z.object({
+  id: text.min(1),
+  name: text,
+  title: text,
+  company: text,
+  linkedinUrl: text,
+  email: text,
+  notes: text,
+  relationship: z.enum(ContactRelationship),
+  lastContactedAt: optionalDate,
+  createdAt: date,
+  updatedAt: date,
+});
+
 /** An export file as read back (E10-6). */
 export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
-  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
+  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]),
   appVersion: text,
   exportedAt: date,
   /** From version 13 (E24-1): every profile; the rows below say whose they are. Before, one profile, made from the headline, summary and Base resume settings. */
@@ -499,6 +544,8 @@ export const exportSchema = z.object({
   jobSourceKeys: z.object({ jsearch: text.optional(), adzuna: text.optional() }).optional(),
   /** From version 12 (E22-3): each portal's secret fields, by portal and field, when keys are included. */
   portalKeys: z.record(z.string().max(40), z.record(z.string().max(40), text)).optional(),
+  /** Contacts (Xperia fork); absent before version 17. */
+  contacts: z.array(contact).default([]),
   applications: z.array(application),
   /** Saved and dismissed postings (E14-9); absent in version 1 files. */
   postings: z.array(posting).default([]),
@@ -557,7 +604,7 @@ export async function buildExport(
     const [profiles, fields, skills, languages, experience, projects, education, certifications, customSections, publications, references, facts, themes, settings, applications, postings, searches, postingFinds, agentCandidates, agentSearches, agentCandidateSearches, startups, startupBlocks] = await Promise.all([
       tx.profile.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }),
       tx.profileField.findMany({ select: { key: true, value: true }, orderBy: { key: "asc" } }),
-      tx.skill.findMany({ select: { id: true, profileId: true, name: true, sort: true, group: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+      tx.skill.findMany({ select: { id: true, profileId: true, name: true, sort: true, group: true, level: true, years: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
       tx.language.findMany({ select: { id: true, name: true, level: true, sort: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
       tx.experience.findMany({ include: { skills: { select: { skillId: true } } }, orderBy: { createdAt: "asc" } }),
       tx.project.findMany({ include: { skills: { select: { skillId: true } } }, orderBy: { createdAt: "asc" } }),
@@ -586,6 +633,7 @@ export async function buildExport(
           knownGaps: { omit: { applicationId: true }, orderBy: { createdAt: "asc" } },
           interviews: { omit: { applicationId: true }, orderBy: { round: "asc" } },
           offer: { omit: { applicationId: true } },
+          contacts: { omit: { applicationId: true }, orderBy: { createdAt: "asc" } },
         },
       }),
       // Its company key is worked out again on import (fillMatchKeys).
@@ -599,6 +647,7 @@ export async function buildExport(
       tx.startupBlock.findMany({ orderBy: { createdAt: "asc" } }),
     ]);
     const installedPortals = await tx.installedPortal.findMany({ orderBy: { installedAt: "asc" } });
+    const contacts = await tx.contact.findMany({ orderBy: { createdAt: "asc" } });
     // Without their secrets, their failures or whether they're paused: those belong to this install.
     const notificationChannels = await tx.notificationChannel.findMany({
       orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
@@ -634,7 +683,15 @@ export async function buildExport(
       schemaVersion: EXPORT_SCHEMA_VERSION,
       appVersion,
       exportedAt: now,
-      profiles: profiles.map((entry) => ({ ...entry, settings: storedSettings(entry.settings), workplace: workplaceFrom(entry.workplace) })),
+      profiles: profiles.map((entry) => ({
+        ...entry,
+        settings: storedSettings(entry.settings),
+        workplace: workplaceFrom(entry.workplace),
+        // Xperia fork: the job preferences, as read.
+        targetRoles: targetRolesSchema.parse(entry.targetRoles),
+        workPermit: workPermitSchema.catch(EMPTY_PREFERENCES.workPermit).parse(entry.workPermit),
+        drivingLicence: drivingLicenceSchema.catch(EMPTY_PREFERENCES.drivingLicence).parse(entry.drivingLicence),
+      })),
       profile: {
         fields,
         skills,
@@ -652,6 +709,7 @@ export async function buildExport(
       settings: settings.filter((setting) => setting.key !== "agentQuery" && !SECRET_SETTINGS.includes(setting.key) && !INSTALL_SETTINGS.includes(setting.key)),
       ...(apiKey ? { apiKey } : {}),
       ...(Object.keys(portalKeys).length > 0 ? { portalKeys } : {}),
+      contacts,
       applications,
       postings,
       searches,

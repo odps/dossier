@@ -62,7 +62,7 @@ describe("the list's URL (E9-1, E29-1)", () => {
 describe("statuses (E27-4, E29-1)", () => {
   it("shows only that status, the three closed ones, or all", () => {
     expect(statusesShown({ status: "INTERVIEW" })).toEqual(["INTERVIEW"]);
-    expect(statusesShown({ status: "closed" })).toEqual(["ACCEPTED", "REJECTED", "DECLINED"]);
+    expect(statusesShown({ status: "closed" })).toEqual(["ACCEPTED", "REJECTED", "NO_RESPONSE", "DECLINED"]);
     expect(statusesShown({ status: null })).toEqual(statusesIn("all"));
   });
 
@@ -75,8 +75,8 @@ describe("statuses (E27-4, E29-1)", () => {
 
   it("splits the statuses into in progress and closed", () => {
     expect(statusesIn("active")).toEqual(["DRAFT", "SENT", "SCREENING", "INTERVIEW", "OFFER"]);
-    expect(statusesIn("closed")).toEqual(["ACCEPTED", "REJECTED", "DECLINED"]);
-    expect(statusesIn("all")).toHaveLength(8);
+    expect(statusesIn("closed")).toEqual(["ACCEPTED", "REJECTED", "NO_RESPONSE", "DECLINED"]);
+    expect(statusesIn("all")).toHaveLength(9);
   });
 });
 

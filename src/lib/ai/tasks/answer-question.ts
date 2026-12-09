@@ -8,6 +8,7 @@ import {
   languageRule,
   NO_EM_DASHES,
   postingForPrompt,
+  PREFERENCES_RULE,
   profileForPrompt,
   system,
   UNTRUSTED_POSTING,
@@ -50,12 +51,12 @@ export type QuestionInput = {
 export const answerQuestion: Task<QuestionInput, string> = async (provider, { question, history, profile, extracted, facts, posting }, options) => {
   const answer = await provider.complete({
     task: "answer-question",
-    system: system(INSTRUCTIONS, languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
+    system: system(INSTRUCTIONS, PREFERENCES_RULE, languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
     messages: [
       {
         role: "user",
         content: [
-          `The candidate's profile:\n${profileForPrompt(profile)}`,
+          `The candidate's profile:\n${profileForPrompt(profile, { includePreferences: true })}`,
           `The job:\n${jobForPrompt(extracted, null)}`,
           // Marked as material to read, like every task's posting (Xperia).
           posting.trim() && `The posting as pasted:\n${postingForPrompt(posting)}`,

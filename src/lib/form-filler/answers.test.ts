@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { applicationScore, matchApplication } from "./application-match";
 import { buildAnswers, splitName, splitPhone, type AnswerSources } from "./answers";
-import { asText, profileExtrasFrom } from "./profile-extras";
+import { EMPTY_PREFERENCES } from "@/lib/job-preferences";
+
+import { asText, preferenceExtras, profileExtrasFrom } from "./profile-extras";
 import { NO_SAVED_ANSWERS } from "./saved";
 
 // (Xperia fork) What the form filler answers with, and which application a page is for.
@@ -110,7 +112,31 @@ describe("the answers", () => {
   });
 });
 
-describe("the extra profile fields (until they're typed)", () => {
+describe("the extra profile fields", () => {
+  it("come from the profile's job preferences first", () => {
+    expect(preferenceExtras(undefined)).toEqual({});
+    const preferences = {
+      ...EMPTY_PREFERENCES,
+      salaryExpectationMin: 40000,
+      salaryCurrency: "EUR",
+      availableFrom: "2027-02-01",
+      workPermit: { eu: true, countries: ["Switzerland"], needsSponsorship: true },
+      drivingLicence: { held: true, type: "B" },
+      targetRoles: ["Platform Engineer"],
+    };
+    expect(profileExtrasFrom(preferenceExtras(preferences), { githubUrl: "https://github.com/ada" })).toMatchObject({
+      githubUrl: "https://github.com/ada",
+      salaryExpectationMin: "40000",
+      salaryExpectationTarget: "",
+      salaryCurrency: "EUR",
+      availableFrom: "2027-02-01",
+      workPermit: "Can work in the EU/EEA; Can work in Switzerland; needs visa sponsorship elsewhere",
+      drivingLicence: "B",
+      targetRoles: "Platform Engineer",
+    });
+    expect(preferenceExtras({ ...EMPTY_PREFERENCES, drivingLicence: { held: false, type: "" } })).toMatchObject({ drivingLicence: "No", workPermit: "" });
+  });
+
   it("reads them from a Profile row, ProfileField rows or the basics, the first that has each", () => {
     const row = { id: "p1", githubUrl: "https://github.com/ada", availableFrom: new Date("2027-01-15T00:00:00Z"), salaryExpectationTarget: 45000, targetRoles: ["Platform Engineer", "SRE"], drivingLicence: null };
     const fields = [{ key: "noticePeriod", value: "1 month" }, { key: "githubUrl", value: "https://github.com/other" }];

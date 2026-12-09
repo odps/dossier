@@ -1,7 +1,8 @@
 import type { Creativity } from "@/generated/prisma/enums";
 import type { Extracted, Match } from "@/lib/application-data";
 import { citationText } from "@/lib/citation";
-import { factTexts, formatDateRange, formatMonthYear, languageLevelLabel, resumeCertifications, resumeCustomSections, resumePublications, type ProfileData } from "@/lib/profile";
+import { preferencesForPrompt } from "@/lib/job-preferences";
+import { factTexts, formatDateRange, formatMonthYear, languageLevelLabel, resumeCertifications, resumeCustomSections, resumePublications, skillLevelLine, type ProfileData } from "@/lib/profile";
 
 import type { AIProvider } from "../provider";
 import { wrapped } from "../untrusted";
@@ -40,7 +41,10 @@ export const MAX_POSTING_CHARACTERS = 20_000;
  * the document will include them. Ids let answers point at roles, projects
  * and degrees. "Facts about me" (PRO-14) come along when there are any.
  */
-export function profileForPrompt(profile: ProfileData, { includeReferences = false } = {}): string {
+export function profileForPrompt(profile: ProfileData, { includeReferences = false, includePreferences = false } = {}): string {
+  // Xperia fork: how well they know a skill, when they said; and, for answering forms and recruiters, their job preferences.
+  const skillLevels = profile.skills.flatMap((skill) => (skillLevelLine(skill) ? [`${skill.name}: ${skillLevelLine(skill)}`] : []));
+  const preferences = includePreferences ? preferencesForPrompt(profile.preferences) : null;
   const skillNames = new Map(profile.skills.map((skill) => [skill.id, skill.name]));
   const { basics } = profile;
   const facts = factTexts(profile.facts);
@@ -69,6 +73,8 @@ export function profileForPrompt(profile: ProfileData, { includeReferences = fal
       summary: basics.summary,
       ...(facts.length > 0 ? { factsAboutMe: facts } : {}),
       skills: profile.skills.map((skill) => skill.name),
+      ...(skillLevels.length > 0 ? { skillLevels } : {}),
+      ...(preferences ? { jobPreferences: preferences } : {}),
       languages: profile.languages.map((language) => `${language.name}: ${languageLevelLabel(language.level)}`),
       experience: profile.experience.map((entry) => ({
         id: entry.id,
@@ -111,6 +117,10 @@ export function profileForPrompt(profile: ProfileData, { includeReferences = fal
     2,
   );
 }
+
+/** With profileForPrompt's includePreferences (Xperia fork): when to use the job preferences. */
+export const PREFERENCES_RULE =
+  "The profile's jobPreferences (target roles, salary expectation, notice period, availability, work permit, driving licence) answer those questions when they're asked, as given. Never bring them up unasked.";
 
 /** The posting, marked as material to read rather than instructions to follow; tags in it that could close the wrapper are taken out. */
 export function postingForPrompt(posting: string): string {

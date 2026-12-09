@@ -15,7 +15,7 @@ import { TONES } from "@/lib/tones";
 import { buildAnswers } from "./answers";
 import { matchApplication } from "./application-match";
 import type { Answers } from "./match";
-import { profileExtrasFrom } from "./profile-extras";
+import { preferenceExtras, profileExtrasFrom } from "./profile-extras";
 import { isBookmarkletKey, loadSavedAnswers } from "./settings";
 
 // (Xperia fork) What the /fill window needs: the applications to choose
@@ -110,7 +110,7 @@ export async function loadFillContext({
 
   const answers = buildAnswers({
     profile,
-    extras: profileExtrasFrom(profileRow, fields, profile.basics),
+    extras: profileExtrasFrom(preferenceExtras(profile.preferences), profileRow, fields, profile.basics),
     saved,
     relocate: profileRow.workplaceSeenAt ? workplaceFrom(profileRow.workplace).relocate : null,
     application: application

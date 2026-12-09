@@ -39,7 +39,7 @@ describe("the application header (E30-2)", () => {
 });
 
 describe("the status control (E8-1)", () => {
-  it("lists all eight statuses with the current one ticked", async () => {
+  it("lists all nine statuses with the current one ticked", async () => {
     const user = userEvent.setup();
     render(<StatusControl id="app-1" status="INTERVIEW" />);
     await user.click(screen.getByRole("button", { name: "Status: Interview" }));
@@ -55,6 +55,7 @@ describe("the status control (E8-1)", () => {
       "Offer",
       "Accepted",
       "Rejected",
+      "No response",
       "Declined",
     ]);
     expect(within(menu).getByRole("menuitemradio", { name: /Interview/ })).toHaveAttribute("aria-checked", "true");

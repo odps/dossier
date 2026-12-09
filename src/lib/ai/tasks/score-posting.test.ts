@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { demoProfile } from "@/lib/demo-profile";
 import { DEFAULT_WORKPLACE } from "@/lib/profile-workplace";
 
+import { EMPTY_PREFERENCES } from "@/lib/job-preferences";
 import { profileTerms } from "@/lib/scoring/questions";
 
 import { LONG_ANSWER_TOKENS, type ChatCall } from "../provider";
@@ -111,7 +112,7 @@ describe("scorePosting (E25-1)", () => {
     const without = await scorePosting(new MockProvider({ reply: () => below }), input, options);
     expect(without.data).not.toHaveProperty("salary");
 
-    const expecting = { ...profile, data: { ...profile.data, basics: { ...profile.data.basics, salaryExpectationMin: 55_000, salaryExpectationCurrency: "EUR" } } };
+    const expecting = { ...profile, data: { ...profile.data, preferences: { ...EMPTY_PREFERENCES, salaryExpectationMin: 55_000, salaryCurrency: "EUR" } } };
     const provider = new MockProvider({ reply: () => below });
     const { data } = await scorePosting(provider, { ...input, profile: expecting }, options);
     expect(data.salary).toEqual({ fit: "below", reason: "It pays €40,000; you expect €55,000." });
@@ -120,8 +121,10 @@ describe("scorePosting (E25-1)", () => {
   });
 
   it("reads the profile's work permit and driving licence when it has them (Xperia)", () => {
-    const data = { ...profile.data, basics: { ...profile.data.basics, workPermit: "EU citizen", drivingLicence: "" } };
-    expect(profileTerms(data)).toEqual({ workPermit: "EU citizen" });
+    const workPermit = { eu: true, countries: [], needsSponsorship: false };
+    const data = { ...profile.data, preferences: { ...EMPTY_PREFERENCES, workPermit } };
+    expect(profileTerms(data)).toEqual({ workPermit });
+    expect(profileTerms({ ...profile.data, preferences: EMPTY_PREFERENCES })).toEqual({});
     expect(profileTerms(profile.data)).toEqual({});
   });
 });

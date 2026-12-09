@@ -23,7 +23,7 @@ function moves(start: StatusFields, ...statuses: S[]): StatusFields {
 }
 
 describe("status list", () => {
-  it("lists all eight statuses in order, with labels, colours, groups and toasts", () => {
+  it("lists all nine statuses in order, with labels, colours, groups and toasts", () => {
     expect(STATUSES.map((status) => status.label)).toEqual([
       "Draft",
       "Sent",
@@ -32,6 +32,7 @@ describe("status list", () => {
       "Offer",
       "Accepted",
       "Rejected",
+      "No response",
       "Declined",
     ]);
     expect(STATUSES).toHaveLength(Object.keys(S).length);

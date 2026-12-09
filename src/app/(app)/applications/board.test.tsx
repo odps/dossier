@@ -58,6 +58,7 @@ describe("the board (E9-2)", () => {
       "board-OFFER",
       "Accepted, folded",
       "Rejected, folded",
+      "No response, folded",
       "Declined, folded",
     ]);
     expect(column("Sent")).toHaveAccessibleName("Sent 2 applications");
@@ -86,7 +87,7 @@ describe("the board (E9-2)", () => {
     open({ params: { ...params, status: "closed" }, rows: [] });
     expect(screen.getByText("Nothing in this view yet.")).toBeInTheDocument();
     open({ params: { ...params, status: "closed" }, rows: [row("q", { status: "DECLINED" })] });
-    expect(screen.getAllByRole("region")).toHaveLength(8);
+    expect(screen.getAllByRole("region")).toHaveLength(9);
   });
 
   it("puts the latest update first, with each card's details (E29-4)", () => {

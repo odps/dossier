@@ -24,6 +24,7 @@ const STANDS = [
   ApplicationStatus.OFFER,
   ApplicationStatus.ACCEPTED,
   ApplicationStatus.REJECTED,
+  ApplicationStatus.NO_RESPONSE,
   ApplicationStatus.DECLINED,
 ] as const;
 

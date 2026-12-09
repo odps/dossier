@@ -189,7 +189,7 @@ export function Board({
 }
 
 /** Folded by default (LB2): the closed statuses, in slim columns on the right. */
-const FOLDED: readonly ApplicationStatus[] = ["ACCEPTED", "REJECTED", "DECLINED"];
+const FOLDED: readonly ApplicationStatus[] = ["ACCEPTED", "REJECTED", "NO_RESPONSE", "DECLINED"];
 
 /** What dropping a card on an empty lane does (E29-3). */
 const EMPTY: Record<ApplicationStatus, string> = {
@@ -201,6 +201,7 @@ const EMPTY: Record<ApplicationStatus, string> = {
   ACCEPTED: "Drop a card here when you accept.",
   REJECTED: "Drop a card here if they say no.",
   DECLINED: "Drop a card here if you say no.",
+  NO_RESPONSE: "Drop a card here when they never answered.",
 };
 
 /** A status's list, from a lane's ☰. */

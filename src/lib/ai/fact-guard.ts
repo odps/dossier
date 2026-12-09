@@ -1,6 +1,6 @@
 import type { Extracted, Unit } from "@/lib/application-data";
 import { citationText } from "@/lib/citation";
-import { experienceMonths, formatDateRange, formatMonthYear, languageLevelLabel, type ProfileData } from "@/lib/profile";
+import { experienceMonths, formatDateRange, formatMonthYear, languageLevelLabel, skillLevelLine, type ProfileData } from "@/lib/profile";
 
 // The fact guard (E6-6, PRD §7, §12 "zero invented facts"): after each
 // generation, the names, numbers, percentages, years, credentials and the
@@ -199,7 +199,8 @@ function profileParts(profile: ProfileData, experienceYears?: number): string[] 
   const { basics } = profile;
   return [
     basics.name, basics.headline, basics.city, basics.country, basics.summary,
-    ...profile.skills.map((skill) => skill.name),
+    // With how well and how long, when the user said (Xperia fork): the prompt has them too.
+    ...profile.skills.map((skill) => `${skill.name} ${skillLevelLine(skill)}`.trim()),
     ...profile.languages.map((language) => `${language.name} ${languageLevelLabel(language.level)}`),
     // Bullets without their **bold** marks (#368).
     ...profile.experience.flatMap((entry) => [entry.role, entry.company, entry.location, entry.descriptor, formatDateRange(entry), citationText(entry.bullets)]),

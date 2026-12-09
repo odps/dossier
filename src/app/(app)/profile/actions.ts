@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import type { Prisma } from "@/generated/prisma/client";
-import { CustomSectionCountsAs, CustomSectionFormat, JobStatus, LanguageLevel } from "@/generated/prisma/enums";
+import { CustomSectionCountsAs, CustomSectionFormat, JobStatus, LanguageLevel, SkillLevel } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
+import { drivingLicenceSchema, workPermitSchema } from "@/lib/job-preferences";
 import { rewriteSectionOnDrafts } from "@/lib/custom-section-drafts";
 import { prisma } from "@/lib/prisma";
 import { fieldsFromBasics, inEntryOrder } from "@/lib/profile";
@@ -16,7 +17,7 @@ import { loadProfileName } from "@/lib/profile-data";
 import { importCounts } from "@/lib/profile-import";
 import { applyImportedProfile } from "@/lib/profile-import-apply";
 import { levelRangeSchema } from "@/lib/profile-levels";
-import { loadProfileLevels, loadProfileSettings, profileIdOr, saveProfileLevels, saveProfileSettings } from "@/lib/profiles";
+import { loadProfileLevels, loadProfileSettings, profileIdOr, saveProfileLevels, saveProfileSettings, saveProfileTargets, saveSharedPreferences } from "@/lib/profiles";
 
 // Every profile change saves through these actions; they all check the
 // session (action()) and validate their input. One that adds to a list,
@@ -62,6 +63,69 @@ export const saveBasics = action(
     ]);
     // The sidebar shows the name.
     if (before !== basics.name) revalidatePath("/", "layout");
+    return null;
+  },
+);
+
+// ─── Job preferences (Xperia fork) ───────────────────────────────────────────
+
+/** A web link as typed, or empty: https:// is added when it has no scheme, and anything else is refused. */
+const webLink = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((value) => (value && !/^https?:\/\//i.test(value) ? `https://${value}` : value))
+  .refine((value) => value === "" || URL.canParse(value), "That doesn't look like a web address.");
+const amount = z.number().int().min(0).max(100_000_000).nullable();
+const currency = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine((value) => value === "" || /^[A-Z]{3}$/.test(value), "Use a three-letter currency code, like EUR.");
+
+/** Links, notice period, availability, work permit and driving licence: about the person, so every profile gets them. */
+export const saveWorkDetails = action(
+  z.object({
+    githubUrl: webLink,
+    portfolioUrl: webLink,
+    noticePeriod: text(120).transform((value) => value.trim()),
+    availableFrom: z.iso.date().nullable(),
+    workPermit: workPermitSchema,
+    drivingLicence: drivingLicenceSchema,
+  }),
+  async (details) => {
+    await saveSharedPreferences(details);
+    return { githubUrl: details.githubUrl, portfolioUrl: details.portfolioUrl };
+  },
+);
+
+/** The roles a profile is after and the salary it expects: its own. */
+export const saveProfileTargetsAction = action(
+  z
+    .object({
+      profileId,
+      targetRoles: z.array(z.string().trim().min(1).max(120)).max(20),
+      salaryExpectationMin: amount,
+      salaryExpectationTarget: amount,
+      salaryCurrency: currency,
+    })
+    .refine(
+      ({ salaryExpectationMin: min, salaryExpectationTarget: target }) => min === null || target === null || target >= min,
+      { message: "What you aim for can't be less than the least you'd take.", path: ["salaryExpectationTarget"] },
+    ),
+  async ({ profileId, ...targets }) => {
+    const roles = [...new Map(targets.targetRoles.map((role) => [role.toLowerCase(), role])).values()];
+    if (!(await saveProfileTargets(profileId, { ...targets, targetRoles: roles }))) throw new ActionError("That profile no longer exists. Reload the page.");
+    return null;
+  },
+);
+
+/** How well the user knows a skill, and for how long; either can be left out. */
+export const setSkillLevel = action(
+  z.object({ id: z.string().min(1), level: z.enum(SkillLevel).nullable(), years: z.number().int().min(0).max(60).nullable() }),
+  async ({ id: skillId, level, years }) => {
+    const { count } = await prisma.skill.updateMany({ where: { id: skillId }, data: { level, years } });
+    if (count === 0) throw new ActionError("That skill no longer exists. Reload the page.");
     return null;
   },
 );

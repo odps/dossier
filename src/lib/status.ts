@@ -24,6 +24,8 @@ export const STATUSES: readonly StatusInfo[] = [
   { value: ApplicationStatus.OFFER, label: "Offer", color: "var(--color-status-offer)", group: "in-progress", toast: "An offer. Congratulations!" },
   { value: ApplicationStatus.ACCEPTED, label: "Accepted", color: "var(--color-status-accepted)", group: "closed", toast: "Accepted. Huge congratulations!" },
   { value: ApplicationStatus.REJECTED, label: "Rejected", color: "var(--color-status-rejected)", group: "closed", toast: "Sorry, that's a tough one. On to the next." },
+  // Xperia fork: closed without an answer after the follow-ups ("ghosted").
+  { value: ApplicationStatus.NO_RESPONSE, label: "No response", color: "var(--color-status-no-response)", group: "closed", toast: "Closed as no response. Their loss." },
   { value: ApplicationStatus.DECLINED, label: "Declined", color: "var(--color-status-declined)", group: "closed", toast: "Declined. Good on you for choosing well." },
 ];
 

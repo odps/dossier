@@ -9,7 +9,7 @@ import { FunnelChart } from "./funnel-chart";
 
 vi.mock("next/link", () => ({ default: ({ href, ...props }: ComponentProps<"a">) => <a href={href} {...props} /> }));
 
-const none = { open: 0, rejected: 0, declined: 0, archived: 0 };
+const none = { open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 };
 // The demo's funnel: 7 sent, one rejected at screening and one offer declined.
 const funnel: FunnelStep[] = [
   { stage: "SENT", count: 7, conversion: null, stopped: { ...none, open: 2 } },
@@ -78,11 +78,11 @@ describe("the funnel as a Sankey diagram", () => {
     await user.click(screen.getByText("Show the numbers"));
     const table = screen.getByRole("table", { name: /How far your sent applications got/ });
     expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
-      "StageReachedOf the stage beforeStill openRejectedDeclinedArchived",
-      "Sent72000",
-      "Screening571%1100",
-      "Interview360%1000",
-      "Offer267%1010",
+      "StageReachedOf the stage beforeStill openRejectedNo responseDeclinedArchived",
+      "Sent720000",
+      "Screening571%11000",
+      "Interview360%10000",
+      "Offer267%10010",
       "Accepted00%",
     ]);
   });

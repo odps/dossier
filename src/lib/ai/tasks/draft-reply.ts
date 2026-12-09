@@ -9,7 +9,9 @@ import { guardSources, unverifiedFacts, withContext } from "../fact-guard";
 import { wrapped } from "../untrusted";
 
 import { emailForPrompt, UNTRUSTED_EMAIL } from "./classify-reply";
-import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, NO_EM_DASHES, profileForPrompt, system, truthfulness, type Task } from "./prompt-parts";
+import { preferencesForPrompt } from "@/lib/job-preferences";
+
+import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, NO_EM_DASHES, PREFERENCES_RULE, profileForPrompt, system, truthfulness, type Task } from "./prompt-parts";
 
 const DRAFT_REPLY_VERSION = "draft-reply@4";
 
@@ -61,6 +63,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
       `Tone: ${TONES[tone].label}. ${TONES[tone].description}`,
       truthfulness(options.strict),
       candidateFacts(profile, facts),
+      PREFERENCES_RULE,
       CREATIVITY[options.creativity],
       UNTRUSTED_EMAIL,
       NO_EM_DASHES,
@@ -69,7 +72,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
       {
         role: "user",
         content: [
-          `The candidate's profile:\n${profileForPrompt(profile)}`,
+          `The candidate's profile:\n${profileForPrompt(profile, { includePreferences: true })}`,
           extracted && `The job:\n${jobForPrompt(extracted, null)}`,
           thread.length > 0 && `Earlier in this conversation:\n${thread.map((entry) => wrapped("earlier", entry)).join("\n")}`,
           `The email to answer:\n${emailForPrompt(email, timeZone)}`,
@@ -91,8 +94,8 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
   const body = [answer.greeting.trim(), ...answer.paragraphs.map((text) => text.trim()).filter(Boolean), [signOff, profile.basics.name.trim()].filter(Boolean).join("\n")]
     .filter(Boolean)
     .join("\n\n");
-  // The employer's mail, the note and the slots may be quoted back: names and times from them aren't claims.
-  const sources = options.strict ? withContext(guardSources(profile, extracted, posting, facts), [email.body, email.from, email.subject, note, ...slots, ...thread]) : null;
+  // Its preferences (notice, permit…) back facts like the profile; the employer's mail, the note and the slots may be quoted back: names and times from them aren't claims.
+  const sources = options.strict ? withContext(guardSources(profile, extracted, posting, [...facts, JSON.stringify(preferencesForPrompt(profile.preferences) ?? {})]), [email.body, email.from, email.subject, note, ...slots, ...thread]) : null;
   return {
     data: { body, gaps: answer.gaps.map((gap) => gap.trim()).filter(Boolean), unverified: sources ? unverifiedFacts(body, sources) : [] },
     promptVersion: DRAFT_REPLY_VERSION,

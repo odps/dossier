@@ -189,6 +189,8 @@ const settingsSchema = z.object({
   dashboardPeriod: z.enum(["30d", "90d", "all"]).catch("all"),
   /** Days without news before Needs you suggests a follow-up (E9-9). */
   quietDays: z.coerce.number().int().min(1).max(60).catch(7),
+  /** Xperia fork: the daily check closes as No response what's had no answer after the follow-up sequence; off, Needs you only suggests it. */
+  autoCloseNoResponse: flag(false),
   /** Today's daily note (E28-6); null before the first one. */
   dailyNote: json(dailyNoteSchema).nullable().catch(null),
   /** Whether the AI writes the daily note (U3); off, or without a provider, a written one is picked. */

@@ -1,4 +1,5 @@
-import { LanguageLevel, type CustomSectionCountsAs, type CustomSectionFormat } from "@/generated/prisma/enums";
+import { LanguageLevel, SkillLevel, type CustomSectionCountsAs, type CustomSectionFormat } from "@/generated/prisma/enums";
+import type { JobPreferences } from "@/lib/job-preferences";
 import type { ProfilePhoto } from "@/lib/photo";
 
 /** Proficiency levels in the order the language select lists them (PRD PRO-4). */
@@ -113,8 +114,27 @@ export function fieldsFromBasics(basics: Basics): Record<ProfileKey, string | nu
   return { ...(fields as Record<ProfileKey, string | null>), showAge: basics.showAge ? "true" : null };
 }
 
-/** `group` is the group it's printed under on resumes, empty for none (#280). */
-export type SkillItem = { id: string; name: string; group: string };
+/**
+ * `group` is the group it's printed under on resumes, empty for none (#280).
+ * `level` and `years` say how well the user knows it, when they say (Xperia
+ * fork); never printed, absent in copies frozen before them.
+ */
+export type SkillItem = { id: string; name: string; group: string; level?: SkillLevel | null; years?: number | null };
+
+/** Skill levels in the order the skill editor lists them (Xperia fork). */
+export const SKILL_LEVELS: readonly { value: SkillLevel; label: string }[] = [
+  { value: SkillLevel.BEGINNER, label: "Beginner" },
+  { value: SkillLevel.INTERMEDIATE, label: "Intermediate" },
+  { value: SkillLevel.ADVANCED, label: "Advanced" },
+  { value: SkillLevel.EXPERT, label: "Expert" },
+];
+
+/** "Advanced · 5 years", "3 years", or "" when the user hasn't said. */
+export function skillLevelLine(skill: Pick<SkillItem, "level" | "years">): string {
+  const level = skill.level ? SKILL_LEVELS.find((entry) => entry.value === skill.level)?.label : undefined;
+  const years = skill.years ? `${skill.years} ${skill.years === 1 ? "year" : "years"}` : undefined;
+  return [level, years].filter(Boolean).join(" · ");
+}
 type LanguageItem = { id: string; name: string; level: LanguageLevel };
 export type ExperienceItem = DateSpan & {
   id: string;
@@ -202,6 +222,13 @@ export type ProfileData = {
   customSections: CustomSection[];
   /** "Facts about me": never on a document, only given to the AI. */
   facts: FactItem[];
+  /**
+   * What forms and recruiters ask (Xperia fork, src/lib/job-preferences.ts):
+   * target roles, salary expectation, links, notice period, availability,
+   * work permit and driving licence. Always there from loadProfile(); absent
+   * in copies frozen before it.
+   */
+  preferences?: JobPreferences;
 };
 
 /** The facts worth sending: trimmed, without empty ones. */
@@ -290,7 +317,23 @@ export function nextMissing(profile: Pick<ProfileData, "basics" | "experience" |
   if (bare > 0) return bare === 1 ? "One role has no lines yet." : `${bare} roles have no lines yet.`;
   if (profile.education.length === 0) return "Add your education.";
   if (profile.skills.length === 0) return "Add your skills.";
+  // Xperia fork: achievements with a figure stand out to recruiters and screening tools.
+  const vague = unquantifiedBullets(roles);
+  if (vague > 0) {
+    return `${vague === 1 ? "One line in your roles has" : `${vague} lines in your roles have`} no figure. Add one where you can: how many, how much, how fast, or by what percentage.`;
+  }
   return null;
+}
+
+/** A line that says how much: it has a digit, or a number word. */
+const QUANTIFIED = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|fifty|hundred|thousand|million|billion|half|double|doubled|tripled|twice)\b/i;
+
+/** How many of the roles' lines say nothing measurable (Xperia fork): the strength meter asks to quantify them. */
+export function unquantifiedBullets(roles: readonly Pick<ExperienceItem, "bullets">[]): number {
+  return roles
+    .flatMap((role) => role.bullets.split("\n"))
+    .map((line) => line.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "").trim())
+    .filter((line) => line.length > 0 && !QUANTIFIED.test(line)).length;
 }
 
 /**

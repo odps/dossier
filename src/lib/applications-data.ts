@@ -82,6 +82,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       sentVia: true,
       nextInterviewAt: true,
       contactedAt: true,
+      followUps: true,
       offer: { select: { decideBy: true, salary: true } },
       updatedAt: true,
       boardSort: true,
@@ -104,6 +105,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       lastContactAt: latestContact(application.emails[0]?.sentAt, application.contactedAt),
       waitingReplies: waiting,
       decideBy: application.offer?.decideBy ?? null,
+      followUps: application.followUps,
     };
     const quiet = application.status === "SENT" || application.status === "SCREENING";
     return {

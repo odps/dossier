@@ -76,7 +76,8 @@ function mentions(haystack: readonly string[], company: readonly string[]): bool
  * unmatched. A reply in a thread already linked still goes to it.
  */
 function best(candidates: MatchableApplication[]): MatchableApplication | null {
-  const live = candidates.filter((application) => isInProgress(application.status));
+  // Xperia fork: one closed as No response is still waiting, so their answer belongs to it.
+  const live = candidates.filter((application) => isInProgress(application.status) || application.status === ApplicationStatus.NO_RESPONSE);
   const sent = live.filter((application) => application.status !== ApplicationStatus.DRAFT);
   const pool = sent.length > 0 ? sent : live;
   return [...pool].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0] ?? null;
@@ -122,6 +123,8 @@ const RANK: Record<ApplicationStatus, number> = {
   ACCEPTED: 5,
   REJECTED: 5,
   DECLINED: 5,
+  // Closed for want of an answer: a reply after all is worth suggesting.
+  NO_RESPONSE: 1,
 };
 
 /**
@@ -130,6 +133,8 @@ const RANK: Record<ApplicationStatus, number> = {
  */
 export function worthSuggesting(current: ApplicationStatus, suggested: ApplicationStatus | null): boolean {
   if (!suggested || suggested === current) return false;
-  if (suggested === ApplicationStatus.REJECTED) return isInProgress(current);
-  return isInProgress(current) && RANK[suggested] > RANK[current];
+  // Xperia fork: an answer after all reopens one closed as No response.
+  const waiting = isInProgress(current) || current === ApplicationStatus.NO_RESPONSE;
+  if (suggested === ApplicationStatus.REJECTED) return waiting;
+  return waiting && RANK[suggested] > RANK[current];
 }

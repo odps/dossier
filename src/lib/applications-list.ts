@@ -317,7 +317,8 @@ export function statusSummary(status: StatusParam, rows: readonly SummaryRow[]):
       return `${plural(of.length, "offer", "offers")} to decide on.`;
     case "closed": {
       const count = (wanted: ApplicationStatus) => of.filter((row) => row.status === wanted).length;
-      return `${of.length} closed: ${count(ApplicationStatus.ACCEPTED)} accepted, ${count(ApplicationStatus.REJECTED)} rejected, ${count(ApplicationStatus.DECLINED)} declined.`;
+      const silent = count(ApplicationStatus.NO_RESPONSE);
+      return `${of.length} closed: ${count(ApplicationStatus.ACCEPTED)} accepted, ${count(ApplicationStatus.REJECTED)} rejected, ${count(ApplicationStatus.DECLINED)} declined${silent > 0 ? `, ${silent} with no response` : ""}.`;
     }
     default:
       return `${of.length} ${statusParamLabel(status).toLowerCase()}.`;

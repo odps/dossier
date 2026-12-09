@@ -75,6 +75,53 @@ describe("importExport (E10-6)", () => {
     expect(await prisma().application.findFirstOrThrow({ where: { company: "Northstar Health" } })).toMatchObject({ nextInterviewAt: null });
   });
 
+  it("keeps contacts, tracking, thank-you notes, offer figures, skill levels and job preferences (Xperia fork, version 17)", async () => {
+    await prisma().skill.updateMany({ where: { name: "Figma" }, data: { level: "EXPERT", years: 6 } });
+    await prisma().profile.updateMany({
+      data: { targetRoles: ["Product Designer"], salaryExpectationMin: 45000, salaryCurrency: "EUR", noticePeriod: "1 month", workPermit: { eu: true, countries: [], needsSponsorship: false }, drivingLicence: { held: true, type: "B" } },
+    });
+    const contact = await prisma().contact.create({ data: { name: "Alex Example", title: "Design Lead", company: "Ledgerly", relationship: "EMPLOYEE" } });
+    const application = await prisma().application.findFirstOrThrow({ where: { documents: { some: {} } } });
+    await prisma().application.update({
+      where: { id: application.id },
+      data: {
+        channel: "REFERRAL",
+        referredById: contact.id,
+        followUps: 1,
+        rejectionReason: "POSITION_FILLED",
+        rejectionNote: "They hired internally.",
+        contacts: { create: { contactId: contact.id, role: "REFERRER" } },
+        interviews: { create: { round: 9, thankYouPoints: "Their design system", thankYouSentAt: now } },
+        offer: { create: { salary: "€50,000", salaryMin: 50000, salaryMax: 50000, salaryCurrency: "EUR", salaryPayments: 14, bonus: 5000 } },
+      },
+    });
+    const file = await asFile();
+    expect(file.contacts).toHaveLength(1);
+
+    await importExport(prisma(), file);
+    expect(await prisma().skill.findFirstOrThrow({ where: { name: "Figma" } })).toMatchObject({ level: "EXPERT", years: 6 });
+    expect(await prisma().profile.findFirstOrThrow()).toMatchObject({ targetRoles: ["Product Designer"], salaryExpectationMin: 45000, noticePeriod: "1 month", drivingLicence: { held: true, type: "B" } });
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: application.id }, include: { contacts: true, interviews: true, offer: true } })).toMatchObject({
+      channel: "REFERRAL",
+      referredById: contact.id,
+      followUps: 1,
+      rejectionReason: "POSITION_FILLED",
+      rejectionNote: "They hired internally.",
+      contacts: [{ contactId: contact.id, role: "REFERRER" }],
+      interviews: expect.arrayContaining([expect.objectContaining({ round: 9, thankYouPoints: "Their design system", thankYouSentAt: now })]),
+      offer: { salaryMin: 50000, salaryPayments: 14, bonus: 5000, salaryCurrency: "EUR" },
+    });
+    expect(await prisma().contact.findUniqueOrThrow({ where: { id: contact.id } })).toMatchObject({ name: "Alex Example", relationship: "EMPLOYEE" });
+
+    // A file from before version 17 has none of it.
+    const older = { ...file, schemaVersion: 16, contacts: undefined, applications: file.applications.map((entry) => ({ ...entry, contacts: undefined, referredById: undefined, channel: undefined })) };
+    const parsed = parseExport(JSON.stringify(older));
+    if (!parsed.ok) throw new Error(parsed.error);
+    await importExport(prisma(), parsed.data);
+    expect(await prisma().contact.count()).toBe(0);
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: application.id } })).toMatchObject({ channel: null, referredById: null });
+  });
+
   it("keeps skill groups, and reads files from before them as having none (#280)", async () => {
     await prisma().skill.updateMany({ where: { name: "Figma" }, data: { group: "Tools" } });
     const file = await asFile();
@@ -101,7 +148,7 @@ describe("importExport (E10-6)", () => {
     await prisma().agentSearch.create({ data: { id: "go-search", name: "Go", query: { keywords: "Go", place: "", country: "nl", radiusKm: 50, remoteOnly: false, postedWithin: "any" }, profileId: "backend" } });
     await prisma().startup.create({ data: { id: "go-startup", source: "HN", externalId: "go", company: "Gopher", roles: [], emails: [], links: [], reasons: [], profileId: "backend" } });
     const file = await asFile();
-    expect(file.schemaVersion).toBe(16);
+    expect(file.schemaVersion).toBe(17);
     expect(file.profiles?.map((profile) => profile.name)).toEqual(["Senior Product Designer", "Backend"]);
     await prisma().profile.deleteMany({ where: { id: "backend" } });
 

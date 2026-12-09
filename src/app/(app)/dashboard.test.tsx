@@ -9,18 +9,18 @@ import { Dashboard } from "./dashboard";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => null, useSearchParams: () => new URLSearchParams() }));
-vi.mock("./actions", () => ({ rememberDashboardPeriod: vi.fn(), rememberQuietDays: vi.fn(async () => ({ ok: true, data: null })) }));
+vi.mock("./actions", () => ({ rememberDashboardPeriod: vi.fn(), rememberQuietDays: vi.fn(async () => ({ ok: true, data: null })), rememberAutoClose: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 
 const figures: DashboardFigures = {
   total: 9,
-  byStatus: { DRAFT: 2, SENT: 2, SCREENING: 1, INTERVIEW: 1, OFFER: 1, ACCEPTED: 0, REJECTED: 1, DECLINED: 1 },
+  byStatus: { DRAFT: 2, SENT: 2, SCREENING: 1, INTERVIEW: 1, OFFER: 1, ACCEPTED: 0, REJECTED: 1, DECLINED: 1, NO_RESPONSE: 0 },
   funnel: [
-    { stage: "SENT", count: 7, conversion: null, stopped: { open: 2, rejected: 0, declined: 0, archived: 0 } },
-    { stage: "SCREENING", count: 5, conversion: 71, stopped: { open: 1, rejected: 1, declined: 0, archived: 0 } },
-    { stage: "INTERVIEW", count: 3, conversion: 60, stopped: { open: 1, rejected: 0, declined: 0, archived: 0 } },
-    { stage: "OFFER", count: 2, conversion: 67, stopped: { open: 1, rejected: 0, declined: 1, archived: 0 } },
-    { stage: "ACCEPTED", count: 0, conversion: 0, stopped: { open: 0, rejected: 0, declined: 0, archived: 0 } },
+    { stage: "SENT", count: 7, conversion: null, stopped: { open: 2, rejected: 0, unanswered: 0, declined: 0, archived: 0 } },
+    { stage: "SCREENING", count: 5, conversion: 71, stopped: { open: 1, rejected: 1, unanswered: 0, declined: 0, archived: 0 } },
+    { stage: "INTERVIEW", count: 3, conversion: 60, stopped: { open: 1, rejected: 0, unanswered: 0, declined: 0, archived: 0 } },
+    { stage: "OFFER", count: 2, conversion: 67, stopped: { open: 1, rejected: 0, unanswered: 0, declined: 1, archived: 0 } },
+    { stage: "ACCEPTED", count: 0, conversion: 0, stopped: { open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 } },
   ],
   sent: 7,
   heardBack: 5,
@@ -32,6 +32,9 @@ const figures: DashboardFigures = {
   ],
   weeks: [],
   overall: { sent: 7, heardBack: 5 },
+  breakdowns: { channel: [{ label: "Referral", sent: 2, heardBack: 2, interview: 1, offer: 1, medianDays: 3 }], portal: [], origin: [], profile: [] },
+  medianDaysToResponse: 4.5,
+  answered: 5,
 };
 const props = { figures, firstName: "Jane", period: "afternoon" as const, empty: false };
 
@@ -177,5 +180,27 @@ describe("the dashboard (E9-7)", () => {
     // A new user has the calendar too.
     rerender(<Dashboard {...props} empty calendar={calendar} />);
     expect(screen.getByRole("region", { name: "Calendar" })).toBeInTheDocument();
+  });
+
+  it("breaks the funnel down, with the time to a first answer (Xperia fork)", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard {...props} />);
+    const breakdown = screen.getByRole("region", { name: "What works" });
+    expect(breakdown).toHaveTextContent("Half of the 5 answers came within 4.5 days of sending.");
+    expect(within(breakdown).getAllByRole("row").map((row) => row.textContent)).toEqual(["ChannelSentHeard backInterviewOfferFirst answer", "Referral2100%50%50%3 days"]);
+    await user.click(within(breakdown).getByRole("radio", { name: "Portal" }));
+    expect(breakdown).toHaveTextContent("Nothing sent in this period yet.");
+  });
+
+  it("closes as no response from Needs you, and says whether the daily check does it by itself (Xperia fork)", () => {
+    render(
+      <Dashboard
+        {...props}
+        autoClose
+        figures={{ ...figures, needsYou: [{ id: "ghost", company: "Hush", role: "Designer", status: "SENT", reason: "No answer after your follow-ups.", due: "no answer after 2 follow-ups", soon: true, action: "Close as no response" }] }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Close as no response for Hush, Designer" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Close as no response by itself/ })).toBeChecked();
   });
 });

@@ -4,7 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { ApplicationStatus, DocumentKind, EmailDirection, SentVia } from "@/generated/prisma/enums";
 import { unitsSchema } from "@/lib/application-data";
 import { emailAddresses, emailParts } from "@/lib/application-email";
-import { messageDraftSchema } from "@/lib/message-draft";
+import { messageDraftSchema, THREAD_KINDS } from "@/lib/message-draft";
 import { resolveFileName } from "@/lib/file-name";
 import { applicationPdfInfo, withPdfInfo } from "@/lib/pdf/info";
 import { renderPdf } from "@/lib/pdf/render";
@@ -146,6 +146,8 @@ export async function sendApplicationMessage(applicationId: string): Promise<voi
   const application = await prisma.application.findUnique({ where: { id: applicationId }, select: { emailThreadId: true, messageDraft: true } });
   const draft = messageDraftSchema.safeParse(application?.messageDraft);
   if (!application || !draft.success) throw new GoogleError("unavailable", "There's no message to send. Draft it again.");
+  // Xperia fork: a thank-you or a message to a contact isn't an answer in the application's thread.
+  if (!THREAD_KINDS.includes(draft.data.kind)) throw new GoogleError("unavailable", "This message isn't for the application's thread. Copy it into your mail app instead.");
   if (!application.emailThreadId) throw new GoogleError("unavailable", "It went out without Gmail, so there's no thread to answer in. Copy it into your mail app instead.");
   const body = draft.data.body.trim();
   if (!body) throw new GoogleError("unavailable", "Write the message first.");
@@ -177,6 +179,7 @@ export async function sendApplicationMessage(applicationId: string): Promise<voi
       },
       update: {},
     }),
-    prisma.application.update({ where: { id: applicationId }, data: { messageDraft: Prisma.DbNull } }),
+    // Xperia fork: a follow-up counts toward the sequence.
+    prisma.application.update({ where: { id: applicationId }, data: { messageDraft: Prisma.DbNull, ...(draft.data.kind === "follow-up" ? { followUps: { increment: 1 } } : {}) } }),
   ]);
 }

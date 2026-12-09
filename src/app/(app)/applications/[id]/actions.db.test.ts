@@ -34,6 +34,8 @@ import {
   startWritingMessage,
   saveMessageDraft,
   markMessageSent,
+  saveThankYouPoints,
+  setThankYouSent,
   setShowPhoto,
   startRegenerating,
   startWritingEmail,
@@ -692,6 +694,49 @@ describe("the offer and drafted messages (E30-7, E30-8)", () => {
     const after = await application();
     expect(after.messageDraft).toBeNull();
     expect(after.contactedAt).toBeInstanceOf(Date);
+    // Xperia fork: a follow-up counts toward the sequence.
+    expect(after.followUps).toBe(1);
+  });
+
+  it("saves the offer's figures, and refuses a range that ends below its start (Xperia fork)", async () => {
+    const base = { id: "app-1", salary: "€45.000–50.000, 14 pagas", decideBy: null, startDate: null, holidays: "", office: "" };
+    expect(await saveOffer({ ...base, figures: { salaryMin: 45000, salaryMax: 50000, salaryCurrency: "eur", salaryPayments: 14, bonus: 3000 } })).toEqual({ ok: true, data: null });
+    expect((await application()).offer).toMatchObject({ salaryMin: 45000, salaryMax: 50000, salaryCurrency: "EUR", salaryPayments: 14, bonus: 3000 });
+    expect(await saveOffer({ ...base, figures: { salaryMin: 50000, salaryMax: 45000, salaryCurrency: "EUR", salaryPayments: null, bonus: null } })).toMatchObject({ ok: false });
+    // Without figures, the ones there stay.
+    await saveOffer({ ...base, salary: "€46,000" });
+    expect((await application()).offer).toMatchObject({ salary: "€46,000", salaryMin: 45000 });
+  });
+
+  it("drafts a thank-you for a round, and \"I sent it\" marks that round thanked (Xperia fork)", async () => {
+    const round = await prisma().interview.create({ data: { applicationId: "app-1", round: 1, at: new Date("2020-01-01T10:00:00Z") } });
+    expect(await startWritingMessage({ id: "app-1", kind: "thank-you" })).toMatchObject({ ok: false });
+    expect(await saveThankYouPoints({ id: "app-1", interviewId: round.id, points: "Their design system" })).toEqual({ ok: true, data: null });
+    const result = await startWritingMessage({ id: "app-1", kind: "thank-you", interviewId: round.id });
+    const job = await prisma().job.findUniqueOrThrow({ where: { id: result.ok ? result.data : "" } });
+    expect(job.input).toEqual({ applicationId: "app-1", kind: "thank-you", interviewId: round.id });
+
+    await prisma().job.deleteMany();
+    await prisma().application.update({ where: { id: "app-1" }, data: { messageDraft: { kind: "thank-you", to: "", subject: "Thanks", body: "Thank you.", writtenWith: "write-message@2", at: "2020-01-01T12:00:00.000Z", interviewId: round.id } } });
+    await markMessageSent({ id: "app-1" });
+    expect(await prisma().interview.findUniqueOrThrow({ where: { id: round.id } })).toMatchObject({ thankYouPoints: "Their design system", thankYouSentAt: expect.any(Date) });
+    expect((await application()).followUps).toBe(0);
+    expect(await setThankYouSent({ id: "app-1", interviewId: round.id, sent: false })).toEqual({ ok: true, data: null });
+    expect((await prisma().interview.findUniqueOrThrow({ where: { id: round.id } })).thankYouSentAt).toBeNull();
+  });
+
+  it("drafts a message to one of its contacts only, and \"I sent it\" is when they were last written to (Xperia fork)", async () => {
+    const contact = await prisma().contact.create({ data: { name: "Alex Example", relationship: "EMPLOYEE" } });
+    expect(await startWritingMessage({ id: "app-1", kind: "referral", contactId: contact.id })).toMatchObject({ ok: false });
+    await prisma().applicationContact.create({ data: { applicationId: "app-1", contactId: contact.id } });
+    expect(await startWritingMessage({ id: "app-1", kind: "referral", contactId: contact.id })).toMatchObject({ ok: true });
+
+    await prisma().job.deleteMany();
+    await prisma().application.update({ where: { id: "app-1" }, data: { messageDraft: { kind: "referral", to: "", subject: "Hi", body: "Hi Alex.", writtenWith: "write-message@2", at: "2020-01-01T12:00:00.000Z", contactId: contact.id } } });
+    await markMessageSent({ id: "app-1" });
+    expect((await prisma().contact.findUniqueOrThrow({ where: { id: contact.id } })).lastContactedAt).toBeInstanceOf(Date);
+    // Writing to a contact isn't news from the employer.
+    expect((await application()).contactedAt).toBeNull();
   });
 });
 

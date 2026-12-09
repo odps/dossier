@@ -19,7 +19,7 @@ import { syncInterviewToCalendar } from "@/lib/google/availability";
 import { addNextRound, prepSchema, setUpcomingInterview, upcomingRound } from "@/lib/interviews";
 import { prepareInterviewJob, prepareJobKey } from "@/lib/jobs/prepare-interview";
 import { messageJobKey, writeMessageJob } from "@/lib/jobs/write-message";
-import { MESSAGE_KINDS, messageDraftSchema } from "@/lib/message-draft";
+import { CONTACT_KINDS, MESSAGE_KINDS, messageDraftSchema } from "@/lib/message-draft";
 import { GoogleError } from "@/lib/google/errors";
 import { isFrameUnit, withFrame, WRITTEN_FRAME_UNITS } from "@/lib/letter-frame";
 import { saveVersion } from "@/lib/document-versions";
@@ -564,10 +564,21 @@ export const saveOffer = action(
     startDate: calendarDate,
     holidays: z.string().trim().max(200),
     office: z.string().trim().max(300),
+    // Xperia fork: the salary as figures, gross a year; absent keeps what's there.
+    figures: z
+      .object({
+        salaryMin: z.number().int().min(0).max(100_000_000).nullable(),
+        salaryMax: z.number().int().min(0).max(100_000_000).nullable(),
+        salaryCurrency: z.string().trim().toUpperCase().regex(/^([A-Z]{3})?$/, "Use a three-letter currency code, like EUR."),
+        salaryPayments: z.number().int().min(1).max(16).nullable(),
+        bonus: z.number().int().min(0).max(100_000_000).nullable(),
+      })
+      .refine(({ salaryMin, salaryMax }) => salaryMin === null || salaryMax === null || salaryMax >= salaryMin, { message: "The most can't be less than the least.", path: ["salaryMax"] })
+      .optional(),
   }),
-  async ({ id, salary, decideBy, startDate, holidays, office }) => {
+  async ({ id, salary, decideBy, startDate, holidays, office, figures }) => {
     if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-    const data = { salary, holidays, office, decideBy: decideBy ? new Date(`${decideBy}T00:00:00Z`) : null, startDate: startDate ? new Date(`${startDate}T00:00:00Z`) : null };
+    const data = { salary, holidays, office, decideBy: decideBy ? new Date(`${decideBy}T00:00:00Z`) : null, startDate: startDate ? new Date(`${startDate}T00:00:00Z`) : null, ...figures };
     await prisma.offer.upsert({ where: { applicationId: id }, create: { applicationId: id, ...data }, update: data });
     refresh(id);
     // Decide by shows on the board and the dashboard too.
@@ -582,13 +593,44 @@ export const saveOffer = action(
  * follow-up (E30-8): drafted in the background on this click, over any
  * draft before it. Returns the job's id.
  */
-export const startWritingMessage = action(z.object({ id: z.string().min(1), kind: z.enum(MESSAGE_KINDS) }), async ({ id, kind }) => {
-  if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
-  const key = messageJobKey(id);
-  const [running] = await findUnfinishedJobs(key);
-  if (running) throw new ActionError("A message is being drafted already. Try again once it's done.");
-  return startJob(writeMessageJob, { applicationId: id, kind }, { key, applicationId: id });
+export const startWritingMessage = action(
+  z.object({ id: z.string().min(1), kind: z.enum(MESSAGE_KINDS), contactId: z.string().min(1).optional(), interviewId: z.string().min(1).optional() }),
+  async ({ id, kind, contactId, interviewId }) => {
+    if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
+    // Xperia fork: a message to a contact says which, and a thank-you which round.
+    if (CONTACT_KINDS.includes(kind) && !(contactId && (await prisma.applicationContact.count({ where: { applicationId: id, contactId } })))) {
+      throw new ActionError("That contact is no longer in this application. Add them again.");
+    }
+    if (kind === "thank-you" && !(interviewId && (await prisma.interview.count({ where: { id: interviewId, applicationId: id } })))) throw new ActionError(ROUND_GONE);
+    if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+    const key = messageJobKey(id);
+    const [running] = await findUnfinishedJobs(key);
+    if (running) throw new ActionError("A message is being drafted already. Try again once it's done.");
+    return startJob(
+      writeMessageJob,
+      { applicationId: id, kind, ...(CONTACT_KINDS.includes(kind) ? { contactId } : {}), ...(kind === "thank-you" ? { interviewId } : {}) },
+      { key, applicationId: id },
+    );
+  },
+);
+
+/** What the thank-you note after a round should mention: one or two things from the conversation (Xperia fork). */
+export const saveThankYouPoints = action(
+  z.object({ id: z.string().min(1), interviewId: z.string().min(1), points: z.string().trim().max(1000) }),
+  async ({ id, interviewId, points }) => {
+    const { count } = await prisma.interview.updateMany({ where: { id: interviewId, applicationId: id }, data: { thankYouPoints: points } });
+    if (count === 0) throw new ActionError(ROUND_GONE);
+    return null;
+  },
+);
+
+/** "I sent it" on a round's thank-you, however it went out, or "Not sent" to undo it (Xperia fork). */
+export const setThankYouSent = action(z.object({ id: z.string().min(1), interviewId: z.string().min(1), sent: z.boolean() }), async ({ id, interviewId, sent }) => {
+  const { count } = await prisma.interview.updateMany({ where: { id: interviewId, applicationId: id }, data: { thankYouSentAt: sent ? new Date() : null } });
+  if (count === 0) throw new ActionError(ROUND_GONE);
+  refresh(id);
+  revalidatePath("/");
+  return null;
 });
 
 /** A drafted message, as edited by hand. */
@@ -603,10 +645,29 @@ export const saveMessageDraft = action(
   },
 );
 
-/** "I sent it": sent some other way, so it's let go and "Quiet for" starts again (decided 17 November). */
+/**
+ * "I sent it": sent some other way, so it's let go and "Quiet for" starts
+ * again (decided 17 November). In the Xperia fork a follow-up counts toward
+ * the sequence, a thank-you marks its round as thanked, and a message to a
+ * contact is when the user last wrote to them, which isn't news from the
+ * employer.
+ */
 export const markMessageSent = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
-  const { count } = await prisma.application.updateMany({ where: { id }, data: { messageDraft: Prisma.DbNull, contactedAt: new Date() } });
-  if (count === 0) throw new ActionError(GONE);
+  const application = await prisma.application.findUnique({ where: { id }, select: { messageDraft: true } });
+  if (!application) throw new ActionError(GONE);
+  const draft = messageDraftSchema.safeParse(application.messageDraft);
+  const kind = draft.success ? draft.data.kind : null;
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const toContact = kind !== null && CONTACT_KINDS.includes(kind);
+    await tx.application.update({
+      where: { id },
+      data: { messageDraft: Prisma.DbNull, ...(toContact ? {} : { contactedAt: now }), ...(kind === "follow-up" ? { followUps: { increment: 1 } } : {}) },
+    });
+    if (toContact && draft.data?.contactId) await tx.contact.updateMany({ where: { id: draft.data.contactId }, data: { lastContactedAt: now } });
+    if (kind === "thank-you" && draft.data?.interviewId) await tx.interview.updateMany({ where: { id: draft.data.interviewId, applicationId: id }, data: { thankYouSentAt: now } });
+  });
+  if (kind !== null && CONTACT_KINDS.includes(kind)) revalidatePath("/contacts");
   refresh(id);
   revalidatePath("/applications");
   revalidatePath("/");

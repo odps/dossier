@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dashboardFigures, periodFromParam, type DashboardApplication } from "./dashboard";
+import { dashboardFigures, median, periodFromParam, quietApplications, thankYouDue, unansweredApplications, type DashboardApplication } from "./dashboard";
 
 const now = new Date(2026, 8, 28, 12);
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
@@ -31,7 +31,7 @@ describe("dashboardFigures (E9-6)", () => {
       ],
       now,
     );
-    const none = { open: 0, rejected: 0, declined: 0, archived: 0 };
+    const none = { open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 };
     expect(figures.funnel).toEqual([
       { stage: "SENT", count: 3, conversion: null, stopped: { ...none, open: 1 } },
       { stage: "SCREENING", count: 2, conversion: 67, stopped: { ...none, rejected: 1 } },
@@ -40,7 +40,7 @@ describe("dashboardFigures (E9-6)", () => {
       { stage: "ACCEPTED", count: 0, conversion: 0, stopped: none },
     ]);
     expect(figures).toMatchObject({ sent: 3, heardBack: 2, heardBackPercent: 67, reachedInterview: 1 });
-    expect(figures.byStatus).toEqual({ DRAFT: 1, SENT: 1, SCREENING: 0, INTERVIEW: 0, OFFER: 0, ACCEPTED: 0, REJECTED: 1, DECLINED: 1 });
+    expect(figures.byStatus).toEqual({ DRAFT: 1, SENT: 1, SCREENING: 0, INTERVIEW: 0, OFFER: 0, ACCEPTED: 0, REJECTED: 1, DECLINED: 1, NO_RESPONSE: 0 });
   });
 
   it("says where the ones that went no further are now, archived open ones apart (decided 16 October 2026)", () => {
@@ -57,15 +57,15 @@ describe("dashboardFigures (E9-6)", () => {
       now,
     );
     const stopped = Object.fromEntries(figures.funnel.map((step) => [step.stage, step.stopped]));
-    expect(stopped.SENT).toEqual({ open: 2, rejected: 1, declined: 1, archived: 1 });
-    expect(stopped.SCREENING).toEqual({ open: 0, rejected: 0, declined: 0, archived: 0 });
-    expect(stopped.INTERVIEW).toEqual({ open: 1, rejected: 0, declined: 0, archived: 0 });
-    expect(stopped.OFFER).toEqual({ open: 0, rejected: 0, declined: 0, archived: 1 });
+    expect(stopped.SENT).toEqual({ open: 2, rejected: 1, unanswered: 0, declined: 1, archived: 1 });
+    expect(stopped.SCREENING).toEqual({ open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 });
+    expect(stopped.INTERVIEW).toEqual({ open: 1, rejected: 0, unanswered: 0, declined: 0, archived: 0 });
+    expect(stopped.OFFER).toEqual({ open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 1 });
   });
 
   it("ends at Accepted, whatever happened after", () => {
     const figures = dashboardFigures([app("accepted", { status: "ACCEPTED", furthestStage: "ACCEPTED" }), app("rescinded", { status: "REJECTED", furthestStage: "ACCEPTED" })], now);
-    expect(figures.funnel.at(-1)).toEqual({ stage: "ACCEPTED", count: 2, conversion: 100, stopped: { open: 0, rejected: 0, declined: 0, archived: 0 } });
+    expect(figures.funnel.at(-1)).toEqual({ stage: "ACCEPTED", count: 2, conversion: 100, stopped: { open: 0, rejected: 0, unanswered: 0, declined: 0, archived: 0 } });
     // Each stage before it lost none.
     expect(figures.funnel.map((step) => step.count)).toEqual([2, 2, 2, 2, 2]);
   });
@@ -229,5 +229,59 @@ describe("Needs you (E28-4)", () => {
       ["offer", "Answer", "conversation", "2 replies are waiting. Asks about your start date.", true],
       ["other", "Review offer", null, "An offer is waiting on your decision.", false],
     ]);
+  });
+});
+
+describe("the follow-up sequence and thank-you notes (Xperia fork)", () => {
+  it("follows up, follows up again, then suggests closing as no response", () => {
+    const quiet = (followUps: number) => app(`f${followUps}`, { lastStatusChange: daysAgo(20), sentAt: daysAgo(20), lastContactAt: daysAgo(8), followUps });
+    const { needsYou } = dashboardFigures([quiet(0), quiet(1), quiet(2)], now);
+    expect(Object.fromEntries(needsYou.map((item) => [item.id, item.action]))).toEqual({ f0: "Follow up", f1: "Follow up again", f2: "Close as no response" });
+    // Only the first two are follow-ups due; the third is unanswered.
+    const all = [quiet(0), quiet(1), quiet(2)];
+    expect(quietApplications(all, now, 7).map(({ application }) => application.id)).toEqual(["f0", "f1"]);
+    expect(unansweredApplications(all, now, 7).map((application) => application.id)).toEqual(["f2"]);
+    // Not before the quiet days have passed since the last follow-up.
+    expect(unansweredApplications([app("recent", { lastContactAt: daysAgo(3), followUps: 2 })], now, 7)).toEqual([]);
+  });
+
+  it("asks for a thank-you within a day of an interview, until it's sent or three days have passed", () => {
+    const interviewed = (id: string, hours: number) =>
+      app(id, { status: "INTERVIEW", furthestStage: "INTERVIEW", thankYou: { round: 2, at: new Date(now.getTime() - hours * 3_600_000) } });
+    const { needsYou } = dashboardFigures([interviewed("today", 3), interviewed("late", 30), interviewed("old", 100)], now);
+    expect(needsYou.filter((item) => item.action === "Say thanks").map((item) => [item.id, item.due])).toEqual([
+      ["late", "overdue"],
+      ["today", expect.stringMatching(/^by /)],
+    ]);
+    expect(thankYouDue({ thankYou: null }, now)).toBeNull();
+    expect(thankYouDue({ thankYou: { round: 1, at: new Date(now.getTime() + 3_600_000) } }, now)).toBeNull();
+  });
+
+  it("breaks the funnel down by channel, portal, who made it and profile, with the median time to a first answer", () => {
+    const figures = dashboardFigures(
+      [
+        app("a", { channel: "REFERRAL", furthestStage: "INTERVIEW", origin: "MANUAL", profile: "Backend", firstResponseAt: new Date(daysAgo(2).getTime() + 2 * 86_400_000) }),
+        app("b", { channel: "PORTAL", portal: "LinkedIn", origin: "AGENT", profile: "Backend", sentAt: daysAgo(10), firstResponseAt: daysAgo(6) }),
+        app("c", { channel: "PORTAL", portal: "LinkedIn", origin: "AGENT", profile: "Frontend" }),
+        app("draft", { status: "DRAFT", furthestStage: null, sentAt: null }),
+      ],
+      now,
+    );
+    expect(figures.breakdowns.channel).toEqual([
+      { label: "Job portal", sent: 2, heardBack: 0, interview: 0, offer: 0, medianDays: 4 },
+      { label: "Referral", sent: 1, heardBack: 1, interview: 1, offer: 0, medianDays: 2 },
+    ]);
+    expect(figures.breakdowns.portal.map((row) => [row.label, row.sent])).toEqual([["LinkedIn", 2], ["No portal", 1]]);
+    expect(figures.breakdowns.origin.map((row) => [row.label, row.sent])).toEqual([["Job agent", 2], ["You", 1]]);
+    expect(figures.breakdowns.profile.map((row) => [row.label, row.sent])).toEqual([["Backend", 2], ["Frontend", 1]]);
+    expect(figures).toMatchObject({ medianDaysToResponse: 3, answered: 2 });
+    expect(median([5, 1, 3])).toBe(3);
+    expect(median([])).toBeNull();
+  });
+
+  it("counts applications closed as no response in the funnel", () => {
+    const { funnel, byStatus } = dashboardFigures([app("ghosted", { status: "NO_RESPONSE" })], now);
+    expect(funnel[0].stopped).toMatchObject({ unanswered: 1, open: 0 });
+    expect(byStatus.NO_RESPONSE).toBe(1);
   });
 });
