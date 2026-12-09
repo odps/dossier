@@ -18,6 +18,7 @@
     "sqlite-schema": "tsx prisma/sqlite/derive.ts",
     "portal-schema": "tsx src/lib/portals/write-schema.ts",
     "portals-snapshot": "tsx src/lib/portals/snapshot.ts",
+    "bookmarklet": "tsx scripts/build-bookmarklet.ts",
     "knip": "knip"
   },
   "dependencies": {

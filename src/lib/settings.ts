@@ -328,6 +328,11 @@ const settingsSchema = z.object({
   portalNotices: json(z.record(z.string(), z.string())).catch({}),
   notificationsDay: z.string().nullable().catch(null),
   notifiedVersion: z.string().nullable().catch(null),
+  // (Xperia fork) The form filler (src/lib/form-filler): which bookmarklet
+  // key is current (raised to make a new one, which stops the old ones), and
+  // the answers saved for forms, encrypted. The install's, like the keys.
+  formFillerGeneration: z.coerce.number().int().min(0).catch(0),
+  formFillerAnswersEnc: z.string().nullable().catch(null),
 });
 export type SettingsData = z.output<typeof settingsSchema>;
 

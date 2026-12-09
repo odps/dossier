@@ -117,6 +117,8 @@ describe("stored settings", () => {
       portalNotices: {},
       notificationsDay: null,
       notifiedVersion: null,
+      formFillerGeneration: 0,
+      formFillerAnswersEnc: null,
     });
   });
 

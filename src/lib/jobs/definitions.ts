@@ -22,3 +22,5 @@ import "./portal-search";
 import "@/lib/startups/refresh";
 import "@/lib/connector/draft";
 import "@/lib/notifications/notify";
+// (Xperia fork) The form filler's AI drafts.
+import "@/lib/form-filler/answers-job";
