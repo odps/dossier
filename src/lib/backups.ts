@@ -10,7 +10,8 @@ import { prisma } from "@/lib/prisma";
 // Backups (E10-6, E10-7): exports written to DOSSIER_DATA_DIR/backups. They
 // never hold the API key in plain text.
 
-export type BackupReason = "before-import" | "nightly";
+/** Why a backup was written; "manual" is one an MCP tool asked for (Xperia fork). */
+export type BackupReason = "before-import" | "nightly" | "manual";
 
 export const backupsDir = () => path.join(env.DOSSIER_DATA_DIR, "backups");
 

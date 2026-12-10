@@ -44,8 +44,14 @@ import { statusInfo } from "@/lib/status";
 import { applyStatusChange } from "@/lib/status-changes";
 import { appVersion } from "@/lib/version";
 
+import { asSignedIn } from "@/lib/action";
+
+import { registerAccountTools } from "./account-tools";
 import { connectorDraftJob } from "./draft";
 import { readPastedPosting } from "./handoff";
+import { registerProfileTools } from "./profile-tools";
+import { registerSettingsTools } from "./settings-tools";
+import type { Caller } from "./suite";
 import {
   reviseWrittenApplication,
   saveWrittenApplication,
@@ -194,8 +200,31 @@ const answersSchema = z.object({
   thin: z.boolean().default(false).describe("true when the posting is too short or too vague to tell what it requires of applicants"),
 });
 
-/** Dossier as an MCP server, for one request; `origin` is the address links in answers point to. */
-export function createDossierServer(origin: string): McpServer {
+/**
+ * (Xperia fork) Every tool call is logged by name, outcome and time, and how
+ * the caller connected (the gateway or OAuth), never with its arguments or
+ * answer; and it runs as signed in (asSignedIn), so the settings and profile
+ * tools save through the screens' own Server Actions.
+ */
+function logCalls(server: McpServer, caller: Caller): void {
+  type Callback = (...args: unknown[]) => Promise<CallToolResult>;
+  const register = server.registerTool.bind(server) as unknown as (name: string, config: unknown, callback: Callback) => unknown;
+  (server as unknown as { registerTool: unknown }).registerTool = (name: string, config: unknown, callback: Callback) =>
+    register(name, config, async (...args: unknown[]) => {
+      const started = performance.now();
+      let outcome = "failed";
+      try {
+        const result = await asSignedIn(() => callback(...args));
+        outcome = result.isError ? "error" : "ok";
+        return result;
+      } finally {
+        console.info(`[MCP connector] ${name} ${outcome} in ${Math.round(performance.now() - started)} ms (${caller.via})`);
+      }
+    });
+}
+
+/** Dossier as an MCP server, for one request; `origin` is the address links in answers point to, `caller` who connected (/api/mcp). */
+export function createDossierServer(origin: string, caller: Caller = { via: "oauth", clientId: "" }): McpServer {
   const linkTo = (path: string) => `${origin}${path}`;
   const server = new McpServer(
     { name: "dossier", title: "Dossier", version: appVersion },
@@ -207,9 +236,12 @@ export function createDossierServer(origin: string): McpServer {
         "To draft an application, you write it yourself: call get_profile and get_posting, write a tailored resume and cover letter " +
         "from facts in the profile only (never invent experience, employers, numbers or degrees; say what's missing instead), " +
         "show the user a short summary, then save it with save_application. Read or update applications with the other tools. " +
-        "Nothing is ever sent for the user: drafts wait in Dossier for them to review and download as PDFs.",
+        "Nothing is ever sent for the user: drafts wait in Dossier for them to review and download as PDFs. " +
+        "(Xperia fork) The dossier_* tools read and change the account, the settings and the profiles; start with dossier_account_info. " +
+        "Ask the user before any dossier_* tool that deletes (they need confirm: true), and never ask for or repeat a key: dossier_settings_secret_set only takes one the user gave for it.",
     },
   );
+  logCalls(server, caller);
 
   server.registerTool(
     "get_profile",
@@ -633,6 +665,12 @@ export function createDossierServer(origin: string): McpServer {
       return text({ id, status: statusInfo(status).label, changed: result.outcome !== "unchanged" });
     },
   );
+
+  // (Xperia fork) The suite for outside agents: the account, the settings and the profiles.
+  const suite = { origin, caller, linkTo };
+  registerAccountTools(server, suite);
+  registerSettingsTools(server, suite);
+  registerProfileTools(server, suite);
 
   return server;
 }

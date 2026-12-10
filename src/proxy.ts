@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { gatewayUser } from "@/lib/auth/gateway";
 import { decodeSession, encodeSession, SESSION_COOKIE, sessionTokenOptions } from "@/lib/auth/session";
 import { contentSecurityPolicy, createNonce } from "@/lib/csp";
 import { messages } from "@/lib/messages";
@@ -62,33 +63,19 @@ export async function proxy(request: NextRequest) {
 
 /**
  * (Xperia fork) With DOSSIER_TRUST_PROXY_AUTH=1, a request that the
- * homeserver's gateway has signed in (it sets X-Auth-User, and removes any
- * that the browser sends) gets a session as if it had signed in here: the
- * cookie goes on the request, for the pages and actions that check it
- * themselves, and on the response. Only for a Dossier that listens on
- * 127.0.0.1 behind that gateway. On Android any app on the phone can reach
- * 127.0.0.1, so when the gateway's key is known (DOSSIER_PROXY_SECRET, which
- * the updater reads from a file only Termux can read) the header counts only
- * with that key in X-HS-Proxy-Key.
+ * homeserver's gateway has signed in (src/lib/auth/gateway.ts) gets a
+ * session as if it had signed in here: the cookie goes on the request, for
+ * the pages and actions that check it themselves, and on the response. Only
+ * for a Dossier that listens on 127.0.0.1 behind that gateway.
  */
 async function trustedProxySession(request: NextRequest): Promise<NextResponse | null> {
-  if (process.env.DOSSIER_TRUST_PROXY_AUTH !== "1" || !request.headers.get("x-auth-user")) return null;
-  const key = process.env.DOSSIER_PROXY_SECRET;
-  if (key && !sameKey(request.headers.get("x-hs-proxy-key") ?? "", key)) return null;
+  if (!gatewayUser(request.headers)) return null;
   const token = await encodeSession({ persistent: false }, sessionTokenOptions());
   request.cookies.set(SESSION_COOKIE, token);
   const response = pass(request);
   const https = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() === "https";
   response.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", secure: https });
   return response;
-}
-
-/** Compares the gateway's key in constant time for keys of the same length. */
-function sameKey(given: string, key: string): boolean {
-  if (given.length !== key.length) return false;
-  let diff = 0;
-  for (let i = 0; i < key.length; i++) diff |= given.charCodeAt(i) ^ key.charCodeAt(i);
-  return diff === 0;
 }
 
 /**

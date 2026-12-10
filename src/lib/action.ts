@@ -1,5 +1,7 @@
 import "server-only";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 
@@ -32,6 +34,20 @@ export type ActionContext = {
 };
 
 /**
+ * (Xperia fork) A session for callers that have already checked who is
+ * asking without a cookie: the MCP connector's tools (src/lib/connector),
+ * once /api/mcp has accepted the request's token or the homeserver gateway's
+ * key. Inside `work`, every `action()` counts as signed in, so a tool saves
+ * through the same Server Actions, with the same validation, as the screens.
+ */
+const signedIn = new AsyncLocalStorage<Session>();
+
+export function asSignedIn<T>(work: () => Promise<T>): Promise<T> {
+  const now = new Date();
+  return signedIn.run({ persistent: false, issuedAt: now, expiresAt: new Date(now.getTime() + 5 * 60_000) }, work);
+}
+
+/**
  * Defines a Server Action. The action checks the session, validates its input
  * with `schema`, runs `handler` and returns an `ActionResult`: unexpected
  * errors are logged and turned into a generic message, so the client never
@@ -50,7 +66,7 @@ export function action<S extends z.ZodType, T>(
   handler: (input: z.output<S>, context: ActionContext) => Promise<T>,
 ): (input: z.input<S>) => Promise<ActionResult<T>> {
   return async (input) => {
-    const session = await getSession();
+    const session = signedIn.getStore() ?? (await getSession());
     if (!session) return { ok: false, error: messages.signedOut };
     return run(schema, input, (data, toast) => handler(data, { session, toast }));
   };

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "s".repeat(40), DOSSIER_PASSWORD: "argon2id:m=19456,t=2,p=1:c2FsdA:aGFzaA" } }));
 const settings = vi.hoisted(() => ({ resumeSections: { order: [] as string[], off: [] as string[] }, connectorEnabledAt: "2026-10-23T09:00:00.000Z" as string | null }));
@@ -60,6 +60,8 @@ async function answer(response: Response): Promise<{ result?: { content?: { text
   return JSON.parse(data);
 }
 
+type ListedTool = { name: string; description: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }; inputSchema: { required?: string[] } };
+
 const tool = async (name: string, args: Record<string, unknown>) => {
   const { result } = await answer(await call({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } }, await accessToken()));
   return { isError: result?.isError ?? false, text: result?.content?.[0]?.text ?? "" };
@@ -87,7 +89,7 @@ describe("the Claude connector at /api/mcp (#221)", () => {
     expect((await call({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "not-a-token")).status).toBe(401);
   });
 
-  it("answers MCP with Dossier's tools once signed in, and none that delete, archive or send", async () => {
+  it("answers MCP with Dossier's tools once signed in; only the dossier_* suite deletes, and only when confirmed", async () => {
     const token = await accessToken();
     const init = await call(
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
@@ -97,7 +99,18 @@ describe("the Claude connector at /api/mcp (#221)", () => {
     expect(await answer(init)).toMatchObject({ result: { serverInfo: { name: "dossier" } } });
 
     const { result } = await answer(await call({ jsonrpc: "2.0", id: 2, method: "tools/list" }, token));
-    expect(result?.tools?.map((entry) => entry.name).sort()).toEqual([
+    // (Xperia fork) The settings, profile and account suite, apart: see src/lib/connector/suite.ts.
+    const suite = (result?.tools ?? []).filter((entry) => entry.name.startsWith("dossier_")) as unknown as ListedTool[];
+    expect(suite.length).toBeGreaterThan(30);
+    for (const entry of suite) {
+      expect(entry.name).toMatch(/^dossier_[a-z_]+$/);
+      expect(entry.description.length).toBeGreaterThan(40);
+      const destructive = /_delete$|_secret_set$/.test(entry.name);
+      expect(entry.annotations?.destructiveHint ?? false, entry.name).toBe(destructive);
+      if (entry.name.endsWith("_delete")) expect(entry.inputSchema.required, entry.name).toContain("confirm");
+      if (/_(get|list)$/.test(entry.name)) expect(entry.annotations?.readOnlyHint, entry.name).toBe(true);
+    }
+    expect(result?.tools?.map((entry) => entry.name).filter((name) => !name.startsWith("dossier_")).sort()).toEqual([
       "check_draft",
       "draft_application",
       "get_application",
@@ -172,5 +185,55 @@ describe("the Claude connector at /api/mcp (#221)", () => {
       { text: "3+ years with Figma", mustHave: true, covered: true, evidence: "Designer at Acme", skill: "Figma" },
       { text: "Experience with design tokens", mustHave: false, covered: false, evidence: null, skill: null },
     ]);
+  });
+});
+
+// (Xperia fork) Behind the homeserver's gateway, which keeps the Authorization
+// header for its own tokens: a request it signed in, with its key, is let in.
+describe("/api/mcp behind the homeserver gateway", () => {
+  const KEY = "k".repeat(64);
+  const viaGateway = (headers: Record<string, string>, body: unknown = { jsonrpc: "2.0", id: 1, method: "tools/list" }) =>
+    POST(
+      new Request("https://dossier.example/api/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18", ...headers },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  beforeEach(() => {
+    vi.stubEnv("DOSSIER_TRUST_PROXY_AUTH", "1");
+    vi.stubEnv("DOSSIER_PROXY_SECRET", KEY);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("lets in a request the gateway signed in, with its key, and acts for that account", async () => {
+    const response = await viaGateway({ "x-auth-user": "ana", "x-hs-proxy-key": KEY });
+    expect(response.status).toBe(200);
+    const { result } = await answer(response);
+    expect(result?.tools?.map((entry) => entry.name)).toContain("dossier_settings_get");
+  });
+
+  it("refuses the header without the gateway's key, with another key, or when Dossier doesn't trust the gateway", async () => {
+    expect((await viaGateway({ "x-auth-user": "ana" })).status).toBe(401);
+    expect((await viaGateway({ "x-auth-user": "ana", "x-hs-proxy-key": "x".repeat(64) })).status).toBe(401);
+    expect((await viaGateway({ "x-hs-proxy-key": KEY })).status).toBe(401);
+    vi.stubEnv("DOSSIER_TRUST_PROXY_AUTH", "0");
+    expect((await viaGateway({ "x-auth-user": "ana", "x-hs-proxy-key": KEY })).status).toBe(401);
+  });
+
+  it("needs the key to be set: X-Auth-User alone never opens the connector, unlike the pages", async () => {
+    vi.stubEnv("DOSSIER_PROXY_SECRET", "");
+    expect((await viaGateway({ "x-auth-user": "ana", "x-hs-proxy-key": "" })).status).toBe(401);
+  });
+
+  it("isn't there while the connector is off in Settings, even through the gateway", async () => {
+    settings.connectorEnabledAt = null;
+    expect((await viaGateway({ "x-auth-user": "ana", "x-hs-proxy-key": KEY })).status).toBe(404);
+  });
+
+  it("still takes Dossier's own OAuth token when not behind the gateway", async () => {
+    vi.stubEnv("DOSSIER_TRUST_PROXY_AUTH", "");
+    expect((await call({ jsonrpc: "2.0", id: 1, method: "tools/list" }, await accessToken())).status).toBe(200);
   });
 });
