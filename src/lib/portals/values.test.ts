@@ -58,6 +58,12 @@ describe("values", () => {
 
   it("shapes what it reads", () => {
     expect(read(item, { path: "where", split: "•", squash: true }, context)).toBe("Hamburg");
+    // Any part of what's split (Xperia fork): "Role - Company - Place".
+    const card = { title: "Data Engineer - Albufera - Valencia, ES" };
+    expect(read(card, { path: "title", split: " - ", part: 1 }, context)).toBe("Albufera");
+    expect(read(card, { path: "title", split: " - ", part: -1 }, context)).toBe("Valencia, ES");
+    expect(read({ title: "Data Engineer" }, { path: "title", split: " - ", part: 1 }, context)).toBe("");
+    expect(fill("{country|countryname}", context.values, context.tables)).toBe("Germany");
     expect(read(item, { path: "html", clean: "html" }, context)).toBe("Hello you & more");
     expect(read(item, { path: "home", atLeast: 100, then: true }, context)).toBe(true);
     expect(read({ home: 40 }, { path: "home", atLeast: 100, then: true }, context)).toBeNull();

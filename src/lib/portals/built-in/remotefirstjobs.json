@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "id": "REMOTEFIRSTJOBS",
+  "name": "Remote First Jobs",
+  "version": "1.0.0",
+  "description": "Remote jobs from Remote First Jobs' public RSS feeds, one for the field you choose, matched to your search on your server.",
+  "tag": "Remote · free, no key · newest postings only",
+  "termsUrl": "https://remotefirstjobs.com/rss",
+  "countries": null,
+  "kinds": [
+    "tech"
+  ],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": [
+    "remotefirstjobs.com"
+  ],
+  "base": "https://remotefirstjobs.com",
+  "fields": [
+    {
+      "name": "feed",
+      "type": "choice",
+      "label": "Field",
+      "default": "software-development",
+      "options": [
+        {
+          "value": "software-development",
+          "label": "Software development"
+        },
+        {
+          "value": "full-time",
+          "label": "Every full-time job"
+        },
+        {
+          "value": "data",
+          "label": "Data"
+        },
+        {
+          "value": "devops",
+          "label": "DevOps"
+        },
+        {
+          "value": "ai",
+          "label": "AI"
+        },
+        {
+          "value": "design",
+          "label": "Design"
+        },
+        {
+          "value": "product",
+          "label": "Product"
+        },
+        {
+          "value": "marketing",
+          "label": "Marketing"
+        },
+        {
+          "value": "sales",
+          "label": "Sales"
+        },
+        {
+          "value": "customer-service",
+          "label": "Customer service"
+        }
+      ]
+    }
+  ],
+  "credit": {
+    "text": "Jobs from Remote First Jobs",
+    "link": "https://remotefirstjobs.com"
+  },
+  "kind": "feed",
+  "search": {
+    "url": "{base}/rss/jobs/{fields.feed}.rss",
+    "keepMinutes": 60,
+    "localFilter": true,
+    "items": "rss.channel.item",
+    "posting": {
+      "id": {
+        "first": [
+          "guid",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "split": " at ",
+        "squash": true
+      },
+      "company": {
+        "path": "title",
+        "split": " at ",
+        "part": -1,
+        "squash": true
+      },
+      "remote": {
+        "value": true
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "us"
+  }
+}

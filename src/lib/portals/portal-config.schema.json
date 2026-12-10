@@ -85,7 +85,7 @@
       "items": {
         "type": "string",
         "maxLength": 253,
-        "pattern": "^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+        "pattern": "^(?=.{1,253}$)(\\*\\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
       }
     },
     "base": {
@@ -330,8 +330,7 @@
         }
       },
       "required": [
-        "user",
-        "password"
+        "user"
       ],
       "additionalProperties": false
     },
@@ -366,7 +365,7 @@
             "text": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 60
+              "maxLength": 80
             },
             "link": {
               "type": "string",
@@ -533,6 +532,56 @@
             "additionalProperties": false
           }
         },
+        "method": {
+          "default": "GET",
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "body": {
+          "default": [],
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "when": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^!?[A-Za-z][A-Za-z0-9.]*(?:!?=[A-Za-z0-9_|-]+)?$"
+                  },
+                  {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^!?[A-Za-z][A-Za-z0-9.]*(?:!?=[A-Za-z0-9_|-]+)?$"
+                    }
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
         "paging": {
           "default": {
             "type": "none"
@@ -646,6 +695,10 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1440
+        },
+        "placeInTitle": {
+          "default": false,
+          "type": "boolean"
         },
         "each": {
           "type": "object",
@@ -861,6 +914,56 @@
                 "additionalProperties": false
               }
             },
+            "method": {
+              "default": "GET",
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST"
+              ]
+            },
+            "body": {
+              "default": [],
+              "maxItems": 30,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "when": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^!?[A-Za-z][A-Za-z0-9.]*(?:!?=[A-Za-z0-9_|-]+)?$"
+                      },
+                      {
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^!?[A-Za-z][A-Za-z0-9.]*(?:!?=[A-Za-z0-9_|-]+)?$"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
             "description": {
               "$ref": "#/$defs/__schema0"
             },
@@ -1031,6 +1134,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 10
+            },
+            "part": {
+              "type": "integer",
+              "minimum": -5,
+              "maximum": 5
             },
             "squash": {
               "type": "boolean"

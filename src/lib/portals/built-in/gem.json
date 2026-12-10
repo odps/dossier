@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "id": "GEM",
+  "name": "Gem",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Gem, read through Gem's public Job Board API, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://help.gem.com/databases/gem-help-center/the-job-board-api",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "api.gem.com"
+  ],
+  "base": "https://api.gem.com/job_board/v0",
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Boards",
+      "help": "A company's board name on Gem, as in jobs.gem.com/acme, or a link to its board, one a line.",
+      "max": 25
+    }
+  ],
+  "maxMegabytes": 20,
+  "kind": "json",
+  "search": {
+    "url": "{base}/{each}/job_posts/",
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "keepMinutes": 30,
+    "localFilter": true,
+    "items": "$",
+    "posting": {
+      "id": "id",
+      "title": "title",
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "first": [
+          "location.name",
+          {
+            "each": "offices",
+            "take": "location.name",
+            "unique": true,
+            "with": "; "
+          }
+        ]
+      },
+      "remote": {
+        "path": "location_type",
+        "map": {
+          "remote": true,
+          "hybrid": false,
+          "in_office": false,
+          "onsite": false
+        }
+      },
+      "postedAt": {
+        "first": [
+          {
+            "path": "first_published_at",
+            "as": "iso"
+          },
+          {
+            "path": "created_at",
+            "as": "iso"
+          }
+        ]
+      },
+      "url": {
+        "path": "absolute_url",
+        "link": true
+      },
+      "description": {
+        "first": [
+          {
+            "path": "content",
+            "clean": "htmlText"
+          },
+          "content_plain"
+        ]
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "us"
+  }
+}

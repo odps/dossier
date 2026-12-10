@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "WORKABLE",
+  "name": "Workable",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Workable, read through the public endpoint Workable documents for careers pages, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://help.workable.com/hc/en-us/articles/115012771647",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "apply.workable.com"
+  ],
+  "base": "https://apply.workable.com/api/v1/widget/accounts",
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Companies",
+      "help": "A company's name on Workable, as in apply.workable.com/acme, one a line.",
+      "max": 25
+    }
+  ],
+  "maxMegabytes": 20,
+  "kind": "json",
+  "search": {
+    "url": "{base}/{each}",
+    "params": [
+      {
+        "name": "details",
+        "value": "true"
+      }
+    ],
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "keepMinutes": 30,
+    "localFilter": true,
+    "items": "jobs",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "shortcode",
+      "title": "title",
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "join": [
+          "city",
+          "state",
+          "country"
+        ],
+        "with": ", "
+      },
+      "remote": "telecommuting",
+      "postedAt": {
+        "first": [
+          {
+            "path": "published_on",
+            "as": "date"
+          },
+          {
+            "path": "created_at",
+            "as": "date"
+          }
+        ]
+      },
+      "url": {
+        "path": "url",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "us"
+  }
+}

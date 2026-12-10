@@ -76,6 +76,120 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     cost: "Free, with no key. List each company's board name, as in jobs.ashbyhq.com/acme.",
     steps: [],
   },
+  // The rest are this fork's (docs/portales-es.md).
+  EMAIL_ALERTS: {
+    about:
+      "The jobs in the alert emails that LinkedIn, Indeed, InfoJobs, Tecnoempleo, Infoempleo, Glassdoor and other portals send you. Those portals don't allow programs on their sites, so Dossier reads their alerts from your own Gmail instead, and links each job to its page.",
+    cost: "Free. Needs Google connected with reading mail, and alerts set up on each portal.",
+    steps: [
+      { text: "Connect Google in **Settings → Google** and switch on reading mail. Dossier only reads the alert emails of these portals, and keeps the jobs, not the mail." },
+      {
+        text: "On each portal you use, save a search and turn on its email alerts (daily is best): LinkedIn, Indeed, InfoJobs, Tecnoempleo, Infoempleo, Glassdoor, Talent.com, Jooble, Trabajos.com, Turijobs, Ticjob, Manfred, Domestika, Wellfound or Welcome to the Jungle. Use the Gmail address you connected.",
+      },
+      { text: "Searches then match the jobs in the alerts of the last two weeks, or of the time the search asks for." },
+    ],
+  },
+  JOOBLE: {
+    about: "Jooble's index of jobs in Spain, gathered from many Spanish job sites, through its official API. It shares the start of each posting.",
+    cost: "A free key from Jooble, for 100 searches a day.",
+    steps: [
+      { text: "Ask for an API key on Jooble's API page. It asks for your name, email and a website: a page of your own, such as your LinkedIn profile, will do.", link: { href: "https://jooble.org/api/about", label: "Jooble's API page" } },
+      { text: "Jooble emails you the key. Paste it below." },
+    ],
+  },
+  CAREERJET: {
+    about: "Careerjet's index of jobs in Spain, the one Opcionempleo shows, through its official API for publishers.",
+    cost: "A free publisher key from Careerjet, for a site of yours, from a fixed public IP address.",
+    steps: [
+      { text: "Sign up as a Careerjet publisher and ask for an API key. It's meant for sites that show its jobs: say what you'll use it for.", link: { href: "https://www.careerjet.com/partners/api", label: "Careerjet's API" } },
+      { text: "Give Careerjet this server's public IP address; it only answers from addresses it knows. Paste the key and the address below." },
+    ],
+  },
+  TICJOB: {
+    about: "Spanish IT jobs from Ticjob, through the RSS feed its own search page offers for each search.",
+    cost: "Free, with no key, for your own use.",
+    steps: [],
+  },
+  BOE: {
+    about: "Public-sector jobs in Spain: the calls in today's Boletín Oficial del Estado (oposiciones y concursos), from its open RSS feed. Local councils publish theirs there too, with the province in the title.",
+    cost: "Free, with no key. Credit the BOE as the source, as Dossier does.",
+    steps: [],
+  },
+  FOURDAYWEEK: {
+    about: "Jobs with a four-day or shorter week, remote, hybrid and on-site, from 4dayweek.io's public API.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  HIMALAYAS: {
+    about: "Remote jobs from Himalayas, searched by keyword and by the country they can be done from.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  REMOTIVE: {
+    about: "Remote jobs from Remotive's public RSS feed, matched to your search.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  REMOTEOK: {
+    about: "Remote jobs, mostly in tech, from Remote OK's public feed, matched to your search.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  WEWORKREMOTELY: {
+    about: "Remote jobs, mostly in tech, from We Work Remotely's public RSS feed, matched to your search.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  WORKINGNOMADS: {
+    about: "Remote jobs from Working Nomads' public jobs API, matched to your search.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  REMOTEFIRSTJOBS: {
+    about: "Remote jobs from Remote First Jobs' public RSS feeds, one for the field you choose.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  JOBICY: {
+    about: "Remote jobs from Jobicy's public API: the newest hundred, matched to your search.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  JOBSPRESSO: {
+    about: "Hand-picked remote jobs from Jobspresso's public RSS feed, matched to your search.",
+    cost: "Free, with no key, for your own use.",
+    steps: [],
+  },
+  WORKABLE: {
+    about: "The job boards of companies you choose that hire with Workable, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's name, as in apply.workable.com/acme.",
+    steps: [],
+  },
+  PERSONIO: {
+    about: "The job boards of companies you choose that hire with Personio, read from each careers site's feed, with whole postings.",
+    cost: "Free, with no key. List each company's name, as in acme.jobs.personio.de.",
+    steps: [],
+  },
+  TEAMTAILOR: {
+    about: "The job boards of companies you choose that hire with Teamtailor, read from each careers site's feed, with whole postings.",
+    cost: "Free, with no key. List each company's name, as in acme.teamtailor.com.",
+    steps: [],
+  },
+  GEM: {
+    about: "The job boards of companies you choose that hire with Gem, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's board name, as in jobs.gem.com/acme.",
+    steps: [],
+  },
+  PINPOINT: {
+    about: "The job boards of companies you choose that hire with Pinpoint, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's name, as in acme.pinpointhq.com.",
+    steps: [],
+  },
+  MANATAL: {
+    about: "The job boards of companies you choose that hire with Manatal, read straight from each careers page, with whole postings.",
+    cost: "Free, with no key. List each company's name, as in careers-page.com/acme.",
+    steps: [],
+  },
 };
 
 /** How to set up a portal: a built-in's own guide, or what an added portal says about itself (E23-3). */
@@ -91,9 +205,11 @@ export function portalsFor<T extends { countries: readonly string[] | null }>(po
 
 /**
  * Whether a portal starts ticked: free, with no note to accept, for the kind
- * of work asked, and searchable as it is (companies' boards need a list first).
+ * of work asked, and searchable as it is (companies' boards need a list
+ * first, and the job alert emails Google connected).
  */
-export function startsTicked(portal: Pick<PortalView, "fields" | "consent" | "kinds">, kind: JobKind): boolean {
+export function startsTicked(portal: Pick<PortalView, "fields" | "consent" | "kinds"> & { id?: string }, kind: JobKind): boolean {
+  if (portal.id === "EMAIL_ALERTS") return false;
   return !needsKey(portal) && portal.consent === null && portal.kinds.includes(kind) && !portal.fields.some((field) => field.type === "list");
 }
 

@@ -32,5 +32,8 @@ describe("the setup guide's portals (E22-9)", () => {
     // Companies' boards need their names first.
     const boards = { kinds: ["any"], consent: null, fields: [{ name: "boards", label: "Boards", type: "list" as const, value: "", max: 25, help: null }] };
     expect(startsTicked(boards, "any")).toBe(false);
+    // Job alert emails need Google connected first (Xperia fork).
+    expect(startsTicked(portal("EMAIL_ALERTS"), "any")).toBe(false);
+    expect(startsTicked(portal("BOE"), "any")).toBe(true);
   });
 });

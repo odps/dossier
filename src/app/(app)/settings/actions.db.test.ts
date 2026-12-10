@@ -10,6 +10,7 @@ import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
 import { json, stubFetch } from "@/lib/ai/test-http";
 import { DECISIONS_KEY, decryptSecret, JOB_SOURCE_KEY, OPENROUTER_SCORING_KEY, TYPESAFE_KEY } from "@/lib/secrets";
 import { clearJobSearchCache } from "@/lib/job-search/cache";
+import { JOB_SOURCES } from "@/lib/job-search/search";
 import { jsearchV2LastPage } from "@/test/job-search-fixtures";
 
 import {
@@ -202,16 +203,8 @@ describe("job search settings (E14-4, E22-3)", () => {
   it("switches any number of portals on and off, and says what the section shows", async () => {
     const result = await setPortalOn({ portal: "JSEARCH", on: true });
     expect(result).toMatchObject({ ok: true, data: { freehire: { host: "freehire.me" } } });
-    expect(result.ok && result.data.portals.map((entry) => [entry.id, entry.on])).toEqual([
-      ["JSEARCH", true],
-      ["ADZUNA", false],
-      ["INFOJOBS", false],
-      ["FREEHIRE", false],
-      ["ARBEITSAGENTUR", false],
-      ["GREENHOUSE", false],
-      ["LEVER", false],
-      ["ASHBY", false],
-    ]);
+    // Every built-in, the fork's too (docs/portales-es.md), in the order Settings lists them.
+    expect(result.ok && result.data.portals.map((entry) => [entry.id, entry.on])).toEqual(JOB_SOURCES.map((id) => [id, id === "JSEARCH"]));
     await setPortalOn({ portal: "FREEHIRE", on: true });
     expect(Object.entries((await settings()).portals!).filter(([, entry]) => entry.on).map(([id]) => id)).toEqual(["JSEARCH", "FREEHIRE"]);
     await setPortalOn({ portal: "JSEARCH", on: false });

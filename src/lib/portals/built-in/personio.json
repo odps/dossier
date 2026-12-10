@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "id": "PERSONIO",
+  "name": "Personio",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Personio, read from the XML feed of open positions Personio publishes for each careers site, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://developer.personio.de/docs/integration-of-open-positions",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "*.jobs.personio.de"
+  ],
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Companies",
+      "help": "A company's name on Personio, as in acme.jobs.personio.de, one a line.",
+      "max": 25
+    }
+  ],
+  "maxMegabytes": 20,
+  "kind": "feed",
+  "search": {
+    "url": "https://{each}.jobs.personio.de/xml",
+    "params": [
+      {
+        "name": "language",
+        "value": "es",
+        "when": "country=es"
+      }
+    ],
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "keepMinutes": 30,
+    "localFilter": true,
+    "items": "workzag-jobs.position",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "id",
+      "title": {
+        "path": "name",
+        "squash": true
+      },
+      "company": {
+        "first": [
+          "subcompany",
+          {
+            "template": "{each|title}"
+          }
+        ]
+      },
+      "place": {
+        "join": [
+          "office",
+          {
+            "each": "additionalOffices.office",
+            "with": "; "
+          }
+        ],
+        "with": "; "
+      },
+      "postedAt": {
+        "path": "createdAt",
+        "as": "iso"
+      },
+      "url": {
+        "first": [
+          {
+            "path": "applyUrl",
+            "link": true
+          },
+          {
+            "template": "https://{each}.jobs.personio.de/job/{id}"
+          }
+        ]
+      },
+      "description": {
+        "first": [
+          {
+            "path": "jobDescriptionCombined",
+            "clean": "htmlText"
+          },
+          {
+            "each": "jobDescriptions.jobDescription",
+            "take": "value",
+            "with": "\n\n",
+            "clean": "htmlText"
+          }
+        ]
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "manager",
+    "country": "de"
+  }
+}

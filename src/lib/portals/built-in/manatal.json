@@ -1,0 +1,84 @@
+{
+  "format": 1,
+  "id": "MANATAL",
+  "name": "Manatal",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Manatal, read through the public career page API Manatal documents, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://developers.manatal.com/reference/career-page_jobs_list",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "api.manatal.com"
+  ],
+  "base": "https://api.manatal.com/open/v3/career-page",
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Companies",
+      "help": "A company's name on Manatal, as in careers-page.com/acme, or a link to its careers page, one a line.",
+      "max": 25
+    }
+  ],
+  "maxMegabytes": 20,
+  "kind": "json",
+  "search": {
+    "url": "{base}/{each}/jobs/",
+    "params": [
+      {
+        "name": "page_size",
+        "value": "100"
+      }
+    ],
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "keepMinutes": 30,
+    "localFilter": true,
+    "items": "results",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "hash",
+      "title": {
+        "path": "position_name",
+        "squash": true
+      },
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "first": [
+          "location_display",
+          {
+            "join": [
+              "city",
+              "country"
+            ],
+            "with": ", "
+          }
+        ]
+      },
+      "remote": "is_remote",
+      "url": {
+        "template": "https://www.careers-page.com/{each}/job/{id}"
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "marketing",
+    "country": "th"
+  }
+}

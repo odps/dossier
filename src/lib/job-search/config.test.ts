@@ -14,6 +14,7 @@ import {
   resolveJobSearchConfig,
 } from "./config";
 import { JobSearchError } from "./errors";
+import { JOB_SOURCES } from "./search";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 
@@ -49,16 +50,9 @@ describe("resolveJobSearchConfig", () => {
     const config = resolveJobSearchConfig(nothingSaved, noEnv);
     expect(config.saved).toBe(false);
     expect(enabledPortals(config)).toEqual([]);
-    expect(jobSearchView(config).portals.map((portal) => [portal.id, portal.on])).toEqual([
-      ["JSEARCH", false],
-      ["ADZUNA", false],
-      ["INFOJOBS", false],
-      ["FREEHIRE", false],
-      ["ARBEITSAGENTUR", false],
-      ["GREENHOUSE", false],
-      ["LEVER", false],
-      ["ASHBY", false],
-    ]);
+    // The fork's portals too (docs/portales-es.md), in the order Settings lists them.
+    expect(jobSearchView(config).portals.map((portal) => [portal.id, portal.on])).toEqual(JOB_SOURCES.map((id) => [id, false]));
+    expect(JOB_SOURCES.slice(0, 4)).toEqual(["JSEARCH", "ADZUNA", "INFOJOBS", "EMAIL_ALERTS"]);
   });
 
   it("uses the environment until something is saved", () => {

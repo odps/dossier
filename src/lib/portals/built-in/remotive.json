@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "id": "REMOTIVE",
+  "name": "Remotive",
+  "version": "1.1.0",
+  "description": "Remote jobs from Remotive's public RSS feed, matched to your search on your server. Read through the feed because Remotive's robots.txt keeps robots off its API.",
+  "tag": "Remote · free, no key · newest postings only",
+  "termsUrl": "https://remotive.com/remote-jobs/rss-feed",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": [
+    "remotive.com"
+  ],
+  "base": "https://remotive.com",
+  "credit": {
+    "text": "Jobs from Remotive",
+    "link": "https://remotive.com"
+  },
+  "kind": "feed",
+  "search": {
+    "url": "{base}/remote-jobs/feed",
+    "keepMinutes": 360,
+    "localFilter": true,
+    "items": "rss.channel.item",
+    "posting": {
+      "id": {
+        "first": [
+          "jobId",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "clean": "html"
+      },
+      "company": {
+        "first": [
+          "company",
+          "dc:creator"
+        ]
+      },
+      "place": "location",
+      "remote": {
+        "value": true
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "developer",
+    "country": "us"
+  }
+}
