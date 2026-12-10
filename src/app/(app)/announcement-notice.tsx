@@ -46,7 +46,7 @@ export function AnnouncementNotice({ announcement }: { announcement: Announcemen
   return (
     <div
       role={severity === "security" ? "alert" : "status"}
-      className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-end print:hidden"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--chrome-bottom)+12px)] z-40 flex justify-end lg:bottom-4 print:hidden"
     >
       {loaded && !hidden && (
         <section

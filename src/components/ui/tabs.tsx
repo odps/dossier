@@ -28,10 +28,11 @@ export function TabsList({ variant = "underline", className, ...props }: TabsLis
         className={cn(
           "flex",
           variant === "underline"
-            ? "flex-wrap gap-x-7 border-b border-line"
+            ? // One row that scrolls sideways on a phone, instead of wrapping into a second.
+              "scrollbar-none gap-x-7 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)] max-sm:gap-x-5 sm:flex-wrap"
             : variant === "pills"
-              ? "flex-wrap rounded-[9px] bg-track p-[3px]"
-              : "rounded-[10px] bg-track p-[3px]",
+              ? "scrollbar-none max-w-full overflow-x-auto rounded-[11px] bg-track p-[3px] sm:flex-wrap"
+              : "rounded-[11px] bg-track p-[3px]",
           className,
         )}
         {...props}
@@ -42,11 +43,11 @@ export function TabsList({ variant = "underline", className, ...props }: TabsLis
 
 const triggerClassNames: Record<TabsVariant, string> = {
   underline:
-    "-mb-px border-b-2 border-transparent pt-2.5 pb-[13px] text-sm text-muted hover:text-ink data-[state=active]:border-primary data-[state=active]:font-medium data-[state=active]:text-ink",
+    "shrink-0 border-b-2 border-transparent pt-2.5 pb-[13px] text-sm whitespace-nowrap text-muted hover:text-ink motion-safe:transition-colors data-[state=active]:border-accent data-[state=active]:font-medium data-[state=active]:text-ink pointer-coarse:min-h-11",
   segmented:
-    "flex-1 rounded-control p-2 text-control font-medium data-[state=active]:bg-card data-[state=active]:shadow-raised",
+    "flex-1 rounded-control p-2 text-control font-medium motion-safe:transition-[background-color,box-shadow] data-[state=active]:bg-card data-[state=active]:shadow-raised pointer-coarse:min-h-10",
   pills:
-    "flex items-center gap-1.5 rounded-[7px] px-[13px] py-1.5 text-[13.5px] text-document hover:text-ink data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-ink data-[state=active]:shadow-raised",
+    "flex shrink-0 items-center gap-1.5 rounded-[8px] px-[13px] py-1.5 text-[13.5px] whitespace-nowrap text-document hover:text-ink motion-safe:transition-[background-color,box-shadow,color] data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-ink data-[state=active]:shadow-raised pointer-coarse:min-h-10",
 };
 
 export function TabsTrigger({ className, ...props }: TabsPrimitive.TabsTriggerProps) {

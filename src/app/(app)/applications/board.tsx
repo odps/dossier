@@ -156,7 +156,8 @@ export function Board({
     >
       {/* Relative, so screen-reader-only text inside is clipped with the rest
           instead of widening the page. */}
-      <div className="relative min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-10 pt-1.5 pb-5">
+      {/* On a phone, a lane at a time: each one most of the screen's width, snapping into place. */}
+      <div className="relative min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-page pt-1.5 pb-5 max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-pl-[var(--gutter)] max-sm:pb-3">
         <div className="flex h-full min-w-full items-stretch gap-3">
           {statuses.map((status) => {
             const cards = orderedColumn(rows, status);
@@ -249,7 +250,7 @@ function Column({
       aria-current={picked ? "true" : undefined}
       style={picked && !dropping ? { outlineColor: statusInfo(status).color } : undefined}
       className={cn(
-        "flex min-h-0 min-w-[212px] flex-[1_1_0px] flex-col gap-2.5 rounded-panel p-3 outline-[1.5px] -outline-offset-2 motion-safe:transition-colors",
+        "flex min-h-0 min-w-[212px] flex-[1_1_0px] flex-col gap-2.5 rounded-panel p-3 outline-[1.5px] -outline-offset-2 motion-safe:transition-colors max-sm:min-w-[min(82vw,340px)] max-sm:snap-start",
         dropping ? "bg-selected outline-dashed outline-line-strong" : picked ? "bg-selected outline-solid" : "bg-track outline-transparent",
       )}
     >
@@ -360,7 +361,7 @@ function CardFace({ row, lifted = false, onOpen }: { row: ApplicationRow; lifted
   return (
     <div
       className={cn(
-        "group flex cursor-grab flex-col gap-1 rounded-[10px] border border-line-card bg-card px-3.5 pt-3 pb-2.5 shadow-control hover:border-line-strong",
+        "group flex cursor-grab flex-col gap-1 rounded-[12px] border border-line-card bg-card px-3.5 pt-3 pb-2.5 shadow-card hover:border-line-strong hover:shadow-card-hover motion-safe:transition-[box-shadow,border-color]",
         lifted && "cursor-grabbing shadow-menu",
       )}
     >
@@ -375,7 +376,7 @@ function CardFace({ row, lifted = false, onOpen }: { row: ApplicationRow; lifted
         href={`/applications/${row.id}`}
         onClick={onOpen}
         draggable={false}
-        className="text-[14.5px] leading-[1.35] font-medium text-pretty text-ink after:absolute after:inset-0 after:rounded-[10px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary"
+        className="text-[14.5px] leading-[1.35] font-medium text-pretty text-ink after:absolute after:inset-0 after:rounded-[12px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary"
       >
         {row.role}
       </Link>

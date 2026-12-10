@@ -35,7 +35,7 @@ export function Breadcrumb({ items, className }: { items: readonly Crumb[]; clas
                 {last || !item.href ? (
                   item.label
                 ) : (
-                  <Link href={item.href} onClick={item.onClick} className="text-muted hover:text-ink">
+                  <Link href={item.href} onClick={item.onClick} className="text-muted hover:text-ink pointer-coarse:inline-block pointer-coarse:py-1.5">
                     {item.label}
                   </Link>
                 )}

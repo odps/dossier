@@ -17,7 +17,7 @@ import { Greeting } from "./greeting";
 import { NeedsYou } from "./needs-you";
 import { PeriodControl, PeriodProvider, PeriodScoped } from "./period-filter";
 
-const card = "flex flex-col rounded-panel border border-line-card bg-card";
+const card = "flex min-w-0 flex-col rounded-panel border border-line-card bg-card shadow-card";
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /**
@@ -62,18 +62,18 @@ export function Dashboard({
   const thisWeek = figures.needsYou.filter((item) => item.soon).length;
   return (
     <>
-      <header className="-mx-px bg-paper pt-2">
-        <div className="flex flex-col gap-1 rounded-t-panel border border-b-0 border-line-card bg-surface px-12 pt-7">
+      <header className="pt-[var(--safe-top)] lg:-mx-px lg:bg-paper lg:pt-2">
+        <div className="flex flex-col gap-1.5 px-page pt-5 lg:rounded-t-panel lg:border lg:border-b-0 lg:border-line-card lg:bg-surface lg:px-12 lg:pt-7">
           {note !== undefined && note !== "hidden" && (
-            <div className="pb-6">
+            <div className="pb-5 lg:pb-6">
               <DailyNote initial={note} />
             </div>
           )}
-          {today && <p className="text-meta text-muted">{today}</p>}
-          <h1 className="font-serif text-title text-pretty">
+          {today && <p className="text-eyebrow text-muted uppercase">{today}</p>}
+          <h1 className="font-serif text-display text-pretty">
             <Greeting name={firstName} serverPeriod={period} />
           </h1>
-          <p className="pt-1 text-lead text-pretty text-muted">
+          <p className="max-w-[60ch] pt-1.5 text-lead text-pretty text-muted">
             {sent > 0 ? `${sent} sent, ${heardBack} heard back. ` : "Nothing sent yet. "}
             <strong className="font-medium text-ink">
               {thisWeek > 0 ? `${plural(thisWeek, "thing needs", "things need")} you this week.` : empty ? "Your first application is only a paste away." : "Nothing needs you this week."}
@@ -82,24 +82,24 @@ export function Dashboard({
         </div>
       </header>
 
-      <div className="@container px-12 pt-7 pb-[72px]">
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[1500px]:grid-cols-[minmax(0,1fr)_580px]">
+      <div className="@container px-page pt-6 pb-12 lg:px-12 lg:pt-7 lg:pb-[72px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @min-[1500px]:grid-cols-[minmax(0,1fr)_580px] @min-[1500px]:gap-6">
           {empty ? (
             <Welcome />
           ) : (
             <PeriodProvider period={range}>
               <section aria-labelledby="search-heading" className="flex min-w-0 flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="search-heading" className="text-meta text-muted">
+                  <h2 id="search-heading" className="text-eyebrow text-muted uppercase">
                     Your search so far
                   </h2>
                   <PeriodControl aria-label="Period" />
                 </div>
-                <PeriodScoped className="flex flex-col gap-5">
+                <PeriodScoped className="stagger flex flex-col gap-4 lg:gap-5">
                   <Funnel figures={figures} />
                   {/* Xperia fork: by channel, portal, agent or you, and profile, with the time to a first answer. */}
                   <FunnelBreakdown figures={figures} />
-                  <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[900px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+                  <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[900px]:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-5">
                     <ActivityChart weeks={figures.weeks} />
                     <WhereThingsStand byStatus={figures.byStatus} />
                   </div>
@@ -108,11 +108,11 @@ export function Dashboard({
             </PeriodProvider>
           )}
           <section aria-labelledby="week-heading" className="@container/week flex min-w-0 flex-col gap-3">
-            <h2 id="week-heading" className="flex min-h-[30px] items-center text-meta text-muted">
+            <h2 id="week-heading" className="flex min-h-[30px] items-center text-eyebrow text-muted uppercase">
               This week · not affected by the period
             </h2>
             {/* One above the other in the 580px column; side by side when the zones stack and there's room. */}
-            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[900px]/week:grid-cols-2">
+            <div className="stagger grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[900px]/week:grid-cols-2 lg:gap-5">
               {!empty && <NeedsYou items={figures.needsYou} quietDays={quietDays} autoClose={autoClose} />}
               {calendar}
             </div>
@@ -128,7 +128,7 @@ function Funnel({ figures }: { figures: DashboardFigures }) {
   const { funnel, sent, heardBackPercent, reachedInterview } = figures;
   const offers = funnel.find((step) => step.stage === "OFFER")?.count ?? 0;
   return (
-    <section aria-labelledby="funnel-heading" className={`${card} gap-6 p-7`}>
+    <section aria-labelledby="funnel-heading" className={`${card} gap-6 p-5 sm:p-7`}>
       <div className="flex flex-wrap items-baseline justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h2 id="funnel-heading" className="font-serif text-section">
@@ -136,7 +136,7 @@ function Funnel({ figures }: { figures: DashboardFigures }) {
           </h2>
           <p className="text-control text-muted">How far each application you&apos;ve sent has made it, and where the ones that stopped are now.</p>
         </div>
-        <dl className="flex gap-7">
+        <dl className="flex flex-wrap gap-x-7 gap-y-4">
           <Figure value={String(sent)} label="sent" />
           <Figure value={heardBackPercent === null ? "None yet" : `${heardBackPercent}%`} label="heard back" />
           <Figure value={String(reachedInterview)} label="reached interview" />
@@ -152,7 +152,7 @@ function Figure({ value, label }: { value: string; label: string }) {
   return (
     <div className="flex flex-col-reverse gap-0.5">
       <dt className="text-label text-muted">{label}</dt>
-      <dd className="font-serif text-[32px] leading-none tabular-nums">{value}</dd>
+      <dd className="font-serif text-[clamp(26px,1.3rem+0.9vw,34px)] leading-none tracking-[-0.02em] tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -161,7 +161,7 @@ function Figure({ value, label }: { value: string; label: string }) {
 function WhereThingsStand({ byStatus }: { byStatus: Record<ApplicationStatus, number> }) {
   const present = STATUSES.filter(({ value }) => byStatus[value] > 0);
   return (
-    <section aria-labelledby="standing-heading" className={`${card} gap-[18px] px-7 py-[26px]`}>
+    <section aria-labelledby="standing-heading" className={`${card} gap-[18px] px-5 py-[22px] sm:px-7 sm:py-[26px]`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="standing-heading" className="text-[15px] font-medium">
           Where things stand
@@ -176,12 +176,12 @@ function WhereThingsStand({ byStatus }: { byStatus: Record<ApplicationStatus, nu
           <span key={value} style={{ flex: byStatus[value], backgroundColor: color }} />
         ))}
       </div>
-      <ul className="grid grid-cols-2 gap-x-5 gap-y-1">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,140px),1fr))] gap-x-5 gap-y-0.5">
         {STATUSES.map(({ value, label }) => (
           <li key={value}>
             <Link
               href={statusHref(value)}
-              className={`-mx-2 flex items-center gap-[9px] rounded-control px-2 py-1.5 text-sm no-underline hover:bg-hover hover:text-ink ${byStatus[value] > 0 ? "text-ink" : "text-muted"}`}
+              className={`-mx-2 flex min-h-10 items-center gap-[9px] rounded-control px-2 py-1.5 text-sm no-underline hover:bg-hover hover:text-ink motion-safe:transition-colors ${byStatus[value] > 0 ? "text-ink" : "text-muted"}`}
             >
               <StatusDot status={value} />
               <span className="flex-1">{label}</span>
@@ -219,5 +219,5 @@ function Welcome() {
 }
 
 function Panel({ children }: { children: ReactNode }) {
-  return <div className={`${card} items-start gap-3 p-7`}>{children}</div>;
+  return <div className={`${card} items-start gap-3 p-5 sm:p-7`}>{children}</div>;
 }

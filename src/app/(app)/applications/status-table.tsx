@@ -81,8 +81,8 @@ export function StatusTable({ status, rows, onMove }: { status: ColumnStatus; ro
   const columns = COLUMNS[status];
   const ordered = dueFirst(status, rows);
   return (
-    // Relative, so screen-reader-only text is clipped with the table.
-    <div className="relative mx-10 mb-16 overflow-x-auto rounded-panel border border-line-card bg-card">
+    // Relative, so screen-reader-only text is clipped with the table; each row a card in a narrow column (table-cards, globals.css).
+    <div className="table-cards relative mx-page mb-16 overflow-x-auto rounded-panel border border-line-card bg-card shadow-card">
       <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-line text-label text-muted">
@@ -113,7 +113,7 @@ export function StatusTable({ status, rows, onMove }: { status: ColumnStatus; ro
                   if (!(event.target instanceof Element) || event.target.closest("a, button, select, [role=menu]")) return;
                   router.push(`/applications/${row.id}`);
                 }}
-                className="cursor-pointer border-b border-line last:border-b-0 hover:bg-hover"
+                className="cursor-pointer border-b border-line last:border-b-0 hover:bg-hover motion-safe:transition-colors"
               >
                 <td className="py-3.5 pr-4 pl-5">
                   <Link href={`/applications/${row.id}`} className="block truncate text-field font-medium text-ink">
@@ -125,7 +125,7 @@ export function StatusTable({ status, rows, onMove }: { status: ColumnStatus; ro
                   </span>
                 </td>
                 {columns.map((column) => (
-                  <td key={column.label} className="py-3.5 pr-4 text-sm">
+                  <td key={column.label} data-label={column.label} className="py-3.5 pr-4 text-sm">
                     {column.cell(row)}
                   </td>
                 ))}

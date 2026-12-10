@@ -76,7 +76,7 @@ export function Toaster() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-7 z-40 flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--chrome-bottom,0px)+12px)] z-40 flex justify-center px-4 lg:bottom-7"
     >
       {shown && (
         <div
@@ -85,7 +85,7 @@ export function Toaster() {
           onMouseLeave={() => setPausedId(null)}
           onFocus={() => setPausedId(shown.id)}
           onBlur={() => setPausedId(null)}
-          className="pointer-events-auto flex max-w-[520px] items-baseline gap-4 rounded-toast bg-inverse px-[18px] py-3 text-sm text-on-inverse shadow-toast motion-safe:animate-toast-in"
+          className="pointer-events-auto flex max-w-[520px] flex-wrap items-baseline gap-x-4 gap-y-1 rounded-toast bg-inverse px-[18px] py-3 text-sm text-on-inverse shadow-toast motion-safe:animate-toast-in"
         >
           <span>{shown.message}</span>
           {shown.action && (

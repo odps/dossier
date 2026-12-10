@@ -43,7 +43,7 @@ export function SetupFrame({
   const next = nextSetupStep(step);
 
   return (
-    <div className="mx-auto flex max-w-[820px] flex-col gap-8 px-4 py-8 sm:px-8">
+    <div className="mx-auto flex max-w-[820px] flex-col gap-8 px-4 pt-[calc(var(--safe-top)+32px)] pb-[calc(var(--safe-bottom)+32px)] sm:px-8 motion-safe:animate-page-in">
       <header className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <BrandMark className="size-8" />
@@ -92,7 +92,7 @@ export function SetupFrame({
 
       <main id="main" className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <h1 className="font-serif text-[34px] leading-tight font-medium tracking-[-0.01em]">{title}</h1>
+          <h1 className="font-serif text-title">{title}</h1>
           {lead && <div className="max-w-[640px] text-[15px] leading-relaxed text-pretty text-muted">{lead}</div>}
         </div>
         {children}

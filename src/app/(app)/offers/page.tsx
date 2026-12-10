@@ -1,7 +1,10 @@
+import { HandCoins } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { buttonClassName } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
 import { formatSalary } from "@/lib/job-preferences";
 import { grossAnnual } from "@/lib/offer-salary";
@@ -45,11 +48,21 @@ export default async function OffersPage() {
   return (
     <>
       <PageHeader title="Compare offers" description="Each offer as gross a year: the middle of a range, plus the variable part. Fill in the figures on an offer to compare it here." />
-      <div className="px-10 pb-20">
+      <div className="px-page pb-20">
         {rows.length === 0 ? (
-          <p className="text-sm text-muted">No offers yet. When one comes, add it on its application.</p>
+          <EmptyState
+            icon={HandCoins}
+            title="No offers yet."
+            action={
+              <Link href="/applications?status=offer" className={buttonClassName("secondary")}>
+                Applications at Offer
+              </Link>
+            }
+          >
+            When one comes, add its figures on its application, and they&apos;re lined up here side by side.
+          </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-panel border border-line-card bg-card">
+          <div className="overflow-x-auto rounded-panel border border-line-card bg-card shadow-card">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left">

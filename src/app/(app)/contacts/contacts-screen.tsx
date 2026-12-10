@@ -1,9 +1,11 @@
 "use client";
 
+import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { EmptyState } from "@/components/empty-state";
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,7 +33,7 @@ export function ContactsScreen({ contacts }: { contacts: ContactRow[] }) {
   const shown = words ? contacts.filter((contact) => [contact.name, contact.title, contact.company].join(" ").toLowerCase().includes(words)) : contacts;
 
   return (
-    <div className="flex max-w-[860px] flex-col gap-5 px-10 pb-20">
+    <div className="flex max-w-[860px] flex-col gap-5 px-page pb-20">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Input aria-label="Search contacts" placeholder="Search by name, title or company" value={query} onChange={(event) => setQuery(event.target.value)} className="min-w-[260px] flex-1" />
         {!adding && <Button onClick={() => setAdding(true)}>Add a contact</Button>}
@@ -48,10 +50,9 @@ export function ContactsScreen({ contacts }: { contacts: ContactRow[] }) {
         </Card>
       )}
       {contacts.length === 0 && !adding ? (
-        <Card className="flex flex-col gap-2">
-          <p className="text-sm">No contacts yet.</p>
-          <p className="text-sm text-muted">Add the recruiter who wrote to you, the hiring manager, or someone who works where you&apos;re applying. You can also add them from an application&apos;s Contacts tab.</p>
-        </Card>
+        <EmptyState icon={UsersRound} title="No contacts yet.">
+          Add the recruiter who wrote to you, the hiring manager, or someone who works where you&apos;re applying. You can also add them from an application&apos;s Contacts tab.
+        </EmptyState>
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Contacts">
           {shown.map((contact) => (

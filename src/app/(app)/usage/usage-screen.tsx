@@ -31,8 +31,9 @@ export function UsageScreen({
         description="The tokens each kind of AI request used, as your AI provider and Jev counted them. Input is what Dossier sent, output what came back, thinking included."
       />
       <PeriodFilter period={period} path="/usage" remember={false}>
-        <PeriodScoped className="flex max-w-[960px] flex-col gap-3 px-10 pb-[72px]">
-          <div className="relative overflow-x-auto rounded-panel border border-line-card bg-card">
+        <PeriodScoped className="flex max-w-[960px] flex-col gap-3 px-page pb-[72px]">
+          {/* Each task a card in a narrow column, its figures named (table-cards, globals.css). */}
+          <div className="table-cards table-cards-plain relative overflow-x-auto rounded-panel border border-line-card bg-card shadow-card">
             <table className="w-full min-w-[640px] border-collapse text-left">
               <caption className="sr-only">Tokens by task, {within}</caption>
               <thead>
@@ -83,14 +84,14 @@ function Figures({ totals, strong }: { totals: UsageTotals; strong?: boolean }) 
   const cell = cn("py-3 pr-5 text-right align-top text-sm tabular-nums", totals.requests === 0 && "text-muted", strong && "font-medium");
   return (
     <>
-      <td className={cell}>{number(totals.requests)}</td>
-      <td className={cell}>
+      <td data-label="Requests" className={cell}>{number(totals.requests)}</td>
+      <td data-label="Input" className={cell}>
         <Tokens sum={totals.input} />
       </td>
-      <td className={cell}>
+      <td data-label="Output" className={cell}>
         <Tokens sum={totals.output} />
       </td>
-      <td className={cell}>{totals.total === null ? <NotReported /> : number(totals.total)}</td>
+      <td data-label="Total" className={cell}>{totals.total === null ? <NotReported /> : number(totals.total)}</td>
     </>
   );
 }

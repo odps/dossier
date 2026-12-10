@@ -107,8 +107,8 @@ export function MessageDraftCard({
 
       <AlertDialog.Root open={confirming} onOpenChange={setConfirming}>
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-dialog border border-line-popover bg-card p-6 shadow-menu">
+          <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] motion-safe:animate-fade-in" />
+          <AlertDialog.Content className="sheet fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-dialog border border-line-popover bg-card p-6 shadow-menu">
             <AlertDialog.Title className="font-serif text-[22px] leading-tight">Send it?</AlertDialog.Title>
             <AlertDialog.Description className="text-sm text-muted">In the same Gmail thread as the application. This can&apos;t be unsent.</AlertDialog.Description>
             <div className="min-h-0 overflow-auto rounded-control border border-line bg-canvas px-4 py-3 text-control leading-[1.6] whitespace-pre-wrap">{body}</div>

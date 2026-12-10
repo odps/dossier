@@ -26,19 +26,24 @@ export function PageHeader({ title, description, actions, before, breadcrumb }: 
       <PageBar>
         <div className="flex min-w-0 flex-col gap-1">
           {breadcrumb && <Breadcrumb items={breadcrumb} />}
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5 lg:gap-3">
             {before ?? <PageBarIcon />}
-            <h1 className="font-serif text-title text-pretty">{title}</h1>
+            <h1 className="min-w-0 font-serif text-title text-pretty break-words">{title}</h1>
           </div>
         </div>
-        {/* Wraps its own buttons when even a line of its own is too narrow (E33-1: Profile's four at 800 px). */}
-        {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
+        {/* Wraps its own buttons when even a line of its own is too narrow (E33-1: Profile's four at 800 px);
+            on a phone they keep to one row that scrolls sideways, so the sticky bar stays short. */}
+        {actions && (
+          <div className="flex max-w-full min-w-0 items-center gap-2 max-lg:overflow-x-auto max-lg:p-0.5 max-lg:[scrollbar-width:none] max-lg:[&>*]:shrink-0 lg:flex-wrap">
+            {actions}
+          </div>
+        )}
       </PageBar>
-      {/* The screen's content starts 32px under the bar, after the description if there is one. */}
+      {/* The screen's content starts 32px under the bar (24px on a phone), after the description if there is one. */}
       {description ? (
-        <p className="max-w-[620px] px-10 pt-1 pb-8 text-lead text-pretty text-muted">{description}</p>
+        <p className="max-w-[640px] px-page pt-3 pb-6 text-lead text-pretty text-muted lg:pt-1 lg:pb-8">{description}</p>
       ) : (
-        <div aria-hidden="true" className="h-8" />
+        <div aria-hidden="true" className="h-5 lg:h-8" />
       )}
     </>
   );
@@ -51,15 +56,17 @@ export function PageHeader({ title, description, actions, before, breadcrumb }: 
  */
 export function PageBar({ children, compact = false }: { children: ReactNode; /** One row with a line under it, as on an application's page (E30-2). */ compact?: boolean }) {
   return (
-    // -mx-px: over the panel's side borders, so the bar's own line up with them.
-    // pt-2: the shell's 8px above the panel, as at its sides and bottom; it
-    // stays while the bar sticks, so nothing scrolls by above it.
-    <div className="sticky top-0 z-20 -mx-px bg-paper pt-2">
+    // On a desktop (lg): -mx-px over the panel's side borders, so the bar's
+    // own line up with them, and pt-2 for the shell's 8px above the panel, as
+    // at its sides and bottom; it stays while the bar sticks, so nothing
+    // scrolls by above it. On a phone the bar is the top of the window: frosted,
+    // clear of the notch, with a hairline once the page scrolls under it.
+    <div className="bar-raise sticky top-0 z-20 bg-surface/85 pt-[var(--safe-top)] backdrop-blur-xl backdrop-saturate-150 lg:-mx-px lg:bg-paper lg:pt-2 lg:backdrop-filter-none print:static">
       <div
         className={
           compact
-            ? "flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3 rounded-t-panel border border-line-card border-b-line bg-surface px-7 py-[18px]"
-            : "flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-t-panel border border-b-0 border-line-card bg-surface px-10 pt-7 pb-4"
+            ? "flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3 px-page py-3 max-lg:border-b max-lg:border-line lg:rounded-t-panel lg:border lg:border-line-card lg:border-b-line lg:bg-surface lg:px-7 lg:py-[18px]"
+            : "flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-page pt-4 pb-3 lg:rounded-t-panel lg:border lg:border-b-0 lg:border-line-card lg:bg-surface lg:pt-7 lg:pb-4"
         }
       >
         {children}
