@@ -51,7 +51,7 @@ export function MessageDraftCard({
   const run = (work: () => Promise<unknown>) => startTransition(async () => void (await work()));
 
   return (
-    <section aria-label={MESSAGE_TITLES[draft.kind]} aria-busy={busy || undefined} className="flex w-full max-w-[820px] flex-col gap-3 rounded-panel border border-line-strong bg-card px-6 py-5">
+    <section aria-label={MESSAGE_TITLES[draft.kind]} aria-busy={busy || undefined} className="flex w-full max-w-[820px] flex-col gap-3 rounded-panel border border-line-strong bg-card px-5 py-5 sm:px-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="flex items-baseline gap-2 text-[15px] font-medium">
           <span aria-hidden="true" className="text-muted">

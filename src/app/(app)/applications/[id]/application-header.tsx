@@ -24,6 +24,7 @@ export function ApplicationHeader({
   actions,
   crumb,
   edit,
+  dock = false,
 }: {
   role: string;
   company: string;
@@ -39,6 +40,11 @@ export function ApplicationHeader({
   crumb?: Crumb;
   /** After the title: ✎ to edit it (E31-3). */
   edit?: ReactNode;
+  /**
+   * On a phone (the dock variant), the actions sit in a bar above the tab
+   * bar, in reach of a thumb, instead of in the page bar.
+   */
+  dock?: boolean;
 }) {
   const what = role.trim() || title.trim() || "Untitled application";
   const at = company.trim() && company.trim() !== what ? company.trim() : "";
@@ -62,7 +68,10 @@ export function ApplicationHeader({
           ]}
         />
         <div className="flex min-w-0 items-center gap-2">
-          <h1 title={at ? `${what} at ${at}` : what} className="truncate font-serif text-[26px] leading-[1.2] tracking-[-0.01em]">
+          <h1
+            title={at ? `${what} at ${at}` : what}
+            className="truncate font-serif text-[26px] leading-[1.2] tracking-[-0.01em] dock:line-clamp-2 dock:text-[22px] dock:whitespace-normal"
+          >
             {what}
             {at && (
               <>
@@ -75,7 +84,15 @@ export function ApplicationHeader({
         </div>
       </div>
       {tabs}
-      <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+      <div
+        className={cn(
+          "flex shrink-0 flex-wrap items-center gap-2",
+          dock &&
+            "dock:fixed dock:inset-x-0 dock:bottom-[var(--chrome-bottom)] dock:z-20 dock:h-[var(--dock-height)] dock:flex-nowrap dock:justify-between dock:gap-1.5 dock:overflow-x-auto dock:border-t dock:border-line dock:bg-card/90 dock:px-page dock:backdrop-blur-xl dock:backdrop-saturate-150 dock:scrollbar-none dock:[&>*]:shrink-0 print:hidden",
+        )}
+      >
+        {actions}
+      </div>
     </PageBar>
   );
 }

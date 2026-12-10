@@ -19,10 +19,14 @@ const funnel: FunnelStep[] = [
   { stage: "ACCEPTED", count: 0, conversion: 0, stopped: none },
 ];
 
+/** The Sankey diagram, shown in a card 600px wide or more; the list is for narrower ones (both are in the DOM, CSS picks). */
+const sankey = () => within(document.querySelector<HTMLElement>("[data-funnel='sankey']")!);
+const list = () => within(document.querySelector<HTMLElement>("[data-funnel='list']")!);
+
 describe("the funnel as a Sankey diagram", () => {
   it("names every stage with its count, and where the ones that stopped are", () => {
     render(<FunnelChart funnel={funnel} />);
-    expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual([
+    expect(sankey().getAllByRole("listitem").map((step) => step.textContent)).toEqual([
       "Sent7Everything you've sent",
       "Screening571% of sent",
       "Interview360% of screening",
@@ -30,16 +34,16 @@ describe("the funnel as a Sankey diagram", () => {
       "Accepted0None yet",
     ]);
     const ends = ["2 waiting", "1 in screening", "1 rejected", "1 interviewing", "1 deciding", "1 declined"];
-    expect(ends.map((name) => screen.getByRole("link", { name }).textContent)).toEqual(ends);
+    expect(ends.map((name) => sankey().getByRole("link", { name }).textContent)).toEqual(ends);
   });
 
   it("opens each stage's and each end node's applications (E28-2)", () => {
     render(<FunnelChart funnel={funnel} />);
-    expect(screen.getByRole("link", { name: /^Screening/ })).toHaveAttribute("href", "/applications?status=screening");
-    expect(screen.getByRole("link", { name: /^Accepted/ })).toHaveAttribute("href", "/applications?status=accepted");
-    expect(screen.getByRole("link", { name: "2 waiting" })).toHaveAttribute("href", "/applications?status=sent");
-    expect(screen.getByRole("link", { name: "1 rejected" })).toHaveAttribute("href", "/applications?status=rejected");
-    expect(screen.getByRole("link", { name: "1 declined" })).toHaveAttribute("href", "/applications?status=declined");
+    expect(sankey().getByRole("link", { name: /^Screening/ })).toHaveAttribute("href", "/applications?status=screening");
+    expect(sankey().getByRole("link", { name: /^Accepted/ })).toHaveAttribute("href", "/applications?status=accepted");
+    expect(sankey().getByRole("link", { name: "2 waiting" })).toHaveAttribute("href", "/applications?status=sent");
+    expect(sankey().getByRole("link", { name: "1 rejected" })).toHaveAttribute("href", "/applications?status=rejected");
+    expect(sankey().getByRole("link", { name: "1 declined" })).toHaveAttribute("href", "/applications?status=declined");
     // None of them is inside the picture hidden from screen readers.
     for (const link of screen.getAllByRole("link")) expect(link.closest("[aria-hidden='true']")).toBeNull();
   });
@@ -56,19 +60,19 @@ describe("the funnel as a Sankey diagram", () => {
 
   it("tells more on hover, for a stage and for an outcome", () => {
     const { container } = render(<FunnelChart funnel={funnel} />);
-    const picture = container.querySelector<HTMLElement>("[aria-hidden='true']")!;
+    const picture = container.querySelector<HTMLElement>("[data-funnel='sankey'] [aria-hidden='true']")!;
     const [, screening] = container.querySelectorAll("svg > g");
     fireEvent.pointerEnter(screening);
     expect(picture).toHaveTextContent("5 reached screening3 went on to interview, 2 stopped here");
     fireEvent.pointerLeave(screening);
 
-    const rejected = screen.getByRole("link", { name: "1 rejected" });
+    const rejected = sankey().getByRole("link", { name: "1 rejected" });
     fireEvent.pointerEnter(rejected);
     expect(picture).toHaveTextContent("1 rejected at screening20% of screening");
     fireEvent.pointerLeave(rejected);
     expect(picture).not.toHaveTextContent("at screening");
 
-    fireEvent.pointerEnter(screen.getByRole("link", { name: "1 deciding" }));
+    fireEvent.pointerEnter(sankey().getByRole("link", { name: "1 deciding" }));
     expect(picture).toHaveTextContent("1 offer you're deciding on50% of offer");
   });
 
@@ -90,7 +94,7 @@ describe("the funnel as a Sankey diagram", () => {
   it("keeps to the stage names before anything was sent", () => {
     const empty = funnel.map((step): FunnelStep => ({ ...step, count: 0, conversion: null, stopped: none }));
     const { container } = render(<FunnelChart funnel={empty} />);
-    expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual([
+    expect(sankey().getAllByRole("listitem").map((step) => step.textContent)).toEqual([
       "Sent0Everything you've sent",
       "Screening0None yet",
       "Interview0None yet",
@@ -99,5 +103,34 @@ describe("the funnel as a Sankey diagram", () => {
     ]);
     expect(container.querySelector("svg")).toBeNull();
     expect(screen.queryByText("Show the numbers")).not.toBeInTheDocument();
+  });
+});
+
+describe("the funnel as a list, in a narrow card (a phone)", () => {
+  it("has a row per stage with its count and note, and the ones that stopped there under it", () => {
+    render(<FunnelChart funnel={funnel} />);
+    expect(list().getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "SentEverything you've sent7",
+      "2 waiting",
+      "Screening71% of sent5",
+      "1 in screening",
+      "1 rejected",
+      "Interview60% of screening3",
+      "1 interviewing",
+      "Offer67% of interview2",
+      "1 deciding",
+      "1 declined",
+      "AcceptedNone yet0",
+    ]);
+    expect(list().getByRole("link", { name: /^Screening/ })).toHaveAttribute("href", "/applications?status=screening");
+    expect(list().getByRole("link", { name: "1 rejected" })).toHaveAttribute("href", "/applications?status=rejected");
+  });
+
+  it("draws each stage's bar as its share of Sent, split into the ones that went on and the ones that stopped", () => {
+    render(<FunnelChart funnel={funnel} />);
+    const bars = [...document.querySelectorAll<HTMLElement>("[data-funnel='list'] [aria-hidden='true'].rounded-full.bg-track > span")];
+    expect(bars.map((bar) => bar.style.width)).toEqual(["100%", "71.4286%", "42.8571%", "28.5714%", "0%"]);
+    // Screening: 3 went on to the interview, 1 still in screening, 1 rejected.
+    expect([...bars[1].children].map((part) => (part as HTMLElement).style.flexGrow)).toEqual(["3", "1", "1"]);
   });
 });

@@ -64,9 +64,9 @@ export function EmailTab({
 }) {
   if (!units) {
     return (
-      <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-[var(--composer-space,4rem)]">
+      <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-5 sm:pt-11 pb-[var(--composer-space,4rem)]">
         {before}
-        <div className="flex w-full max-w-[560px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
+        <div className="flex w-full max-w-[560px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-5 py-6 sm:px-7 sm:py-7">
           <h2 className="font-serif text-section">An email to send it with</h2>
           <p className="text-sm text-muted">
             I&apos;ll write a short email to go with your resume and cover letter, to whoever the posting says to send applications
@@ -92,7 +92,7 @@ export function EmailTab({
 
   const fromGmail = gmail?.sender.from ?? null;
   return (
-    <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-[var(--composer-space,4rem)]">
+    <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-5 sm:pt-11 pb-[var(--composer-space,4rem)]">
       {before}
       <div className="flex w-full max-w-[820px] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-meta text-muted">
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -126,11 +126,11 @@ export function EmailTab({
         <Field label="Subject" onCopy={subject ? () => void copy(subject, "subject") : undefined}>
           {renderUnit({ id: "subject", children: subject })}
         </Field>
-        <div className="px-7 pt-6 pb-7">
+        <div className="px-5 pt-5 pb-6 sm:px-7 sm:pt-6 sm:pb-7">
           {renderUnit({ id: "body", className: "text-field leading-[1.6] break-words whitespace-pre-wrap", children: body })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-line px-7 py-4">
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-line px-5 py-4 sm:px-7">
           {attachments.resume && <Attachment name={attachments.resume} href={`/api/pdf?doc=resume&application=${applicationId}`} what="tailored resume" />}
           {attachments.letter && <Attachment name={attachments.letter} href={`/api/pdf?doc=letter&application=${applicationId}`} what="cover letter" />}
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -168,7 +168,7 @@ export function EmailTab({
 /** A header line of the email, "To", "From" or "Subject", with where it comes from and its Copy button. */
 function Field({ label, note, onCopy, children }: { label: string; note?: string; onCopy?: () => void; children: ReactNode }) {
   return (
-    <div className="flex items-baseline gap-4 border-b border-line px-7 py-3.5">
+    <div className="flex items-baseline gap-4 border-b border-line px-5 py-3.5 sm:px-7">
       <span className="w-14 shrink-0 text-meta text-muted">{label}</span>
       <div className="min-w-0 flex-1 text-field break-words">{children}</div>
       {note && <span className="shrink-0 text-[12px] text-muted">{note}</span>}

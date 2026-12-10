@@ -49,11 +49,11 @@ export function PostingTab({
   // Instructions hidden for AI tools (Xperia): never followed, but worth knowing about.
   const aimedAtAi = useMemo(() => aiInstructions(posting.text), [posting.text]);
   return (
-    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-[var(--composer-space,4rem)]">
+    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-5 sm:pt-11 pb-[var(--composer-space,4rem)]">
       <section
         aria-labelledby={`${factsHint}-title`}
         aria-describedby={factsHint}
-        className="flex w-full max-w-[640px] flex-col gap-4 rounded-panel border border-line-card bg-card px-[30px] py-7"
+        className="flex w-full max-w-[640px] flex-col gap-4 rounded-panel border border-line-card bg-card px-5 py-7 sm:px-[30px]"
       >
         <div className="flex flex-col gap-1.5">
           <h2 id={`${factsHint}-title`} className="text-[15px] font-medium">
@@ -103,7 +103,7 @@ export function PostingTab({
           ))}
         </div>
       )}
-      <div className="flex w-full max-w-[640px] flex-col gap-[22px] rounded-panel border border-line-card bg-card px-[30px] py-7">
+      <div className="flex w-full max-w-[640px] flex-col gap-[22px] rounded-panel border border-line-card bg-card px-5 py-7 sm:px-[30px]">
         <div className="flex flex-col gap-2.5">
           <h2 className="text-[15px] font-medium">Original posting</h2>
           {posting.text.trim() ? (

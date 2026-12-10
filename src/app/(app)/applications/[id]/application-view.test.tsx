@@ -696,6 +696,20 @@ describe("the composer (E8-5, E30-10)", () => {
     expect(within(composer()).queryByRole("button", { name: "Stop asking about the summary" })).not.toBeInTheDocument();
   });
 
+  it("closes to a round AI button on a phone, which opens it, as Ask AI and History do", async () => {
+    const user = userEvent.setup();
+    render(<ApplicationView {...props} />);
+    const fab = screen.getByRole("button", { name: "Open the AI assistant" });
+    expect(fab).toHaveAttribute("aria-controls", composer().parentElement!.parentElement!.id);
+    await user.click(fab);
+    expect(screen.queryByRole("button", { name: "Open the AI assistant" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close the AI assistant" }));
+    expect(screen.getByRole("button", { name: "Open the AI assistant" })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("group", { name: "Summary" })).getByRole("button", { name: "Ask AI" }));
+    expect(screen.queryByRole("button", { name: "Open the AI assistant" })).not.toBeInTheDocument();
+  });
+
   it("drops the picked unit with ×", async () => {
     const user = userEvent.setup();
     render(<ApplicationView {...props} />);
@@ -989,6 +1003,20 @@ describe("the Fit column and the Job posting tab (E8-7, E30-3)", () => {
     expect(within(dialog).getByRole("list", { name: "What they ask for" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens the column in place from the phone's row under the page bar, and closes it again", async () => {
+    const user = userEvent.setup();
+    open();
+    const row = screen.getByRole("button", { name: /^How you fit/ });
+    expect(row).toHaveTextContent("How you fit1 of 2 requirements covered");
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    const body = document.getElementById(row.getAttribute("aria-controls")!)!;
+    expect(within(body).getByRole("list", { name: "What they ask for" })).toBeInTheDocument();
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "false");
   });
 
   it("keeps the posting as pasted on its tab", () => {

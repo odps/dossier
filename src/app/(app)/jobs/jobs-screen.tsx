@@ -336,7 +336,7 @@ function LibraryBar({
     <div className="flex flex-col gap-2 border-b border-line px-page">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <ListingTabs label="Where they stand" current={filters.tab === "archive" ? "archive" : filters.show} tabs={tabs} />
-        <div className="flex flex-wrap items-center gap-3 pb-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 pb-2 max-sm:w-full">
           <FilterChips>
             <FilterChip label="Found by" value={filters.found ?? ""} options={found} onChange={(value) => go({ found: value || null })} />
             <FilterChip label="Portal" value={filters.portal ?? ""} options={[{ value: "", label: "any" }, ...knownPortals().map((portal) => ({ value: portal.id, label: portal.name }))]} onChange={(value) => go({ portal: value || null })} />

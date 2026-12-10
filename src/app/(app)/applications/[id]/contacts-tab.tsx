@@ -70,13 +70,13 @@ export function ContactsTab({
   const unlinked = tracking.others.filter((contact) => !linked.has(contact.id));
 
   return (
-    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-16">
+    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-5 sm:pt-11 pb-16">
       <div className="flex w-full max-w-[720px] flex-wrap justify-between gap-x-3 gap-y-1 text-meta text-muted">
         <span>Contacts and referrals</span>
         <span>Their notes stay private; a message to them uses only name, title and company</span>
       </div>
 
-      <section aria-labelledby="source-heading" className="flex w-full max-w-[720px] flex-col gap-4 rounded-panel border border-line-card bg-card px-[30px] py-6">
+      <section aria-labelledby="source-heading" className="flex w-full max-w-[720px] flex-col gap-4 rounded-panel border border-line-card bg-card px-5 py-6 sm:px-[30px]">
         <h2 id="source-heading" className="text-[15px] font-medium">
           Where it came from
         </h2>
@@ -112,7 +112,7 @@ export function ContactsTab({
 
       {messageCard}
 
-      <section aria-labelledby="people-heading" className="flex w-full max-w-[720px] flex-col gap-4 rounded-panel border border-line-card bg-card px-[30px] py-6">
+      <section aria-labelledby="people-heading" className="flex w-full max-w-[720px] flex-col gap-4 rounded-panel border border-line-card bg-card px-5 py-6 sm:px-[30px]">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 id="people-heading" className="text-[15px] font-medium">
             People
@@ -275,7 +275,7 @@ function RejectionCard({ applicationId, reason: saved, note: savedNote }: { appl
       if (result.ok) router.refresh();
     });
   return (
-    <section aria-labelledby="rejection-heading" className="flex w-full max-w-[720px] flex-col gap-4 rounded-panel border border-line-card bg-card px-[30px] py-6">
+    <section aria-labelledby="rejection-heading" className="flex w-full max-w-[720px] flex-col gap-4 rounded-panel border border-line-card bg-card px-5 py-6 sm:px-[30px]">
       <h2 id="rejection-heading" className="text-[15px] font-medium">
         Why it was rejected
       </h2>

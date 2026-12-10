@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { countPages, DocumentPreview } from "./document-preview";
@@ -114,5 +115,22 @@ describe("DocumentPreview", () => {
     expect(ends.map((end) => end.dataset.page)).toEqual(["2", "3"]);
     // Each page holds 805 units below its 50 units of padding.
     expect(ends[0].style.top).toMatch(/855/);
+  });
+
+  it("shows the page at its actual size on request, to read it on a phone", async () => {
+    const user = userEvent.setup();
+    render(
+      <DocumentPreview label="Editorial" maxWidth={820}>
+        <article aria-label="Resume" />
+      </DocumentPreview>,
+    );
+    const button = screen.getByRole("button", { name: "Actual size" });
+    // The column's unit: fitted to the column, or 820 / 640 px.
+    const column = screen.getByRole("article", { name: "Resume" }).parentElement!.parentElement!;
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(column.style.getPropertyValue("--u")).toBe("var(--fit)");
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(column.style.getPropertyValue("--u")).toBe("1.28125px");
   });
 });

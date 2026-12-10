@@ -134,7 +134,7 @@ export function StartupsScreen({ filter, list, lastRefresh, refreshJobId, city, 
                 current={filter.view}
                 tabs={STARTUP_VIEWS.map((view) => ({ key: view, label: STARTUP_VIEW_LABELS[view], count: list.counts[view], href: startupFilterHref({ ...filter, view }) }))}
               />
-              <div className="flex flex-wrap items-center gap-3 pb-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-3 pb-2 max-sm:w-full">
                 <FilterChips>
                   <SearchChip value={filter.q} onChange={(q) => go({ q })} />
                   <FilterChip

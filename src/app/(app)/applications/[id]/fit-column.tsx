@@ -1,8 +1,8 @@
 "use client";
 
-import { PanelLeftClose } from "lucide-react";
+import { ChevronDown, PanelLeftClose } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { GapForm, type GapAnswer } from "@/components/gap-form";
 import { ScoreRing } from "@/components/score-ring";
@@ -180,30 +180,72 @@ function RequirementList({
  * The Fit column (E30-3, design 3b): 380 px on wide windows; below about
  * 1500 px, a 68 px rail with the ring and a mark per requirement, which
  * opens the full column over the document. Esc or a click outside closes
- * it.
+ * it. On a page under 780 px (a phone, a small tablet), a row under the
+ * page bar with the ring and what the column is about, which opens it in
+ * place, above the document.
  */
 export function FitColumn({
   match,
   open: openAsked,
   onOpenChange,
+  title = "How you fit",
   children,
 }: {
   match: Match | null;
   /** The overlay, when the page opens it, e.g. on Prepare (E30-6). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** What the phone's row says the column is about, e.g. "Your interview" (E30-6). */
+  title?: string;
   children: ReactNode;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openAsked ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
   const { hit, total } = match ? matchScore(match) : { hit: 0, total: 0 };
+  const body = useId();
+  const row = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const railHidden = () => rail.current !== null && getComputedStyle(rail.current).display === "none";
+  // Opened by the page (Prepare, Review offer) on a phone, scrolled down: back up to it, under the page bar.
+  useEffect(() => {
+    if (!open || !row.current || row.current.offsetParent === null || row.current.getBoundingClientRect().top >= 0) return;
+    const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "auto" });
+  }, [open]);
   return (
     <>
       <aside aria-label="How you fit" className="hidden w-[380px] flex-none overflow-y-auto border-r border-line px-6 py-[22px] min-[1500px]:block">
         {children}
       </aside>
-      <div className="relative flex w-[68px] flex-none border-r border-line min-[1500px]:hidden">
+      {/* On a phone: a row that opens the column in place. */}
+      <div ref={row} className="hidden border-b border-line bg-surface @max-[780px]/page:block print:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? body : undefined}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-14 w-full items-center gap-3 px-page py-2.5 text-left hover:bg-hover"
+        >
+          <span aria-hidden="true" className="contents">
+            <ScoreRing hit={hit} total={total} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm font-medium text-ink">{title}</span>
+            <span className="truncate text-meta text-muted">{total > 0 ? `${hit} of ${total} requirements covered` : "No requirements checked yet"}</span>
+          </span>
+          <span aria-hidden="true" className="flex flex-none items-center gap-1 text-meta text-muted">
+            {open ? "Hide" : "Show"}
+            <ChevronDown size={16} className={cn("motion-safe:transition-transform", open && "rotate-180")} />
+          </span>
+        </button>
+        {open && (
+          <div id={body} className="border-t border-line px-page pt-5 pb-6 motion-safe:animate-fade-in">
+            {children}
+          </div>
+        )}
+      </div>
+      <div ref={rail} className="relative flex w-[68px] flex-none border-r border-line min-[1500px]:hidden @max-[780px]/page:hidden">
         <Dialog.Root modal={false} open={open} onOpenChange={setOpen}>
           <Dialog.Trigger className="flex w-full flex-col items-center gap-2.5 overflow-y-auto py-[22px] hover:bg-hover">
             <span className="sr-only">Show how you fit:</span> <ScoreRing hit={hit} total={total} size="lg" />
@@ -213,6 +255,9 @@ export function FitColumn({
           </Dialog.Trigger>
           <Dialog.Content
             aria-describedby={undefined}
+            // While the rail is hidden (a phone), the column is open in place, where a tap mustn't close it.
+            onInteractOutside={(event) => railHidden() && event.preventDefault()}
+            onOpenAutoFocus={(event) => railHidden() && event.preventDefault()}
             className="absolute inset-y-0 left-0 z-30 w-[380px] max-w-[calc(100vw-80px)] overflow-y-auto border-r border-line-card bg-surface px-6 py-[22px] shadow-menu focus:outline-none"
           >
             <Dialog.Title className="sr-only">How you fit</Dialog.Title>

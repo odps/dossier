@@ -86,7 +86,9 @@ describe("the dashboard (E9-7)", () => {
     const funnel = screen.getByRole("region", { name: "Your funnel" });
     expect(within(funnel).getAllByRole("definition").map((value) => value.textContent)).toEqual(["7", "71%", "3", "2"]);
     expect(within(funnel).getByText("offers")).toBeInTheDocument();
-    expect(within(funnel).getAllByRole("listitem").map((step) => step.textContent)).toEqual([
+    // The Sankey diagram, which a card this wide shows (a narrow one has the list, funnel-chart.test.tsx).
+    const sankey = funnel.querySelector<HTMLElement>("[data-funnel='sankey']")!;
+    expect(within(sankey).getAllByRole("listitem").map((step) => step.textContent)).toEqual([
       "Sent7Everything you've sent",
       "Screening571% of sent",
       "Interview360% of screening",
