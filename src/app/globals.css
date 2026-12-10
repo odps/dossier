@@ -484,7 +484,7 @@
 
 /* Pressable: a small give under the finger or the pointer. */
 @utility pressable {
-  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-property: transform, translate, background-color, border-color, color, box-shadow, opacity;
   transition-duration: 160ms;
   transition-timing-function: var(--ease-out);
   &:active:not(:disabled, [aria-disabled="true"]) {
@@ -557,14 +557,14 @@
     display: flex;
     row-gap: 0;
     flex-wrap: wrap;
-    column-gap: 18px;
+    column-gap: 12px;
     padding: 0 16px;
   }
   .table-cards thead th {
     display: block;
     width: auto;
     flex: none;
-    padding: 12px 0;
+    padding: 11px 0;
     white-space: nowrap;
   }
   .table-cards thead th:last-child {

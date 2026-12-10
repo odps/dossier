@@ -50,7 +50,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <div aria-hidden="true" className="relative m-3 hidden overflow-hidden rounded-[28px] bg-paper min-[960px]:flex min-[960px]:flex-col min-[960px]:justify-between min-[960px]:p-14">
         <div className="pointer-events-none absolute -top-40 -right-40 size-[520px] rounded-full bg-accent/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-48 -left-24 size-[420px] rounded-full bg-status-offer/15 blur-3xl" />
-        <BrandMark className="relative size-12 rounded-[12px] shadow-dialog" />
+        <p className="relative text-eyebrow text-muted uppercase">Self-hosted · open source · yours</p>
         <p className="relative max-w-[12ch] font-serif text-[clamp(48px,4.6vw,76px)] leading-[0.98] tracking-[-0.035em] text-balance">
           Every application, <em className="text-accent-text italic">in one place.</em>
         </p>
