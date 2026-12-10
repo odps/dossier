@@ -60,8 +60,10 @@ export function PageBar({ children, compact = false }: { children: ReactNode; /*
     // own line up with them, and pt-2 for the shell's 8px above the panel, as
     // at its sides and bottom; it stays while the bar sticks, so nothing
     // scrolls by above it. On a phone the bar is the top of the window: frosted,
-    // clear of the notch, with a hairline once the page scrolls under it.
-    <div className="bar-raise sticky top-0 z-20 bg-surface/85 pt-[var(--safe-top)] backdrop-blur-xl backdrop-saturate-150 lg:-mx-px lg:bg-paper lg:pt-2 lg:backdrop-filter-none print:static">
+    // clear of the notch, with a hairline once the page scrolls under it. The
+    // frost is on a layer behind it, so a part docked at the bottom of the
+    // window (an application's actions) stays fixed to the window.
+    <div className="bar-raise sticky top-0 z-20 pt-[var(--safe-top)] before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-surface/85 before:backdrop-blur-xl before:backdrop-saturate-150 lg:-mx-px lg:bg-paper lg:pt-2 lg:before:hidden print:static">
       <div
         className={
           compact

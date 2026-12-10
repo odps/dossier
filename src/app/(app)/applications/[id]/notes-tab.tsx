@@ -53,12 +53,12 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
     });
 
   return (
-    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-16">
+    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-5 sm:pt-11 pb-16">
       <div className="flex w-full max-w-[640px] flex-wrap justify-between gap-x-3 gap-y-1 text-meta text-muted">
         <span>Notes and activity</span>
         <span>Private and never sent to the AI</span>
       </div>
-      <div className="flex w-full max-w-[640px] flex-col gap-5 rounded-panel border border-line-card bg-card px-[30px] py-7">
+      <div className="flex w-full max-w-[640px] flex-col gap-5 rounded-panel border border-line-card bg-card px-5 py-7 sm:px-[30px]">
         <div className="flex flex-col gap-2.5">
           <label htmlFor={draftId} className="text-[15px] font-medium">
             Add a note

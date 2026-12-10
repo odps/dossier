@@ -1,7 +1,9 @@
 "use client";
 
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { PAGE_WIDTH } from "@/lib/themes";
 
@@ -55,7 +57,9 @@ export function countPages(page: HTMLElement, { paged = false } = {}): number {
  * can, the document is laid out on the sheets it prints on and breaks where
  * the PDF does (document.module.css, "Paged preview"); elsewhere it's one long
  * page with a line where each page ends. `meta` can depend on the number of
- * pages the document fills.
+ * pages the document fills. The canvas's margins shrink with the column; in
+ * a narrow one (a phone) "Actual size" shows the page at its full size, to
+ * read closely and scroll around, while the label row stays in view.
  */
 export function DocumentPreview({
   label,
@@ -81,6 +85,7 @@ export function DocumentPreview({
   const pageRef = useRef<HTMLDivElement>(null);
   const paged = useSyncExternalStore(never, canPage, () => false);
   const [pages, setPages] = useState(1);
+  const [zoomed, setZoomed] = useState(false);
   // The page's height and top padding in page units, for the sheets and page-end lines.
   const [pageHeight, setPageHeight] = useState(0);
   const [padY, setPadY] = useState(0);
@@ -108,19 +113,37 @@ export function DocumentPreview({
   });
 
   const sheets = paged && pageHeight > 0;
+  // The page at the width of the column (--fit), or on a narrow one at its full size, to read it closely.
+  const fit = `min(${maxWidth / PAGE_WIDTH}px, calc(100cqw / ${PAGE_WIDTH}))`;
   return (
     <div
       className={cn(
-        "@container flex min-w-0 flex-[999_1_480px] flex-col items-center overflow-auto bg-canvas px-10 pt-10 pb-[var(--composer-space,4rem)]",
+        // The canvas's margins shrink with the column, so a phone's page is as wide as it can be.
+        "@container flex min-w-0 flex-[999_1_480px] flex-col items-center-safe overflow-auto bg-canvas px-[clamp(12px,6cqw_-_12px,40px)] pt-[clamp(16px,6cqw_-_12px,40px)] pb-[var(--composer-space,4rem)]",
         className,
       )}
     >
-      <div className="flex flex-col gap-4" style={{ "--u": `min(${maxWidth / PAGE_WIDTH}px, calc(100cqw / ${PAGE_WIDTH}))` } as CSSProperties}>
-        <div className="flex w-[calc(var(--u)*640)] items-center justify-between gap-3 text-meta text-muted">
+      <div className="flex flex-col gap-4" style={{ "--fit": fit, "--u": zoomed ? `${maxWidth / PAGE_WIDTH}px` : "var(--fit)" } as CSSProperties}>
+        {/* Wraps on a narrow column: the label's controls, then the downloads. Stays in view when a zoomed page scrolls sideways. */}
+        <div className="sticky left-0 flex w-[calc(var(--fit)*640)] flex-wrap items-center justify-between gap-x-3 gap-y-2 text-meta text-muted">
           <span className="min-w-0">{label}</span>
-          <span>{typeof meta === "function" ? meta(pages) : meta}</span>
+          <span className="flex items-center gap-3">
+            {typeof meta === "function" ? meta(pages) : meta}
+            {/* On a phone the page is small: Actual size shows it as it prints, to read and scroll around. */}
+            <Button
+              variant="text"
+              size="sm"
+              aria-pressed={zoomed}
+              title={zoomed ? "Fit the page to the screen" : "Show the page at its actual size"}
+              onClick={() => setZoomed(!zoomed)}
+              className="@min-[640px]:hidden"
+            >
+              {zoomed ? <ZoomOut size={15} aria-hidden="true" /> : <ZoomIn size={15} aria-hidden="true" />}
+              Actual size
+            </Button>
+          </span>
         </div>
-        {notice && <div className="w-[calc(var(--u)*640)]">{typeof notice === "function" ? notice(pages) : notice}</div>}
+        {notice && <div className="sticky left-0 w-[calc(var(--fit)*640)]">{typeof notice === "function" ? notice(pages) : notice}</div>}
         <div
           ref={pageRef}
           className={cn("relative isolate w-fit", paged ? styles.paged : "shadow-page")}

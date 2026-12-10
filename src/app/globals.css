@@ -1,6 +1,20 @@
 @import "tailwindcss";
 
 /*
+ * An application's page on a phone or a small tablet: the tab bar is there
+ * (below 1024px) and the page itself is under 780px, so it's one column
+ * that scrolls, with its actions docked above the tab bar (`--dock-height`).
+ * Needs a `@container/page` around it.
+ */
+@custom-variant dock {
+  @media (width < 64rem) {
+    @container page (width < 780px) {
+      @slot;
+    }
+  }
+}
+
+/*
  * Design tokens (docs/design-system.md), grown from the prototype
  * (design/Dossier.dc.html): warm paper neutrals, ink for text and primary
  * actions, one vivid cobalt accent, a fluid type scale and layered surfaces.
@@ -295,6 +309,7 @@
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --chrome-bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+    --dock-height: 60px; /* an application's actions above the tab bar (the dock variant) */
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   @media (width >= 64rem) {

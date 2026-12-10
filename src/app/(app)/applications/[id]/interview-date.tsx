@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarClock } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
 
@@ -57,16 +58,20 @@ export function InterviewDate({
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
         aria-label={shown ? `Next interview: ${formatDateTime(shown, zone)}. Change` : "Add the interview date"}
-        className="flex items-center gap-2 rounded-full border border-line-control bg-card px-3.5 py-[9px] text-sm hover:border-line-strong data-[state=open]:border-primary"
+        className="flex items-center gap-2 rounded-full border border-line-control bg-card px-3.5 py-[9px] text-sm hover:border-line-strong data-[state=open]:border-primary dock:px-3"
       >
-        {shown ? (
-          <>
-            <span className="text-muted">Interview</span>{" "}
-            <span className="font-medium">{formatDateTime(shown, zone)}</span>
-          </>
-        ) : (
-          <span className="font-medium">+ Interview date</span>
-        )}
+        {/* In the phone's dock, just the icon: the page bar says when it is. */}
+        <CalendarClock size={16} aria-hidden="true" className="hidden text-muted dock:block" />
+        <span className="dock:hidden">
+          {shown ? (
+            <>
+              <span className="text-muted">Interview</span>{" "}
+              <span className="font-medium">{formatDateTime(shown, zone)}</span>
+            </>
+          ) : (
+            <span className="font-medium">+ Interview date</span>
+          )}
+        </span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

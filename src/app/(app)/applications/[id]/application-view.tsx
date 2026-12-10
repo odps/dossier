@@ -339,6 +339,12 @@ export function ApplicationView({
 }: ApplicationViewProps) {
   const router = useRouter();
   const [tab, setTab] = useState(initialTab);
+  // The composer on a phone, which opens from the dock (elsewhere it's always open).
+  const [composerOpen, setComposerOpen] = useState(false);
+  // The tab strip scrolls sideways on a phone: the tab picked stays in view.
+  useEffect(() => {
+    document.querySelector('[role="tablist"][aria-label="Application"] [role="tab"][data-state="active"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [tab]);
   // Kept here: the Job posting tab is drawn again on every visit, and switching tabs doesn't reload the page.
   const [facts, setFacts] = useState(factsAtLoad);
   const [followLayout, showFollowLayout] = useOptimistic(application.followThemeLayout);
@@ -603,6 +609,7 @@ export function ApplicationView({
   const askAbout = (kind: DocumentKind, unit: Unit) => {
     setTarget({ document: kind, unitId: unit.id, label: unit.label, name: unitName(unit) });
     setMode("change");
+    setComposerOpen(true);
     focusChat((count) => count + 1);
   };
 
@@ -1106,7 +1113,16 @@ export function ApplicationView({
     );
   };
   const historyButton = (document: DocumentKind) => (
-    <Button variant="text" size="sm" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
+    <Button
+      variant="text"
+      size="sm"
+      aria-expanded={historyOpen}
+      onClick={() => {
+        setHistoryOpen(true);
+        // Above the composer, so on a phone the composer opens too.
+        setComposerOpen(true);
+      }}
+    >
       History{versions[document] ? ` · v${versions[document]}` : ""}
     </Button>
   );
@@ -1122,13 +1138,17 @@ export function ApplicationView({
   // The one thing to do next, by status (E30-2), as cards and list rows say it.
   const next = application.archived ? null : rowAction({ status: application.status, waiting, docs: { resume: resume !== null, letter: letter !== null }, flag }, "header");
   const NextIcon = next ? NEXT_ICONS[next.label] ?? FileText : FileText;
+  const composerShown = tab !== "notes" && tab !== "contacts" && !writingApp;
 
   return (
     // Wide enough for the refine panel beside the documents, the page fills the
     // window: the document scrolls in its column and the panel keeps its input
     // in view. Narrower, the panel moves below and the page scrolls as usual.
+    // On a phone (the dock variant) it's one column that scrolls: the page bar, the
+    // fit as a row that opens in place, the tab's content, and the actions docked
+    // above the tab bar, with the composer opening from them.
     <div className="@container/page flex flex-1 flex-col">
-    <Tabs value={tab} onValueChange={selectTab} className="flex flex-1 flex-col @min-[780px]/page:h-panel @min-[780px]/page:flex-none">
+    <Tabs value={tab} onValueChange={selectTab} className="flex flex-1 flex-col @min-[780px]/page:h-panel @min-[780px]/page:flex-none dock:pb-[var(--dock-height)]">
       {Object.entries(rewrites).map(([key, { jobId, revision }]) =>
         jobId ? (
           <JobWatcher<RegenerateUnitResult>
@@ -1156,6 +1176,7 @@ export function ApplicationView({
         title={application.title}
         status={application.status}
         flag={flag}
+        dock
         tabs={
           <TabsList variant="pills" aria-label="Application">
             <TabsTrigger value="resume">Resume{dot(null)}</TabsTrigger>
@@ -1186,6 +1207,7 @@ export function ApplicationView({
               </Button>
             ) : next && (
               <Button
+                className="dock:max-w-80 dock:flex-1"
                 onClick={() =>
                   next.start === "prepare"
                     ? prepare()
@@ -1205,8 +1227,13 @@ export function ApplicationView({
         }
       />
 
-      <div className="flex min-h-0 flex-1">
-      <FitColumn match={match} open={fitOpen} onOpenChange={setFitOpen}>
+      <div className="flex min-h-0 flex-1 @max-[780px]/page:flex-col">
+      <FitColumn
+        match={match}
+        open={fitOpen}
+        onOpenChange={setFitOpen}
+        title={application.status === "OFFER" && !showFit ? "The offer" : application.status === "INTERVIEW" && !showFit ? "Your interview" : "How you fit"}
+      >
         {application.status === "OFFER" && !showFit ? (
           <OfferPanel
             applicationId={application.id}
@@ -1273,7 +1300,7 @@ export function ApplicationView({
         )}
       </FitColumn>
       {/* The composer floats over the canvas; each tab leaves room for it under its content. */}
-      <div className="@container relative flex min-h-0 min-w-0 flex-1 [--composer-space:15rem]">
+      <div className="@container relative flex min-h-0 min-w-0 flex-1 [--composer-space:15rem] dock:[--composer-space:1.5rem]">
         <TabsContent value="resume" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
           {resume && resumeTheme && resumeUnits ? (
             <DocumentPreview
@@ -1425,8 +1452,10 @@ export function ApplicationView({
         )}
 
         {writingApp && <WritingNote notifies={writingApp.notifies} stopping={stopping} onStop={() => void stopWriting()} />}
-        {tab !== "notes" && tab !== "contacts" && !writingApp && (
+        {composerShown && (
           <Composer
+            collapsed={!composerOpen}
+            onCollapsedChange={(collapsed) => setComposerOpen(!collapsed)}
             tab={tab}
             status={application.status}
             mode={composerMode}

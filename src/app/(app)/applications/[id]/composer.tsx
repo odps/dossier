@@ -1,8 +1,8 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -58,6 +58,8 @@ export function Composer({
   aiReady,
   focusRequest,
   above,
+  collapsed = false,
+  onCollapsedChange,
 }: {
   tab: Tab;
   status: ApplicationStatus;
@@ -77,7 +79,15 @@ export function Composer({
   /** Goes up when the box should take focus, e.g. after "Ask AI". */
   focusRequest: number;
   above?: ReactNode;
+  /**
+   * On a phone (the dock variant) it's closed to a round AI button over the
+   * document, above the docked actions, until asked for; elsewhere it's
+   * always open.
+   */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }) {
+  const id = useId();
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const shown = canChange ? mode : "ask";
@@ -94,12 +104,36 @@ export function Composer({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 @max-[780px]/page:fixed @max-[780px]/page:bottom-[calc(var(--chrome-bottom)+8px)]">
-      <div className="pointer-events-auto flex w-full max-w-[760px] flex-col gap-2.5">
+    <>
+    {collapsed && onCollapsedChange && (
+      <button
+        type="button"
+        aria-label="Open the AI assistant"
+        aria-expanded={false}
+        aria-controls={id}
+        onClick={() => onCollapsedChange(false)}
+        className="pressable fixed right-[var(--gutter)] bottom-[calc(var(--chrome-bottom)+var(--dock-height)+12px)] z-20 hidden h-12 items-center gap-1.5 rounded-full border border-line-strong bg-card pr-4 pl-3.5 text-sm font-medium text-ink shadow-menu hover:bg-hover dock:flex print:hidden"
+      >
+        <Sparkles size={17} aria-hidden="true" className="text-accent-text" />
+        AI
+        {thinking && <span aria-hidden="true" className="size-2 rounded-full bg-accent motion-safe:animate-pulse" />}
+      </button>
+    )}
+    <div
+      id={id}
+      className={cn(
+        "pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 @max-[780px]/page:fixed @max-[780px]/page:bottom-[calc(var(--chrome-bottom)+8px)]",
+        // On a phone it opens above the docked actions, and closes to leave the document the screen.
+        "dock:bottom-[calc(var(--chrome-bottom)+var(--dock-height)+8px)] dock:px-3",
+        collapsed && "dock:hidden",
+      )}
+    >
+      <div className="pointer-events-auto flex w-full max-w-[760px] flex-col gap-2.5 dock:max-h-[calc(100dvh-var(--chrome-bottom)-var(--dock-height)-120px)] dock:overflow-y-auto">
         {above}
         <section aria-label="Composer" className="flex flex-col gap-2.5 rounded-[16px] border border-line-strong bg-card py-3 pr-3 pl-4 shadow-menu">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-start justify-between gap-2 dock:flex-nowrap">
+            {/* On a phone the chips keep to one row that scrolls sideways. */}
+            <div className={cn("flex min-w-0 flex-1 flex-wrap gap-1.5", aiReady && "dock:scrollbar-none dock:flex-nowrap dock:overflow-x-auto dock:[&>*]:shrink-0")}>
               {!aiReady ? (
                 <p className="py-1 text-meta text-muted">
                   This needs an AI provider.{" "}
@@ -131,6 +165,16 @@ export function Composer({
                 { value: "ask", label: "Ask" },
               ]}
             />
+            {onCollapsedChange && (
+              <button
+                type="button"
+                aria-label="Close the AI assistant"
+                onClick={() => onCollapsedChange(true)}
+                className="hidden size-9 flex-none place-items-center rounded-control text-muted hover:bg-hover hover:text-ink dock:grid pointer-coarse:size-10"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
           {target && shown === "change" && (
             <div className="flex">
@@ -169,5 +213,6 @@ export function Composer({
         </section>
       </div>
     </div>
+    </>
   );
 }

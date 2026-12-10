@@ -17,7 +17,7 @@ export function ApplicationMenu({ id, archived, onNotes }: { id: string; archive
         <DropdownMenuTrigger
           ref={trigger}
           aria-label="More actions"
-          className="grid size-[38px] place-items-center rounded-control border border-line-control text-muted hover:border-line-strong hover:text-ink data-[state=open]:border-primary data-[state=open]:text-ink"
+          className="grid size-[38px] place-items-center rounded-control border border-line-control text-muted pointer-coarse:size-11 hover:border-line-strong hover:text-ink data-[state=open]:border-primary data-[state=open]:text-ink"
         >
           <span aria-hidden="true" className="text-base leading-none">
             ⋯

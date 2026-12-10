@@ -145,20 +145,108 @@ const percentOf = (x: number) => `${(x / WIDTH) * 100}%`;
 /** How wide a tooltip can get: closer than this to the right edge, it opens to the left of the pointer. */
 const TOOLTIP_ROOM = 240;
 
+/** What a stage's line says under its name: "71% of sent". */
+function stageNote(funnel: readonly FunnelStep[], index: number): string {
+  const step = funnel[index];
+  if (index === 0) return "Everything you've sent";
+  if (step.count === 0) return "None yet";
+  return `${step.conversion}% of ${stageLabel(funnel[index - 1].stage).toLowerCase()}`;
+}
+
+/**
+ * The funnel in a narrow card (a phone), where the Sankey's labels wouldn't
+ * fit: a row per stage with its count and a bar as long as its share of
+ * Sent, split into the ones that went on and the ones that stopped there,
+ * each outcome named under it and linking to its applications.
+ */
+function FunnelList({ funnel }: { funnel: readonly FunnelStep[] }) {
+  const sent = funnel[0].count;
+  const share = (count: number) => (sent > 0 ? (count / sent) * 100 : 0);
+  return (
+    <ol className="flex flex-col gap-4">
+      {funnel.map((step, index) => {
+        const next = funnel[index + 1];
+        const outcomes = FUNNEL_OUTCOMES.filter((outcome) => step.stopped[outcome] > 0);
+        return (
+          <li key={step.stage} className="flex flex-col gap-1.5">
+            <Link
+              href={stageHref(step.stage)}
+              className="flex items-baseline justify-between gap-3 rounded-control text-ink no-underline hover:text-ink pointer-coarse:min-h-11 [&:hover>span:first-child>span:first-child]:underline"
+            >
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className="text-sm underline-offset-3">{stageLabel(step.stage)}</span>
+                <span className="text-label text-muted">{stageNote(funnel, index)}</span>
+              </span>
+              <span className="font-serif text-2xl leading-none tabular-nums">{step.count}</span>
+            </Link>
+            {/* The bar repeats the numbers around it, so screen readers skip it. */}
+            <span aria-hidden="true" className="flex h-2.5 gap-0.5 rounded-full bg-track">
+              <span className="flex h-full gap-0.5 overflow-hidden rounded-full" style={{ width: `${share(step.count)}%` }}>
+                {next && next.count > 0 && <span className="h-full" style={{ flexGrow: next.count, backgroundColor: stageColor(step.stage) }} />}
+                {!next && step.count > 0 && <span className="h-full grow" style={{ backgroundColor: stageColor(step.stage) }} />}
+                {outcomes.map((outcome) => (
+                  <span
+                    key={outcome}
+                    className="h-full"
+                    style={{ flexGrow: step.stopped[outcome], backgroundColor: outcomeColor(step.stage, outcome), opacity: outcome === "open" ? 0.45 : 1 }}
+                  />
+                ))}
+              </span>
+            </span>
+            {outcomes.length > 0 && (
+              <span className="flex flex-wrap gap-x-4">
+                {outcomes.map((outcome) => (
+                  <Link
+                    key={outcome}
+                    href={outcomeHref(step.stage, outcome)}
+                    className="inline-flex items-center gap-1.5 rounded-control text-meta text-muted no-underline hover:text-ink hover:underline pointer-coarse:min-h-11"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: outcomeColor(step.stage, outcome), opacity: outcome === "open" ? 0.45 : 1 }}
+                    />
+                    <span>
+                      <span className="text-ink tabular-nums">{step.stopped[outcome]}</span> {outcomeLabel(step.stage, outcome)}
+                    </span>
+                  </Link>
+                ))}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * "Your funnel": the Sankey diagram in a card wide enough for its labels,
+ * the stages as a list of bars in a narrow one (a phone). Only one of them
+ * shows, by the card's width, so screen readers meet it once.
+ */
 export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
+  return (
+    <div className="@container">
+      <div data-funnel="list" className="@min-[600px]:hidden">
+        <FunnelList funnel={funnel} />
+      </div>
+      <div data-funnel="sankey" className="hidden @min-[600px]:block">
+        <FunnelSankey funnel={funnel} />
+      </div>
+      {funnel[0].count > 0 && <FunnelNumbers funnel={funnel} />}
+    </div>
+  );
+}
+
+function FunnelSankey({ funnel }: { funnel: readonly FunnelStep[] }) {
   const [hovered, setHovered] = useState<string | null>(null);
   // The tooltip follows the pointer, so it stays clear of the node or band it's about.
   const [pointer, setPointer] = useState({ x: 0, y: 0, left: false });
   const picture = useRef<HTMLDivElement>(null);
   const sent = funnel[0].count;
   const last = funnel.length - 1;
-
-  const note = (index: number) => {
-    const step = funnel[index];
-    if (index === 0) return "Everything you've sent";
-    if (step.count === 0) return "None yet";
-    return `${step.conversion}% of ${stageLabel(funnel[index - 1].stage).toLowerCase()}`;
-  };
+  const note = (index: number) => stageNote(funnel, index);
 
   const labels = (
     <ol className="relative h-[76px]">
@@ -181,13 +269,7 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
     </ol>
   );
 
-  if (sent === 0) {
-    return (
-      <div className="relative overflow-x-auto">
-        <div className="min-w-[760px]">{labels}</div>
-      </div>
-    );
-  }
+  if (sent === 0) return labels;
 
   const { unit, stops, height } = layout(funnel);
   const follow = (event: PointerEvent) => {
@@ -234,9 +316,8 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
   })();
 
   return (
-    <div className="flex flex-col gap-5">
       <div className="relative overflow-x-auto">
-        <div className="min-w-[760px] pb-1">
+        <div className="min-w-[600px] pb-1">
           {labels}
           {/* The picture; the labels above and the table below have the same numbers for screen readers and keyboards. */}
           <div className="relative" style={{ height }}>
@@ -324,8 +405,14 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
           </div>
         </div>
       </div>
+  );
+}
 
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-1">
+/** Every number in a table, behind "Show the numbers". */
+function FunnelNumbers({ funnel }: { funnel: readonly FunnelStep[] }) {
+  const last = funnel.length - 1;
+  return (
+      <div className="mt-5 flex flex-wrap items-start gap-x-6 gap-y-1">
         <details className="text-meta text-muted">
           <summary className="w-fit cursor-pointer hover:text-ink">Show the numbers</summary>
           <div className="relative overflow-x-auto">
@@ -362,8 +449,7 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
             </table>
           </div>
         </details>
-        <p className="text-meta text-muted">Click a stage to see its applications</p>
+        <p className="text-meta text-muted">Open a stage to see its applications</p>
       </div>
-    </div>
   );
 }
