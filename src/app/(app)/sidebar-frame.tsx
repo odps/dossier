@@ -60,7 +60,8 @@ export function SidebarFrame({
         aria-label="Sidebar"
         data-collapsed={collapsed || undefined}
         className={cn(
-          "group/sidebar sticky top-0 flex h-screen shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto border-r border-line bg-sidebar motion-safe:transition-[width] motion-safe:duration-200",
+          // Below 1024px the tab bar takes its place (mobile-nav.tsx).
+          "group/sidebar sticky top-0 flex h-dvh shrink-0 flex-col self-start overflow-x-hidden overflow-y-auto border-r border-line bg-sidebar max-lg:hidden motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-[var(--ease-out)]",
           collapsed ? "w-[60px]" : "w-[264px]",
         )}
       >

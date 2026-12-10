@@ -49,7 +49,7 @@ export function PostingTab({
   // Instructions hidden for AI tools (Xperia): never followed, but worth knowing about.
   const aimedAtAi = useMemo(() => aiInstructions(posting.text), [posting.text]);
   return (
-    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-10 pt-11 pb-[var(--composer-space,4rem)]">
+    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-[var(--composer-space,4rem)]">
       <section
         aria-labelledby={`${factsHint}-title`}
         aria-describedby={factsHint}

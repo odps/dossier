@@ -152,7 +152,7 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
         <FirstApplication />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-3 px-10 pb-[18px]">
+          <div className="flex flex-wrap items-center gap-3 px-page pb-[18px] max-sm:gap-2.5 max-sm:pb-4">
             <input
               type="search"
               aria-label="Search applications"
@@ -160,10 +160,11 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
               value={query}
               onChange={(event) => search(event.target.value)}
               onKeyDown={(event) => event.key === "Enter" && go({ q: query.trim() }, { replace: true })}
-              className="min-w-[180px] flex-[0_1_260px] rounded-control border border-line-input bg-input px-3 py-2.5 text-sm placeholder:text-muted focus-visible:border-primary focus-visible:outline-offset-0"
+              className="min-w-[180px] flex-[0_1_260px] rounded-control border border-line-input bg-input px-3 py-2.5 text-sm shadow-control placeholder:text-muted focus-visible:border-accent focus-visible:outline-offset-0 max-sm:min-h-11 max-sm:flex-[1_1_100%] max-sm:text-[16px]"
             />
             {/* The sidebar's statuses, as tabs (E29-1). */}
-            <nav aria-label="Statuses" className="flex flex-wrap gap-1.5">
+            {/* One row that scrolls sideways on a phone, edge to edge. */}
+            <nav aria-label="Statuses" className="scrollbar-none flex gap-1.5 max-sm:-mx-[var(--gutter)] max-sm:w-[calc(100%+2*var(--gutter))] max-sm:overflow-x-auto max-sm:px-page sm:flex-wrap">
               <StatusTab href={tabHref(null)} current={!status} label="All" count={tabs.all} />
               {tabs.statuses.map((tab) => (
                 <StatusTab key={tab.status} href={tabHref(tab.status)} current={status === tab.status} label={tab.label} count={tab.count} color={tab.color} />
@@ -180,7 +181,7 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
                 <span className="text-xs opacity-65">{archivedCount}</span>
               </button>
             )}
-            <span className="ml-auto text-meta text-muted">{HINTS[params.view]}</span>
+            <span className="ml-auto text-meta text-muted max-sm:hidden">{HINTS[params.view]}</span>
           </div>
 
           <div className={cn("flex min-h-0 flex-1 flex-col motion-safe:transition-opacity", pending && "opacity-60")} aria-busy={pending || undefined}>
@@ -210,13 +211,13 @@ function StatusTab({ href, current, label, count, color }: { href: string; curre
       href={href}
       aria-current={current ? "page" : undefined}
       className={cn(
-        "flex items-center gap-1.5 rounded-control border px-3 py-2 text-control text-ink no-underline",
-        current ? "border-primary bg-selected font-medium" : "border-line-field bg-card hover:border-line-strong hover:bg-hover",
+        "pressable flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-control text-ink no-underline pointer-coarse:min-h-10",
+        current ? "border-primary bg-primary font-medium text-on-primary hover:text-on-primary" : "border-line-field bg-card hover:border-line-strong hover:bg-hover hover:text-ink",
       )}
     >
       {color && <span aria-hidden="true" className="size-[7px] rounded-full" style={{ background: color }} />}
       {label}
-      <span className="text-xs opacity-65">{count}</span>
+      <span className="text-xs tabular-nums opacity-70">{count}</span>
     </Link>
   );
 }
@@ -224,21 +225,21 @@ function StatusTab({ href, current, label, count, color }: { href: string; curre
 /** When the search or filter leaves nothing to show. */
 function Nothing({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-10 mb-16 rounded-panel border border-line-card bg-card px-5 py-9 text-center text-sm text-muted">{children}</div>
+    <div className="mx-page mb-16 rounded-panel border border-dashed border-line-strong px-5 py-10 text-center text-sm text-pretty text-muted">{children}</div>
   );
 }
 
 /** Before the first application: where to start. */
 function FirstApplication() {
   return (
-    <div className="mx-10 mb-16 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
+    <div className="mx-page mb-16 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-5 py-6 shadow-card sm:px-7 sm:py-7">
       <h2 className="font-serif text-section">Your first application</h2>
       <p className="text-sm text-muted">
         Paste a job posting and I&apos;ll read it, check it against your profile and draft a tailored resume and cover letter. Your
         profile is what everything is built from, so it&apos;s worth filling in first.
       </p>
       <div className="flex flex-wrap items-center gap-4 pt-1">
-        <Link href="/new?fresh=1" className={buttonClassName("primary", "md", "hover:text-on-primary")}>
+        <Link href="/new?fresh=1" className={buttonClassName("accent")}>
           + New application
         </Link>
         <Link href="/profile" className="text-sm text-muted underline underline-offset-2 hover:text-ink">

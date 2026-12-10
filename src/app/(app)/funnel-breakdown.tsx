@@ -34,7 +34,8 @@ export function FunnelBreakdown({ figures }: { figures: Pick<DashboardFigures, "
       {rows.length === 0 ? (
         <p className="text-sm text-muted">Nothing sent in this period yet.</p>
       ) : (
-        <div className="overflow-x-auto">
+        // Focusable, so a keyboard can scroll it when it is wider than a phone (WCAG 2.1.1).
+        <div tabIndex={0} role="region" aria-label="What works, in figures" className="overflow-x-auto rounded-control">
           <table className="w-full text-sm tabular-nums">
             <thead>
               <tr className="text-left text-label text-muted">

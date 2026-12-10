@@ -174,8 +174,8 @@ export function JobsScreen({
           </Link>
         }
       />
-      {arbeitsagenturNote && <ArbeitsagenturNote accepted={false} onAccept={acceptArbeitsagentur} className="mx-10 mb-5 max-w-[760px]" />}
-      <div className="flex flex-col gap-3 px-10 pb-4">
+      {arbeitsagenturNote && <ArbeitsagenturNote accepted={false} onAccept={acceptArbeitsagentur} className="mx-page mb-5 max-w-[760px]" />}
+      <div className="flex flex-col gap-3 px-page pb-4">
         {sources.length > 0 ? (
           <SourceBar
             label="Search"
@@ -330,7 +330,7 @@ function LibraryBar({
     ...searches.flatMap((day) => day.searches.map((search) => ({ value: search.id, label: `${describeSearch(search.query, countryName(search.query.country), search.source)} · ${day.day} ${search.time}` }))),
   ];
   return (
-    <div className="flex flex-col gap-2 border-b border-line px-10">
+    <div className="flex flex-col gap-2 border-b border-line px-page">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <ListingTabs label="Where they stand" current={filters.tab === "archive" ? "archive" : filters.show} tabs={tabs} />
         <div className="flex flex-wrap items-center gap-3 pb-2">
@@ -488,7 +488,7 @@ function PortalsProgress({ portals, onRetry }: { portals: SearchPortal[]; onRetr
 /** Before a portal is on: where to switch one on. The library still shows what earlier searches found. */
 function NoSource() {
   return (
-    <div className="mx-10 mb-7 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
+    <div className="mx-page mb-7 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
       <h2 className="font-serif text-section">Choose where to search</h2>
       <p className="text-sm text-muted">
         Positions searches the job portals you switch on, such as JSearch (LinkedIn, Indeed and more), Adzuna or FreeHire. Switch them on in Settings. Until
@@ -505,7 +505,7 @@ function NoSource() {
 function SearchProblem({ problem, message, onRetry }: { problem: Problem["problem"]; message: string; onRetry: () => void }) {
   const toSettings = problem === "no-key" || problem === "key" || problem === "country" || problem === "changed" || problem === "off";
   return (
-    <div role="alert" className="mx-10 mb-16 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-6">
+    <div role="alert" className="mx-page mb-16 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-6">
       <p className="text-sm">{message}</p>
       {toSettings ? (
         <Link href={SETTINGS_HREF} className={buttonClassName("secondary", "sm")}>

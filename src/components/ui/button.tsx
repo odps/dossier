@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 
 export type ButtonVariant =
   | "primary"
+  | "accent"
   | "secondary"
   | "text"
   | "danger-text"
@@ -12,11 +13,14 @@ export type ButtonVariant =
 export type ButtonSize = "lg" | "md" | "sm";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap motion-safe:transition-colors disabled:cursor-not-allowed aria-disabled:cursor-not-allowed";
+  "pressable inline-flex items-center justify-center gap-2 rounded-control font-medium whitespace-nowrap disabled:cursor-not-allowed aria-disabled:cursor-not-allowed";
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary font-semibold text-on-primary shadow-cta hover:bg-primary-hover disabled:bg-faint aria-disabled:bg-faint",
+    "bg-primary font-semibold text-on-primary shadow-cta hover:bg-primary-hover hover:text-on-primary disabled:bg-faint aria-disabled:bg-faint",
+  // The screen's one big action, in the accent (New application).
+  accent:
+    "bg-accent font-semibold text-on-accent shadow-accent hover:bg-accent-hover hover:text-on-accent disabled:bg-faint disabled:shadow-none aria-disabled:bg-faint",
   secondary:
     "border border-line-control bg-input text-ink shadow-control hover:border-line-strong hover:bg-hover disabled:border-line-field disabled:text-muted aria-disabled:text-muted",
   // Text buttons have no horizontal padding so they line up with the text around them.
@@ -29,9 +33,10 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  lg: "min-h-10 px-4 py-2 text-field",
-  md: "min-h-[34px] px-3 py-1.5 text-sm",
-  sm: "min-h-[30px] px-3 py-1 text-control",
+  // Taller under a finger (pointer-coarse): 44px, or 40px for the small ones.
+  lg: "min-h-10 px-4 py-2 text-field pointer-coarse:min-h-11",
+  md: "min-h-[34px] px-3 py-1.5 text-sm pointer-coarse:min-h-11 pointer-coarse:px-4",
+  sm: "min-h-[30px] px-3 py-1 text-control pointer-coarse:min-h-10",
 };
 
 /** Button styles, for links that look like buttons: `<Link className={buttonClassName()}>`. */

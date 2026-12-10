@@ -26,11 +26,12 @@ export type ApplicationsNav = {
 /** A nav item's look: the current page is a raised chip (E27-3), and keeps its look under the pointer. */
 function itemClassName({ active, collapsed, strong = false }: { active: boolean; collapsed: boolean; strong?: boolean }) {
   return cn(
-    "flex items-center gap-2 rounded-control border px-2.5 py-[6px] text-sm motion-safe:transition-colors",
+    "relative flex items-center gap-2 rounded-control border px-2.5 py-[6px] text-sm motion-safe:transition-colors",
     collapsed && "relative justify-center px-1.5",
     // One or the other: cn() doesn't merge, so both would leave the CSS order to pick.
     active
-      ? "border-line-nav-active bg-nav-active font-medium text-ink shadow-raised"
+      ? // A short accent mark at its left edge, and its icon in the accent.
+        "border-line-nav-active bg-nav-active font-medium text-ink shadow-raised before:absolute before:top-1/2 before:-left-[5px] before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-accent [&>svg]:text-accent-text"
       : cn("border-transparent hover:bg-hover hover:text-ink", strong ? "font-medium text-ink" : "text-muted"),
   );
 }
@@ -96,7 +97,7 @@ function NavItemLink({ item, count }: { item: NavItem; count?: number }) {
       {count ? (
         <span
           className={cn(
-            "ml-auto rounded-full bg-primary px-1.5 text-[11px] leading-[18px] font-semibold text-on-primary",
+            "ml-auto rounded-full bg-accent px-1.5 text-[11px] leading-[18px] font-semibold text-on-accent",
             collapsed && "absolute ml-0 translate-x-2.5 -translate-y-2",
           )}
         >

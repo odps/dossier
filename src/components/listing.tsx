@@ -26,7 +26,7 @@ export const listingSplit = "flex flex-wrap items-start pb-16 lg:min-h-[360px] l
 /** The 600 px list (E32-1), scrolling on its own from `lg`. */
 export const listingList = "relative flex w-full min-w-0 flex-col border-line lg:w-[min(600px,48%)] lg:flex-none lg:overflow-y-auto lg:border-r lg:pb-16";
 /** The preview, scrolling on its own from `lg`. */
-export const listingPreview = "relative flex w-full min-w-0 flex-col gap-5 px-10 py-7 max-lg:order-first lg:w-auto lg:flex-1 lg:overflow-y-auto";
+export const listingPreview = "relative flex w-full min-w-0 flex-col gap-5 px-page py-7 max-lg:order-first lg:w-auto lg:flex-1 lg:overflow-y-auto";
 
 /** Where the list comes from: an icon, its query as chips, a note, Edit and the main action; Edit opens `editor` in place. */
 export function SourceBar({
@@ -74,8 +74,9 @@ export type ListingTab = { key: string; label: string; count: number; href: stri
 /** Underlined tabs with counts; each is a link, so the tab is in the URL. */
 export function ListingTabs({ tabs, current, label }: { tabs: readonly ListingTab[]; current: string; label: string }) {
   return (
-    <nav aria-label={label}>
-      <ul className="flex flex-wrap gap-x-6 gap-y-1">
+    // One row that scrolls sideways on a phone, instead of wrapping into two.
+    <nav aria-label={label} className="min-w-0 max-sm:-mx-[var(--gutter)] max-sm:w-[calc(100%+2*var(--gutter))] max-sm:overflow-x-auto max-sm:px-page max-sm:[scrollbar-width:none]">
+      <ul className="flex gap-x-6 gap-y-1 max-sm:gap-x-5 sm:flex-wrap">
         {tabs.map((tab) => {
           const active = tab.key === current;
           return (
@@ -85,8 +86,8 @@ export function ListingTabs({ tabs, current, label }: { tabs: readonly ListingTa
                 scroll={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "-mb-px inline-flex items-baseline gap-1.5 border-b-2 pt-2 pb-2.5 text-sm",
-                  active ? "border-primary font-medium text-ink" : "border-transparent text-muted hover:text-ink",
+                  "-mb-px inline-flex items-baseline gap-1.5 border-b-2 pt-2 pb-2.5 text-sm whitespace-nowrap motion-safe:transition-colors pointer-coarse:pt-3",
+                  active ? "border-accent font-medium text-ink" : "border-transparent text-muted hover:text-ink",
                 )}
               >
                 {tab.label}{" "}
@@ -103,7 +104,8 @@ export function ListingTabs({ tabs, current, label }: { tabs: readonly ListingTa
 /** The filter icon, then the chips: what narrows the list, never where items stand. */
 export function FilterChips({ children, label = "Filters" }: { children: ReactNode; label?: string }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5">
+    // One row that scrolls sideways on a phone.
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1.5 max-sm:-mx-[var(--gutter)] max-sm:w-[calc(100%+2*var(--gutter))] max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-page max-sm:[scrollbar-width:none] max-sm:[&>*]:shrink-0">
       <ListFilter size={15} aria-hidden="true" className="mr-1 text-muted" />
       {children}
     </div>
@@ -133,7 +135,7 @@ export function FilterChip<T extends string>({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[13px] data-[state=open]:border-primary",
+          "pressable inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[13px] data-[state=open]:border-primary pointer-coarse:min-h-9 pointer-coarse:px-3.5",
           set ? "border-line-strong bg-selected text-ink" : "border-line-control text-muted hover:text-ink data-[state=open]:text-ink",
         )}
       >

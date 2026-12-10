@@ -53,7 +53,7 @@ export function FormFillerScreen({ bookmarkletKey, saved }: { bookmarkletKey: st
         title="Form filler"
         description="Fill application forms on company career sites from your profile: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Personio, Teamtailor, Workday and plain forms in English or Spanish. You check every field and submit the form yourself."
       />
-      <div className="flex max-w-[860px] flex-col gap-6 px-10 pb-[72px]">
+      <div className="flex max-w-[860px] flex-col gap-6 px-page pb-[72px]">
         <Card className="flex flex-col gap-4">
           <h2 className="text-field font-medium">1. Put the bookmarklet in your bookmarks</h2>
           <div className="flex flex-wrap items-center gap-3">

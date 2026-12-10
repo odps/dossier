@@ -56,7 +56,7 @@ const BARS = ["92%", "78%", "44%", "88%", "70%", "60%"];
 /** Where a document will be, until it's written: its page, with the name on it and lines to come. */
 export function WritingPage({ strip, name, waiting }: { strip: ReactNode; name: string; waiting: string }) {
   return (
-    <div className="flex min-w-0 flex-[999_1_480px] flex-col items-center overflow-auto bg-canvas px-10 pt-10 pb-[var(--composer-space,4rem)]">
+    <div className="flex min-w-0 flex-[999_1_480px] flex-col items-center overflow-auto bg-canvas px-page pt-10 pb-[var(--composer-space,4rem)]">
       <div className="flex w-full max-w-[820px] flex-col gap-4">
         {strip}
         <div className="flex flex-col gap-6 bg-white px-[9%] py-[7%] text-[#1f1f1f] shadow-page">

@@ -94,7 +94,7 @@ export function Composer({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 @max-[780px]/page:fixed @max-[780px]/page:bottom-3">
+    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 @max-[780px]/page:fixed @max-[780px]/page:bottom-[calc(var(--chrome-bottom)+8px)]">
       <div className="pointer-events-auto flex w-full max-w-[760px] flex-col gap-2.5">
         {above}
         <section aria-label="Composer" className="flex flex-col gap-2.5 rounded-[16px] border border-line-strong bg-card py-3 pr-3 pl-4 shadow-menu">

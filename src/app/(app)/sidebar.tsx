@@ -74,7 +74,7 @@ export function Sidebar({
           <Link
             href="/new?fresh=1"
             title="New application"
-            className="flex min-h-[34px] items-center gap-1.5 rounded-control bg-primary px-3 text-sm font-semibold text-on-primary shadow-cta hover:bg-primary-hover hover:text-on-primary motion-safe:transition-colors group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-1.5"
+            className="pressable flex min-h-9 items-center gap-1.5 rounded-control bg-accent px-3 text-sm font-semibold text-on-accent shadow-accent hover:bg-accent-hover hover:text-on-accent group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-1.5"
           >
             <Plus size={16} aria-hidden="true" className="shrink-0" />
             {/* Hidden while collapsed, but still the link's name. */}
@@ -102,7 +102,7 @@ export function Sidebar({
         <span
           aria-hidden="true"
           title={userName}
-          className="grid size-[26px] shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-on-primary"
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-primary font-serif text-[13px] text-on-primary"
         >
           {initials(userName)}
         </span>

@@ -23,10 +23,19 @@ function useShortcutLabel(): string {
   );
 }
 
+/** The event that opens Jump to from elsewhere, e.g. the phone's More sheet. */
+const OPEN_EVENT = "dossier:jump-to";
+
+/** Opens Jump to, wherever it's asked from (the sidebar, which holds it, may be hidden on a phone). */
+export function openJumpTo(): void {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
 /**
  * Jump to… (E27-6): the sidebar's search field, which opens a palette for
- * getting anywhere fast. ⌘K or Ctrl+K opens it from any page; the arrow
- * keys move, Enter opens, Esc closes and gives focus back.
+ * getting anywhere fast. ⌘K or Ctrl+K opens it from any page, and
+ * `openJumpTo()` from the phone's More sheet; the arrow keys move, Enter
+ * opens, Esc closes and gives focus back.
  */
 export function JumpTo() {
   const collapsed = useSidebarCollapsed();
@@ -42,8 +51,17 @@ export function JumpTo() {
         setOpen((was) => !was);
       }
     };
+    // Focus goes back to the page after, since what asked (a sheet) is gone by then.
+    const onOpen = () => {
+      returnTo.current = document.getElementById("main");
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, [open]);
 
   const openFrom = (element: HTMLElement) => {
@@ -142,14 +160,14 @@ function JumpDialog({ onClose, onClosed }: { onClose: () => void; onClosed: () =
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] motion-safe:animate-fade-in" />
         <Dialog.Content
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             onClosed();
           }}
-          className="fixed top-[12vh] left-1/2 z-50 flex max-h-[min(560px,76vh)] w-[min(600px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-dialog border border-line-popover bg-card shadow-menu focus:outline-none"
+          className="fixed top-[max(12vh,calc(var(--safe-top)+8px))] left-1/2 z-50 flex max-h-[min(560px,76dvh)] w-[min(600px,calc(100vw-16px))] -translate-x-1/2 flex-col overflow-hidden rounded-dialog border border-line-popover bg-card shadow-menu focus:outline-none motion-safe:animate-toast-in max-sm:top-[calc(var(--safe-top)+8px)]"
         >
           <Dialog.Title className="sr-only">Jump to</Dialog.Title>
           <div className="flex items-center gap-2.5 border-b border-line px-4">
@@ -186,7 +204,7 @@ function JumpDialog({ onClose, onClosed }: { onClose: () => void; onClosed: () =
                       aria-selected={position === active}
                       onMouseMove={() => position !== active && setActive(position)}
                       onClick={() => go(result)}
-                      className={cn("flex cursor-pointer items-baseline gap-3 rounded-control px-3 py-2 text-sm text-ink", position === active && "bg-selected")}
+                      className={cn("flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-sm text-ink max-sm:min-h-11", position === active && "bg-selected")}
                     >
                       <span className="min-w-0 flex-1 truncate">{result.label}</span>
                       {/* Muted text is too faint on a selected row (globals.css): ink there. */}

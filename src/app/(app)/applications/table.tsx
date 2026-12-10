@@ -48,7 +48,8 @@ export function Table({
   const router = useRouter();
   return (
     // Relative, so screen-reader-only text is clipped with the table.
-    <div className="relative mx-10 mb-16 overflow-x-auto rounded-panel border border-line-card bg-card">
+    // Each row a card in a narrow column, with the column heads as a strip of sort buttons (table-cards, globals.css).
+    <div className="table-cards table-cards-sortable relative mx-page mb-16 overflow-x-auto rounded-panel border border-line-card bg-card shadow-card">
       <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-line">
@@ -77,7 +78,7 @@ export function Table({
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="stagger">
           {rows.map((row) => (
             <tr
               key={row.id}
@@ -86,7 +87,7 @@ export function Table({
                 if (!(event.target instanceof Element) || event.target.closest("a, button, select, [role=menu]")) return;
                 router.push(`/applications/${row.id}`);
               }}
-              className="cursor-pointer border-b border-line last:border-b-0 hover:bg-hover"
+              className="cursor-pointer border-b border-line last:border-b-0 hover:bg-hover motion-safe:transition-colors"
             >
               <td className="py-3.5 pr-4 pl-5">
                 <Link href={`/applications/${row.id}`} className="block truncate text-field font-medium text-ink">
@@ -118,8 +119,8 @@ export function Table({
                 {row.match ? <ScoreRing hit={row.match.hit} total={row.match.total} size="sm" /> : <span className="text-muted">Not matched</span>}
               </td>
               <td className="truncate py-3.5 pr-4 text-sm text-muted">{row.location || "Not given"}</td>
-              <td className="py-3.5 pr-4 text-sm text-muted">{row.sent ?? "Not sent"}</td>
-              <td className="py-3.5 pr-4 text-sm text-muted">{row.updated}</td>
+              <td data-label={row.sent ? "Sent" : undefined} className="py-3.5 pr-4 text-sm text-muted">{row.sent ?? "Not sent"}</td>
+              <td data-label="Updated" className="py-3.5 pr-4 text-sm text-muted">{row.updated}</td>
               <td className="py-3.5 pr-3 text-right">
                 <RowMenu row={row} onMove={(to) => onMove(row, to)} />
               </td>

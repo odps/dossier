@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
 /*
- * Design tokens, taken from the prototype (design/Dossier.dc.html).
+ * Design tokens (docs/design-system.md), grown from the prototype
+ * (design/Dossier.dc.html): warm paper neutrals, ink for text and primary
+ * actions, one vivid cobalt accent, a fluid type scale and layered surfaces.
  * Each token below becomes a Tailwind utility, e.g. --color-muted → text-muted,
  * --radius-card → rounded-card, --text-title → text-title.
  */
@@ -14,12 +16,12 @@
    */
 
   /* Surfaces: a beige shell, like the sidebar, around the screen's panel. */
-  --color-paper: light-dark(#eeebe4, #1a1917); /* shell around the panel, side columns, disabled fields */
-  --color-sidebar: light-dark(#eeebe4, #1a1917);
-  --color-surface: light-dark(#f4f2ed, #22201d); /* the panel each screen sits in */
-  --color-card: light-dark(#fbfaf7, #2a2825);
-  --color-canvas: light-dark(#e8e5de, #141311); /* behind document previews */
-  --color-input: light-dark(#ffffff, #1e1c1a); /* inputs */
+  --color-paper: light-dark(#eeebe4, #131210); /* shell around the panel, side columns, disabled fields */
+  --color-sidebar: light-dark(#eeebe4, #131210);
+  --color-surface: light-dark(#f6f4ef, #1b1a18); /* the panel each screen sits in */
+  --color-card: light-dark(#fdfcf9, #232220);
+  --color-canvas: light-dark(#e8e5de, #0f0e0d); /* behind document previews */
+  --color-input: light-dark(#ffffff, #1e1d1b); /* inputs */
 
   /* Text */
   --color-ink: light-dark(#1d1c1a, #f0ede7);
@@ -39,10 +41,21 @@
   --color-on-primary: light-dark(#fbfaf7, #1d1c1a);
   --color-primary-text: light-dark(#1d1c1a, #f0ede7);
   /* Focus rings: 3:1 against every surface. */
-  --color-focus: light-dark(#1d1c1a, #f0ede7);
+  --color-focus: light-dark(oklch(0.5 0.2 264), oklch(0.76 0.13 264));
+
+  /* The accent: one vivid cobalt, used sparingly — the main call to action
+     (New application), what's current in the navigation, links, focus rings,
+     switches and selection. accent and on-accent are 5:1 or more in both
+     schemes; accent-text is for text on the page or on accent-soft. */
+  --color-accent: light-dark(oklch(0.52 0.2 264), oklch(0.76 0.13 264));
+  --color-accent-hover: light-dark(oklch(0.46 0.2 264), oklch(0.82 0.11 264));
+  --color-on-accent: light-dark(#ffffff, oklch(0.2 0.05 264));
+  --color-accent-text: light-dark(oklch(0.47 0.19 264), oklch(0.8 0.11 264));
+  --color-accent-soft: light-dark(oklch(0.94 0.035 264), oklch(0.76 0.13 264 / 0.16));
+  --color-accent-line: light-dark(oklch(0.52 0.2 264 / 0.3), oklch(0.76 0.13 264 / 0.35));
 
   /* Toasts and tooltips: a dark chip, a little raised in the dark scheme. */
-  --color-inverse: light-dark(#222222, #3b3834);
+  --color-inverse: light-dark(#1f1e1c, #3b3834);
   --color-on-inverse: light-dark(#fbfaf7, #f0ede7);
   --color-on-inverse-muted: light-dark(rgb(251 250 247 / 0.78), rgb(240 237 231 / 0.82));
   /* The project's notices, on that dark chip in both schemes. */
@@ -60,14 +73,14 @@
   --color-line-strong: light-dark(rgb(29 28 26 / 0.2), rgb(240 237 231 / 0.24)); /* upcoming steps */
 
   /* Links that act inside a panel, such as a gap's "Add to profile" (E30-3): 4.5:1 on cards and the surface. */
-  --color-link: light-dark(oklch(0.47 0.12 250), oklch(0.74 0.09 250));
+  --color-link: light-dark(oklch(0.47 0.19 264), oklch(0.8 0.11 264));
 
   /* Tints for hover, selection and tracks */
   --color-hover: light-dark(rgb(29 28 26 / 0.05), rgb(240 237 231 / 0.07));
   --color-selected: light-dark(rgb(29 28 26 / 0.07), rgb(240 237 231 / 0.1));
   /* The sidebar's current page: a raised card in the light scheme, a lighter chip with a line in the dark one. */
-  --color-nav-active: light-dark(#fbfaf7, #2f2d29);
-  --color-line-nav-active: light-dark(transparent, rgb(240 237 231 / 0.1));
+  --color-nav-active: light-dark(#fdfcf9, #2a2926);
+  --color-line-nav-active: light-dark(rgb(29 28 26 / 0.06), rgb(240 237 231 / 0.1));
   --color-track: light-dark(rgb(29 28 26 / 0.06), rgb(240 237 231 / 0.08));
   --color-toggle-off: light-dark(rgb(29 28 26 / 0.5), rgb(240 237 231 / 0.42)); /* 3:1, like text fields */
 
@@ -104,14 +117,21 @@
   --color-status-no-response: light-dark(#b9b3a9, #6a655d);
 
   /* Radii */
-  --radius-control: 8px; /* buttons, inputs, nav items */
-  --radius-toast: 12px;
-  --radius-card: 12px;
-  --radius-panel: 12px; /* large cards and panels */
-  --radius-dialog: 16px;
+  --radius-control: 9px; /* buttons, inputs, nav items */
+  --radius-toast: 14px;
+  --radius-card: 14px;
+  --radius-panel: 16px; /* large cards and panels */
+  --radius-dialog: 20px;
+  --radius-sheet: 24px; /* bottom sheets on phones */
 
   /* Shadows: warm in the light scheme, deeper in the dark one, where a faint one wouldn't show. */
   --shadow-page: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 40px light-dark(rgb(40 35 25 / 0.1), rgb(0 0 0 / 0.5));
+  /* Cards: a hairline of light on top and a soft, wide shadow under them, so they sit just above the surface. */
+  --shadow-card: 0 1px 1px light-dark(rgb(40 35 25 / 0.04), rgb(0 0 0 / 0.25)), 0 6px 20px -10px light-dark(rgb(40 35 25 / 0.14), rgb(0 0 0 / 0.55));
+  --shadow-card-hover: 0 1px 2px light-dark(rgb(40 35 25 / 0.06), rgb(0 0 0 / 0.3)), 0 14px 32px -12px light-dark(rgb(40 35 25 / 0.22), rgb(0 0 0 / 0.65));
+  /* The phone's tab bar, lifted off the page. */
+  --shadow-bar: 0 -1px 0 light-dark(rgb(29 28 26 / 0.06), rgb(240 237 231 / 0.06)), 0 -8px 24px -12px light-dark(rgb(40 35 25 / 0.18), rgb(0 0 0 / 0.6));
+  --shadow-accent: 0 1px 2px light-dark(oklch(0.4 0.15 264 / 0.25), rgb(0 0 0 / 0.4)), 0 8px 20px -8px light-dark(oklch(0.52 0.2 264 / 0.55), oklch(0.76 0.13 264 / 0.35));
   --shadow-dialog: 0 8px 32px light-dark(rgb(40 35 25 / 0.16), rgb(0 0 0 / 0.5));
   --shadow-raised: 0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.5)); /* selected segment */
   --shadow-control: 0 1px 3px light-dark(rgb(40 35 25 / 0.08), rgb(0 0 0 / 0.3)); /* fields and secondary buttons */
@@ -121,8 +141,9 @@
   --shadow-toolbar: 0 4px 14px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.5));
   --shadow-toast: 0 8px 32px light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.55));
 
-  /* Type scale. Sizes follow the prototype; text-xs (12px) and text-sm
-     (14px) keep Tailwind's defaults. */
+  /* Type scale. Small sizes follow the prototype; text-xs (12px) and text-sm
+     (14px) keep Tailwind's defaults. The serif headings are fluid: they grow
+     with the window from a phone's 390px to a desktop's 1440px. */
   --text-label: 12.5px; /* field labels, hints */
   --text-label--line-height: 1.45;
   --text-meta: 13px; /* secondary lines, "Saved just now" */
@@ -133,14 +154,22 @@
   --text-field--line-height: 1.4;
   --text-lead: 15px; /* page introductions */
   --text-lead--line-height: 1.55;
-  --text-section: 24px; /* section titles (serif) */
+  --text-section: clamp(1.25rem, 1.1rem + 0.55vw, 1.5rem); /* section titles (serif), 20 → 24px */
   --text-section--line-height: 1.2;
   --text-section--letter-spacing: -0.01em;
   --text-section--font-weight: 500;
-  --text-title: 40px; /* page titles (serif) */
-  --text-title--line-height: 1.1;
-  --text-title--letter-spacing: -0.015em;
+  --text-title: clamp(1.75rem, 1.2rem + 2.1vw, 2.625rem); /* page titles (serif), 28 → 42px */
+  --text-title--line-height: 1.08;
+  --text-title--letter-spacing: -0.02em;
   --text-title--font-weight: 400;
+  --text-display: clamp(2.25rem, 1.35rem + 3.6vw, 4rem); /* the dashboard's greeting (serif), 36 → 64px */
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 400;
+  --text-eyebrow: 11.5px; /* small caps labels above a section */
+  --text-eyebrow--line-height: 1.3;
+  --text-eyebrow--letter-spacing: 0.08em;
+  --text-eyebrow--font-weight: 600;
 
   /* Motion. Use with motion-safe: so reduced-motion users don't get it. */
   --animate-toast-in: toast-in 160ms ease-out;
@@ -150,6 +179,56 @@
   --animate-skeleton-in: skeleton-in 200ms ease-out 150ms both;
   /* Today's note, word by word (#523); each word's delay is set inline. */
   --animate-write: write 420ms ease-out both;
+  /* A screen arriving (template.tsx), a sheet sliding up, a list's items one after another. */
+  --animate-page-in: page-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-sheet-up: sheet-up 280ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  --animate-fade-in: fade-in 200ms ease-out;
+  --animate-rise-in: rise-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  /* Menus grow from where they open (Radix's transform origin). */
+  --animate-menu-in: menu-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
 
   @keyframes toast-in {
     from {
@@ -206,6 +285,22 @@
      sets native controls (date pickers, selects, scrollbars) to match. */
   :root {
     color-scheme: light dark;
+    /*
+     * The shell's measures (docs/design-system.md). Below 1024px (lg) the
+     * sidebar gives way to a tab bar along the bottom (mobile-nav.tsx), so
+     * the window loses its height at the bottom instead of the shell's 8px.
+     */
+    --gutter: clamp(16px, 3.4vw, 40px); /* a screen's side padding: px-page */
+    --tabbar-height: 64px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --chrome-bottom: calc(var(--tabbar-height) + var(--safe-bottom));
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (width >= 64rem) {
+    :root {
+      --chrome-bottom: 9px;
+    }
   }
   :root[data-theme="light"] {
     color-scheme: light;
@@ -226,9 +321,18 @@
     scrollbar-color: color-mix(in srgb, var(--color-ink) 36%, transparent) transparent;
   }
 
-  /* Jumps to an anchor or a focused field stop below the page bar (97px, 119px on an application, with the 8px above it), not under it. */
+  /* Jumps to an anchor or a focused field stop below the page bar (97px, 119px on an application, with the 8px above it), not under it;
+     on a phone the bar is shorter, and the tab bar covers the bottom. */
   html {
     scroll-padding-top: 128px;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  @media (width < 64rem) {
+    html {
+      scroll-padding-top: 96px;
+      scroll-padding-bottom: calc(var(--chrome-bottom) + 16px);
+    }
   }
 
   body {
@@ -236,6 +340,16 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 14px;
+    text-rendering: optimizeLegibility;
+    font-kerning: normal;
+  }
+
+  /* Headings: kerned, with ligatures, and balanced lines. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    font-variant-ligatures: common-ligatures;
   }
 
   a {
@@ -250,9 +364,14 @@
     opacity: 1;
   }
 
-  /* A visible keyboard focus ring on every control (WCAG 2.2 AA), in ink
-     (light in the dark scheme); the 2px gap keeps it apart from buttons in
-     the same colour. */
+  ::selection {
+    background: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
+
+  /* A visible keyboard focus ring on every control (WCAG 2.2 AA), in the
+     accent, 3:1 or more on every surface; the 2px gap keeps it apart from
+     the control itself. */
   :focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
@@ -262,11 +381,233 @@
   [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
+
+  /* Native checkboxes, radios and progress bars in the accent. */
+  input[type="checkbox"],
+  input[type="radio"],
+  progress {
+    accent-color: var(--color-accent);
+  }
+
+  /* Changing the scheme cross-fades the page where the browser can (theme-toggle.tsx). */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 280ms;
+  }
+
+  /* Belt and braces: whatever a screen animates, reduced motion stops it. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      animation-delay: 0ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
 }
 
-/* The height of the screen's panel, page bar included (the window less the
-   panel's bottom border and the shell's 8px margin under it), for screens
-   that keep to the window. */
+/* The height of the screen's panel, page bar included, for screens that keep
+   to the window: the window less the panel's bottom border and the shell's
+   8px margin under it, or on a phone less the tab bar. */
 @utility h-panel {
-  height: calc(100dvh - 9px);
+  height: calc(100dvh - var(--chrome-bottom));
+}
+
+/* The page bar on a phone: a soft shadow fades in as the page scrolls under
+   it, where the browser has scroll-driven animations; without them, none. */
+@utility bar-raise {
+  @media (width < 64rem) {
+    @supports (animation-timeline: scroll()) {
+      animation: bar-raise linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 48px;
+    }
+  }
+}
+@keyframes bar-raise {
+  to {
+    box-shadow:
+      0 1px 0 var(--color-line),
+      0 10px 24px -18px light-dark(rgb(40 35 25 / 0.35), rgb(0 0 0 / 0.8));
+  }
+}
+
+/* A screen's side padding and margin: 16px on a phone, growing to 40px. */
+@utility px-page {
+  padding-inline: var(--gutter);
+}
+@utility mx-page {
+  margin-inline: var(--gutter);
+}
+
+/* Room for the tab bar under a screen's last content on a phone. */
+@utility pb-chrome {
+  padding-bottom: var(--chrome-bottom);
+}
+
+/* A list whose items rise in one after another, capped so a long list
+   doesn't keep anyone waiting. */
+@utility stagger {
+  & > * {
+    animation: var(--animate-rise-in);
+  }
+  @supports (animation-delay: calc(sibling-index() * 1ms)) {
+    & > * {
+      animation-delay: calc((min(sibling-index(), 12) - 1) * 35ms);
+    }
+  }
+}
+
+/* No scrollbar on a strip that scrolls sideways (tabs, chips), where the
+   cut-off item already says there's more. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Skeleton blocks: a slow band of light passing over (animate-shimmer). */
+@utility shimmer {
+  background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--color-card) 75%, transparent) 50%, transparent 70%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Pressable: a small give under the finger or the pointer. */
+@utility pressable {
+  transition-property: transform, translate, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+}
+
+/*
+ * Dialogs become bottom sheets on a phone: full width, from the bottom edge,
+ * up to below the top's safe area, with room for the home indicator and a
+ * grabber on top. Unlayered, so it wins over the dialog's centring utilities.
+ */
+@media (width < 40rem) {
+  .sheet {
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    translate: none !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: calc(100dvh - var(--safe-top) - 24px) !important;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0 !important;
+    border-bottom-width: 0 !important;
+    padding-bottom: calc(var(--safe-bottom) + 20px) !important;
+    overflow-y: auto;
+  }
+  .sheet::before {
+    content: "";
+    display: block;
+    flex: none;
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    margin: -10px auto 6px;
+    border-radius: 999px;
+    background: var(--color-line-strong);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet[data-state="open"] {
+      animation: var(--animate-sheet-up);
+    }
+  }
+}
+
+/*
+ * Tables whose rows become cards in a narrow column (the applications'
+ * lists): the first cell (what the row is) across the top, the last (its
+ * menu) in the top corner, the rest flowing under them, each with its
+ * column's name where the cell carries data-label. A sortable table keeps
+ * its column heads as a strip of sort buttons. Unlayered, so it wins over
+ * the table's own utilities; the table's semantics stay as they are.
+ */
+.table-cards {
+  container: table-cards / inline-size;
+}
+@container table-cards (width < 760px) {
+  .table-cards table {
+    display: block;
+    min-width: 0;
+    table-layout: auto;
+  }
+  .table-cards thead,
+  .table-cards tbody,
+  .table-cards tfoot {
+    display: block;
+  }
+  .table-cards thead tr {
+    display: flex;
+    row-gap: 0;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    padding: 0 16px;
+  }
+  .table-cards thead th {
+    display: block;
+    width: auto;
+    flex: none;
+    padding: 11px 0;
+    white-space: nowrap;
+  }
+  .table-cards thead th:last-child {
+    display: none;
+  }
+  .table-cards:not(.table-cards-sortable) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-cards :is(tbody, tfoot) tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 14px 16px;
+  }
+  .table-cards :is(tbody, tfoot) :is(td, th) {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .table-cards :is(tbody, tfoot) tr > :first-child {
+    flex: 1 0 100%;
+    padding-right: 44px;
+  }
+  /* The row's menu in its top corner; a plain table has none. */
+  .table-cards:not(.table-cards-plain) tbody tr > td:last-child {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+  }
+  .table-cards.table-cards-plain tr > :first-child {
+    padding-right: 0;
+  }
+  .table-cards td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
 }

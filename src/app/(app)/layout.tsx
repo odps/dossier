@@ -36,6 +36,7 @@ import { askForUsagePing, notePageLoad, USAGE_PING_HOST } from "@/lib/usage-ping
 import { appVersion } from "@/lib/version";
 
 import { AnnouncementNotice } from "./announcement-notice";
+import { MobileNav } from "./mobile-nav";
 import { Sidebar } from "./sidebar";
 import { UsagePingDialog } from "./usage-ping-dialog";
 
@@ -77,6 +78,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     loadSidebarProfiles(),
   ]);
   const statusCounts = new Map(byStatus.map((group) => [group.status, group._count._all]));
+  const counts = { ...(waiting > 0 ? { "/inbox": waiting } : {}), ...(agent > 0 ? { "/agent": agent } : {}) };
+  const colorScheme = parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value);
 
   return (
     <div className="flex min-h-screen">
@@ -93,28 +96,30 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         desktop={isDesktopApp()}
         collapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)}
         applicationCollapsed={parseApplicationSidebarCollapsed(jar.get(APPLICATION_SIDEBAR_COOKIE)?.value)}
-        counts={{ ...(waiting > 0 ? { "/inbox": waiting } : {}), ...(agent > 0 ? { "/agent": agent } : {}) }}
+        counts={counts}
         applications={{
           total: [...statusCounts.values()].reduce((sum, count) => sum + count, 0),
           statuses: sidebarStatuses(statusCounts),
           open: parseOpen(jar.get(STATUSES_COOKIE)?.value),
         }}
         profiles={{ profiles, openId: settings.openProfileId ?? "", expanded: parseOpen(jar.get(PROFILES_COOKIE)?.value) }}
-        colorScheme={parseColorScheme(jar.get(COLOR_SCHEME_COOKIE)?.value)}
+        colorScheme={colorScheme}
       />
-      {/* The screen sits in a white panel inset from the shell. Each screen
-          starts with its page bar (PageHeader or PageBar), which draws the
-          panel's top edge and stays in view. */}
-      <div className="flex min-w-0 flex-1 flex-col bg-paper px-2 pb-2">
+      {/* The screen sits in a panel inset from the shell. Each screen starts
+          with its page bar (PageHeader or PageBar), which draws the panel's
+          top edge and stays in view. Below 1024px the panel fills the window
+          and the tab bar takes the sidebar's place, at the bottom. */}
+      <div className="flex min-w-0 flex-1 flex-col bg-surface pb-chrome lg:bg-paper lg:px-2 lg:pb-2">
         <main
           id="main"
           tabIndex={-1}
-          className="relative flex min-w-0 flex-1 flex-col rounded-b-panel border border-t-0 border-line-card bg-surface focus:outline-none"
+          className="relative flex min-w-0 flex-1 flex-col bg-surface focus:outline-none lg:rounded-b-panel lg:border lg:border-t-0 lg:border-line-card"
         >
           {/* The portals the user added, known to every screen (E23-3). */}
           <PortalRegistry portals={installed.map((portal) => portalInfo(portal.config))}>{children}</PortalRegistry>
         </main>
       </div>
+      <MobileNav userName={userName} version={appVersion} desktop={isDesktopApp()} colorScheme={colorScheme} counts={counts} />
       {/* A new notice starts over, once the one before was dismissed. */}
       {announcement && <AnnouncementNotice key={announcement.id} announcement={announcement} />}
       {/* Asked once, until answered (#172); nothing is sent before a yes. It waits while the setup guide is open. */}

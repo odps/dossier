@@ -42,10 +42,16 @@ export function ThemeToggle({ serverScheme }: { serverScheme?: ColorScheme }) {
   const label = next === "dark" ? "Dark mode" : "Light mode";
   const Icon = next === "dark" ? Moon : Sun;
 
-  const toggle = () => {
+  const apply = () => {
     document.documentElement.dataset.theme = next;
     rememberPreference(COLOR_SCHEME_COOKIE, next);
     listeners.forEach((listener) => listener());
+  };
+  // A cross-fade between the schemes where the browser has view transitions, unless motion is reduced.
+  const toggle = () => {
+    if (typeof document.startViewTransition === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.startViewTransition(apply);
+    } else apply();
   };
 
   return (
@@ -54,7 +60,7 @@ export function ThemeToggle({ serverScheme }: { serverScheme?: ColorScheme }) {
       onClick={toggle}
       title={collapsed ? label : undefined}
       className={cn(
-        "flex w-full items-center gap-1.5 rounded-control px-3 py-1.5 text-left text-sm font-medium text-muted hover:bg-hover hover:text-ink motion-safe:transition-colors",
+        "flex w-full items-center gap-1.5 rounded-control px-3 py-1.5 text-left text-sm font-medium text-muted hover:bg-hover hover:text-ink motion-safe:transition-colors pointer-coarse:min-h-11",
         collapsed && "justify-center px-1.5",
       )}
     >

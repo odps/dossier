@@ -26,7 +26,7 @@ export function ConversationTab({
   after?: ReactNode;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-10 pt-11 pb-[var(--composer-space,4rem)]">
+    <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-[var(--composer-space,4rem)]">
       <div className="flex w-full max-w-[680px] flex-wrap justify-between gap-x-3 gap-y-1 text-meta text-muted">
         <span>Conversation</span>
         <span>{reading ? "From your Gmail · checked every few minutes" : "Reading replies is off in Settings → Google"}</span>

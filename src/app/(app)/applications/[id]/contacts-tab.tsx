@@ -70,7 +70,7 @@ export function ContactsTab({
   const unlinked = tracking.others.filter((contact) => !linked.has(contact.id));
 
   return (
-    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-10 pt-11 pb-16">
+    <div className="@container flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-page pt-11 pb-16">
       <div className="flex w-full max-w-[720px] flex-wrap justify-between gap-x-3 gap-y-1 text-meta text-muted">
         <span>Contacts and referrals</span>
         <span>Their notes stay private; a message to them uses only name, title and company</span>

@@ -25,7 +25,8 @@ const DOTS: Record<SectionTone, { className: string; label: string }> = {
  */
 function SettingsNav({ section, status }: { section: SettingsPage; status: SettingsStatus }) {
   return (
-    <nav aria-label="Settings sections" className="flex w-full flex-col gap-4 lg:w-[300px] lg:flex-none">
+    // On a phone a section has the screen to itself: its breadcrumb leads back to the overview, which lists them all. From a tablet up, the list sits beside it.
+    <nav aria-label="Settings sections" className="flex w-full flex-col gap-4 max-md:hidden md:w-[232px] md:flex-none lg:w-[300px]">
       <Link
         href={settingsSectionHref("overview")}
         aria-current={section === "overview" ? "page" : undefined}
@@ -81,9 +82,9 @@ export function SettingsScreen({ section, status, aside, children }: { section: 
         actions={<SavedIndicator status={saves.status} savedAt={saves.savedAt} />}
       />
       {section === "overview" ? (
-        <div className="px-10 pb-20">{children}</div>
+        <div className="px-page pb-20">{children}</div>
       ) : (
-        <div className="flex flex-wrap items-start gap-x-10 gap-y-8 px-10 pb-20 lg:flex-nowrap">
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-8 px-page pb-20 md:flex-nowrap lg:gap-x-10">
           <SettingsNav section={section} status={status} />
           {/* The column on the right sits beside the section only where both have room; below that, under it. */}
           <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-10 gap-y-8 min-[1500px]:flex-nowrap">

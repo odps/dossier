@@ -51,11 +51,11 @@ export function DailyNote({ initial }: { initial: DailyNoteValue }) {
   const noneLeft = note?.rewritesLeft === 0;
 
   return (
-    <section aria-label="Today's note" aria-busy={!note || pending || undefined} className="-mx-12 flex items-start gap-6 border-b border-line px-12 pb-6">
+    <section aria-label="Today's note" aria-busy={!note || pending || undefined} className="-mx-[var(--gutter)] flex items-start gap-3 border-b border-line px-page pb-5 lg:-mx-12 lg:gap-6 lg:px-12 lg:pb-6">
       <figure className="flex min-w-0 flex-1 flex-col gap-2">
         <blockquote
           className={cn(
-            "origin-left -rotate-[0.4deg] font-hand text-[30px] leading-[1.3] text-pretty text-note motion-safe:transition-opacity",
+            "origin-left -rotate-[0.4deg] font-hand text-[clamp(23px,1.1rem+1.1vw,30px)] leading-[1.3] text-pretty text-note motion-safe:transition-opacity",
             (!note || pending) && "opacity-50",
           )}
         >

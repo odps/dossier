@@ -23,7 +23,12 @@ export function Greeting({ name, serverPeriod }: { name: string; serverPeriod: D
   return (
     <>
       Good {period}
-      {name && `, ${name}`}
+      {/* The name set in the serif's italic, as an editorial flourish. */}
+      {name && (
+        <>
+          , <em className="italic">{name}</em>
+        </>
+      )}
     </>
   );
 }

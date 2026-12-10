@@ -22,7 +22,7 @@ export function Checkbox({ label, hint, error, id, className, ...props }: Checkb
         <input
           type="checkbox"
           {...field.controlProps}
-          className="m-0 size-4 shrink-0 cursor-[inherit] accent-primary"
+          className="m-0 size-4 shrink-0 cursor-[inherit] accent-accent pointer-coarse:size-5"
           {...props}
         />
         {label}

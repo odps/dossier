@@ -77,7 +77,7 @@ export function PeriodFilter({
 }) {
   return (
     <PeriodProvider period={period} path={path} remember={remember}>
-      <div className="flex flex-wrap items-center gap-3 px-10 pb-5">
+      <div className="flex flex-wrap items-center gap-3 px-page pb-5">
         <span id="period-label" className="text-meta text-muted">
           Showing
         </span>

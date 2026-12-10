@@ -1,10 +1,12 @@
 "use client";
 
+import { Inbox as InboxIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { formatWhen, KIND_LABELS } from "@/components/email/conversation";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -73,7 +75,7 @@ export function InboxScreen({
           )
         }
       />
-      <div className="flex max-w-[860px] flex-col gap-5 px-10 pb-[72px]">
+      <div className="flex max-w-[860px] flex-col gap-5 px-page pb-[72px]">
         {connected && !aiReady && (
           // #358: said once for the page, not only when a mail is opened.
           <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-pretty text-warning">
@@ -84,7 +86,15 @@ export function InboxScreen({
           </p>
         )}
         {empty ? (
-          <p className={`${card} py-6! text-sm text-muted`}>{connected ? "Nothing yet. Replies to your applications will show up here." : "Nothing here yet."}</p>
+          connected ? (
+            <EmptyState icon={InboxIcon} title="Nothing yet.">
+              Replies to your applications will show up here, each linked to its application.
+            </EmptyState>
+          ) : (
+            <EmptyState icon={InboxIcon} title="Nothing here yet.">
+              Once Gmail is connected, employers&apos; replies land here, sorted into what needs an answer and what&apos;s just news.
+            </EmptyState>
+          )
         ) : (
           <>
             <Section title="Needs an answer" count={inbox.waiting.length} empty="All answered. Nice.">

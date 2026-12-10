@@ -50,8 +50,8 @@ export function SettingsOverview({ status }: { status: SettingsStatus }) {
       )}
       {SETTINGS_GROUPS.map((group) => (
         <section key={group.label} aria-label={group.label} className="flex flex-col gap-2.5">
-          <h2 className="text-label text-muted">{group.label}</h2>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 min-[1500px]:grid-cols-4">
+          <h2 className="text-eyebrow text-muted uppercase">{group.label}</h2>
+          <ul className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 min-[1500px]:grid-cols-4">
             {group.sections.map((id) => {
               const stands = status[id];
               const Icon = ICONS[id];
@@ -60,7 +60,7 @@ export function SettingsOverview({ status }: { status: SettingsStatus }) {
                   <Link
                     href={settingsSectionHref(id)}
                     className={cn(
-                      "flex w-full flex-col gap-1.5 rounded-[12px] border bg-card px-[18px] py-4 text-ink hover:bg-hover hover:text-ink",
+                      "pressable flex w-full flex-col gap-1.5 rounded-card border bg-card px-[18px] py-4 text-ink shadow-card hover:text-ink hover:shadow-card-hover motion-safe:hover:-translate-y-px",
                       stands.tone === "look" ? "border-warning-line" : "border-line-card",
                     )}
                   >

@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
 export type CardProps = ComponentProps<"div"> & {
-  /** `default` is the prototype's 28px; `none` leaves spacing to the content. */
+  /** `default` is the prototype's 28px (20px on a phone); `none` leaves spacing to the content. */
   padding?: "default" | "none";
 };
 
@@ -12,8 +12,8 @@ export function Card({ padding = "default", className, ...props }: CardProps) {
   return (
     <div
       className={cn(
-        "rounded-panel border border-line-card bg-card",
-        padding === "default" && "p-7",
+        "min-w-0 rounded-panel border border-line-card bg-card shadow-card",
+        padding === "default" && "p-5 sm:p-7",
         className,
       )}
       {...props}
