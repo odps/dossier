@@ -78,7 +78,7 @@ export function Table({
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="stagger">
           {rows.map((row) => (
             <tr
               key={row.id}

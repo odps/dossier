@@ -185,6 +185,15 @@
   --animate-fade-in: fade-in 200ms ease-out;
   --animate-rise-in: rise-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   --animate-shimmer: shimmer 1.6s linear infinite;
+  /* Menus grow from where they open (Radix's transform origin). */
+  --animate-menu-in: menu-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
 
   @keyframes page-in {
     from {
@@ -533,7 +542,7 @@
 .table-cards {
   container: table-cards / inline-size;
 }
-@container table-cards (width < 640px) {
+@container table-cards (width < 760px) {
   .table-cards table {
     display: block;
     min-width: 0;
@@ -546,9 +555,9 @@
   }
   .table-cards thead tr {
     display: flex;
-    gap: 18px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    row-gap: 0;
+    flex-wrap: wrap;
+    column-gap: 18px;
     padding: 0 16px;
   }
   .table-cards thead th {

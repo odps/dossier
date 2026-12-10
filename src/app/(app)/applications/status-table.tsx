@@ -102,7 +102,7 @@ export function StatusTable({ status, rows, onMove }: { status: ColumnStatus; ro
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="stagger">
           {ordered.map((row) => {
             const action = rowAction(row, "list");
             return (

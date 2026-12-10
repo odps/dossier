@@ -67,7 +67,8 @@ Fluid sizes use `clamp()` between a phone's 390px and a desktop's 1440px. Headin
 - `--chrome-bottom` is what the shell takes at the bottom (the tab bar and the home indicator on a phone, 9px on a desktop); `h-panel` and `pb-chrome` use it.
 - Safe-area insets (`--safe-top`, `--safe-bottom`) keep the installed app clear of the notch and the home indicator.
 - Components that live in columns of different widths use container queries (`@container`, `@min-[…]:`), not the window's breakpoints.
-- Tables turn into cards in narrow containers; the board scrolls sideways a lane at a time (scroll snap).
+- Tables turn into cards in containers under 760px (`table-cards` in `globals.css`: the first cell on top, the row's menu in the corner, the other cells named by their `data-label`; `table-cards-sortable` keeps the column heads as a strip of sort buttons, `table-cards-plain` has no menu). The board scrolls sideways a lane at a time (scroll snap).
+- Strips that would wrap into several rows on a phone (status tabs, filter chips, page bar actions, underline tabs) keep to one row and scroll sideways.
 - Nothing may overflow sideways at 360px: long words break, tables and strips scroll inside themselves.
 
 ## Components
@@ -78,7 +79,8 @@ Fluid sizes use `clamp()` between a phone's 390px and a desktop's 1440px. Headin
 - **Tabs** (`ui/tabs.tsx`): underline, segmented and pills; underline tabs scroll sideways on a phone instead of wrapping.
 - **Dialogs**: Radix; centred on wider screens, and bottom sheets on a phone (the `sheet` class), with a grabber, room for the home indicator and focus returned to what opened them.
 - **Toasts** (`toast.tsx`): one at a time, above the tab bar on a phone.
-- **Empty states**: say what the screen is for and offer the one action that fills it.
+- **Menus** (`ui/dropdown-menu.tsx`): Radix, growing from where they open (`animate-menu-in`), 44px items to the touch.
+- **Empty states** (`empty-state.tsx`): an icon in an accent tile, what will be here, how it gets filled, and the one action that starts it.
 - **Skeletons** (`screen-skeleton.tsx`): the screen's shape with a slow shimmer, shown after a short pause.
 - **Jump to** (`jump/jump-to.tsx`): Ctrl K or ⌘K, or More → Jump to on a phone.
 
@@ -90,6 +92,8 @@ Fluid sizes use `clamp()` between a phone's 390px and a desktop's 1440px. Headin
 | `animate-rise-in` + `stagger` | A list's items, one after another (capped at 12) |
 | `animate-sheet-up` | Sheets |
 | `animate-fade-in` | Overlays |
+| `animate-menu-in` | Menus |
+| `bar-raise` | The phone's page bar gains a hairline and shadow as the page scrolls under it (scroll-driven) |
 | `animate-shimmer` | Skeletons |
 | `pressable` | Press feedback |
 

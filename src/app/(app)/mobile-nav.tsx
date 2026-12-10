@@ -4,7 +4,7 @@ import { BriefcaseBusiness, House, LayoutGrid, LogOut, Plus, Search, X, type Luc
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { signOut } from "@/lib/auth/actions";
 import { cn } from "@/lib/cn";
@@ -58,6 +58,7 @@ export function MobileNav({
 }) {
   const pathname = usePathname() ?? "/";
   const [open, setOpen] = useState(false);
+  const jumping = useRef(false);
   const moreCount = MORE.reduce((sum, item) => sum + (counts[item.href] ?? 0), 0);
   const moreCurrent = MORE.some((item) => isCurrent(item, pathname));
   const creating = pathname === "/new" || pathname.startsWith("/new/");
@@ -103,15 +104,23 @@ export function MobileNav({
                 <Dialog.Overlay className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] motion-safe:animate-fade-in" />
                 <Dialog.Content
                   aria-describedby={undefined}
+                  // Jump to opens once the sheet has closed, so the sheet's focus return doesn't take its field's focus.
+                  onCloseAutoFocus={(event) => {
+                    if (!jumping.current) return;
+                    jumping.current = false;
+                    event.preventDefault();
+                    openJumpTo();
+                  }}
                   className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[calc(100dvh-var(--safe-top)-24px)] w-full max-w-[640px] flex-col overflow-y-auto rounded-t-sheet border border-b-0 border-line-popover bg-surface px-4 pt-3 pb-[calc(var(--safe-bottom)+16px)] shadow-menu focus:outline-none motion-safe:animate-sheet-up"
                 >
                   <div aria-hidden="true" className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-line-strong" />
+                  <Dialog.Title className="sr-only">More</Dialog.Title>
                   <div className="flex items-center gap-3 px-1 pb-4">
                     <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary font-serif text-[17px] text-on-primary">
                       {initials(userName)}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <Dialog.Title className="truncate text-field font-medium">{userName}</Dialog.Title>
+                      <span className="truncate text-field font-medium">{userName}</span>
                       <span className="truncate text-meta text-muted">
                         {desktop ? "On this computer" : "Self-hosted"} · v{version}
                       </span>
@@ -125,8 +134,8 @@ export function MobileNav({
                   <button
                     type="button"
                     onClick={() => {
+                      jumping.current = true;
                       setOpen(false);
-                      openJumpTo();
                     }}
                     className="pressable mb-4 flex min-h-12 items-center gap-3 rounded-control border border-line-card bg-card px-4 text-field text-muted shadow-control hover:text-ink"
                   >
@@ -153,7 +162,7 @@ export function MobileNav({
                             )}
                           >
                             <Icon size={20} aria-hidden="true" className={current ? "text-accent-text" : "text-muted"} />
-                            <span className="leading-tight">{item.label}</span>
+                            <span className="leading-tight">{item.label}</span>{" "}
                             {count > 0 && (
                               <span className="absolute top-2.5 right-2.5 min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] leading-5 font-semibold text-on-accent">
                                 {count}
