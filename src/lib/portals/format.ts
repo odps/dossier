@@ -21,12 +21,27 @@ const LOCAL_HOST = /(^|\.)(localhost|local|internal|lan|home\.arpa)\.?$/i;
 /** Dotted IPv4 (the host pattern already refuses IPv6, which has colons). */
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
-/** A host name a config may reach: a public DNS name, never an IP address or a local name. */
+/**
+ * A host name a config may reach: a public DNS name, never an IP address or a
+ * local name. "*.teamtailor.com" (Xperia fork) is any name under that one, for
+ * an applicant system that gives each company a name of its own
+ * (acme.teamtailor.com): never a bare top-level domain.
+ */
 const hostSchema = z
   .string()
   .max(253)
-  .regex(/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/, "A host is a lower-case DNS name, such as api.example.com.")
+  .regex(/^(?=.{1,253}$)(\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/, "A host is a lower-case DNS name, such as api.example.com.")
   .refine((host) => !IPV4.test(host) && !LOCAL_HOST.test(host), "A host must be on the public internet, not an IP address or a local name.");
+
+/** Whether a config's hosts let it reach `hostname`: listed, or under a "*." one (Xperia fork). */
+export function hostAllowed(hosts: Iterable<string>, hostname: string): boolean {
+  const name = hostname.toLowerCase();
+  for (const host of hosts) {
+    if (host === name) return true;
+    if (host.startsWith("*.") && name.endsWith(host.slice(1)) && name.length > host.length - 1) return true;
+  }
+  return false;
+}
 
 const httpsUrl = z.url({ protocol: /^https$/, error: "Use an https:// address." }).max(2000);
 
@@ -60,6 +75,7 @@ export type ValueSpec =
       where?: Record<string, string | number | boolean | null>;
       clean?: "html" | "htmlText" | "markdown";
       split?: string;
+      part?: number;
       squash?: boolean;
       lower?: boolean;
       upper?: boolean;
@@ -104,6 +120,11 @@ const valueSpecSchema: z.ZodType<ValueSpec> = z.lazy(() =>
       clean: z.enum(["html", "htmlText", "markdown"]).optional(),
       /** The part before this text: "Hamburg • via Stepstone" with "•". */
       split: z.string().min(1).max(10).optional(),
+      /**
+       * Which part `split` keeps (Xperia fork): the first unless it says; -1
+       * for the last ("Role - Company - Madrid": 1 for the company, -1 for the place).
+       */
+      part: z.number().int().min(-5).max(5).optional(),
       /** Runs of spaces and line breaks as one space. */
       squash: z.boolean().optional(),
       lower: z.boolean().optional(),
@@ -183,6 +204,10 @@ const requestSchema = {
   url: templateSchema,
   headers: z.record(z.string().min(1).max(100), templateSchema).default({}),
   params: z.array(paramSchema).max(30).default([]),
+  /** GET, or POST with `body` (Xperia fork, for Jooble's API). */
+  method: z.enum(["GET", "POST"]).default("GET"),
+  /** A POST's body: a JSON object of text, each entry like a parameter (left out when empty or its `when` fails). */
+  body: z.array(paramSchema).max(30).default([]),
 };
 
 const searchSchema = z.strictObject({
@@ -207,6 +232,12 @@ const searchSchema = z.strictObject({
    * as its terms ask: one download an hour, four a day), up to a day.
    */
   keepMinutes: z.number().int().min(0).max(1440).default(0),
+  /**
+   * For an official gazette's feed, whose titles name the place ("… del
+   * Ayuntamiento de Foios (Valencia/València) …"): the local filter looks for
+   * the search's place in the title too (Xperia fork, BOE).
+   */
+  placeInTitle: z.boolean().default(false),
   /** Asks once for each entry of a list field, `atOnce` at a time, with the entry as {each}; the answers are one page. */
   each: z.strictObject({ field: z.string().max(40), atOnce: z.number().int().min(1).max(8).default(4) }).optional(),
   posting: postingSpecSchema.optional(),
@@ -288,12 +319,13 @@ export const portalConfigSchema = z
      * fields ("{fields.clientId}", "{fields.secret}"), as InfoJobs asks: sent
      * as an Authorization header, so a key only ever goes to the config's hosts.
      */
-    basicAuth: z.strictObject({ user: templateSchema, password: templateSchema }).optional(),
+    basicAuth: z.strictObject({ user: templateSchema, password: templateSchema.optional() }).optional(),
     /** When used-up searches come back: "this month", "today". */
     quota: z.strictObject({ period: z.string().min(1).max(40) }).nullable().default(null),
     /** Shown with its postings, as its terms ask: text, linked to `link` or to its own site for the posting's country (`localHosts`, "www.adzuna.*"). */
     credit: z
-      .strictObject({ text: z.string().min(1).max(60), link: httpsUrl.optional(), localHosts: z.string().regex(/^[a-z0-9.*-]+$/).max(100).optional() })
+      // Up to 80 (Xperia fork): "Fuente de los datos: Agencia Estatal Boletín Oficial del Estado", as the BOE asks.
+      .strictObject({ text: z.string().min(1).max(80), link: httpsUrl.optional(), localHosts: z.string().regex(/^[a-z0-9.*-]+$/).max(100).optional() })
       .nullable()
       .default(null),
     /** A note the user must accept before it's searched. */
@@ -316,11 +348,11 @@ export const portalConfigSchema = z
     test: z.strictObject({ keywords: z.string().min(1).max(100), place: z.string().max(100).default(""), country: z.string().regex(/^[a-z]{2}$/) }),
   })
   .superRefine((config, issue) => {
-    const listed = new Set(config.hosts);
     const reached = [config.base, ...config.fields.flatMap((field) => (field.type === "choice" ? field.options.map((option) => option.base) : []))];
     for (const address of reached) {
-      if (address && !listed.has(new URL(address).hostname)) issue.addIssue({ code: "custom", message: `${new URL(address).hostname} isn't in hosts.`, path: ["hosts"] });
+      if (address && !hostAllowed(config.hosts, new URL(address).hostname)) issue.addIssue({ code: "custom", message: `${new URL(address).hostname} isn't in hosts.`, path: ["hosts"] });
     }
+    if (config.search.method === "GET" && config.search.body.length > 0) issue.addIssue({ code: "custom", message: "Only a POST has a body.", path: ["search", "body"] });
     if (config.kind !== "jobposting" && !config.search.items) issue.addIssue({ code: "custom", message: "Say where the list of postings is.", path: ["search", "items"] });
     if (config.search.each) {
       if (config.fields.find((field) => field.name === config.search.each!.field)?.type !== "list") issue.addIssue({ code: "custom", message: `${config.search.each.field} isn't a list field.`, path: ["search", "each", "field"] });
@@ -354,26 +386,29 @@ function specTemplates(spec: ValueSpec | undefined, path: (string | number)[]): 
   ];
 }
 
+type Params = readonly { value: string; when?: string | string[] }[];
 type Shape = {
-  basicAuth?: { user: string; password: string };
+  basicAuth?: { user: string; password?: string };
   fields: readonly ({ name: string; type: string; options?: readonly { headers?: Record<string, string> }[] })[];
   postingPage: string | null;
-  search: { url: string; headers: Record<string, string>; params: readonly { value: string; when?: string | string[] }[]; posting?: Record<string, unknown> };
-  details: { type: string; url?: string; headers?: Record<string, string>; params?: readonly { value: string; when?: string | string[] }[]; description?: ValueSpec };
+  search: { url: string; headers: Record<string, string>; params: Params; body?: Params; posting?: Record<string, unknown> };
+  details: { type: string; url?: string; headers?: Record<string, string>; params?: Params; body?: Params; description?: ValueSpec };
 };
 
 /** Every template in a config, with where it is. */
 function templatesIn(config: Shape): Located<{ template: string }>[] {
-  const request = (part: { url?: string; headers?: Record<string, string>; params?: readonly { value: string }[] }, at: string[]) => [
+  const request = (part: { url?: string; headers?: Record<string, string>; params?: Params; body?: Params }, at: string[]) => [
     ...(part.url ? [{ template: part.url, path: [...at, "url"] }] : []),
     ...Object.entries(part.headers ?? {}).map(([name, template]) => ({ template, path: [...at, "headers", name] })),
     ...(part.params ?? []).map((param, index) => ({ template: param.value, path: [...at, "params", index, "value"] })),
+    ...(part.body ?? []).map((param, index) => ({ template: param.value, path: [...at, "body", index, "value"] })),
   ];
   return [
     ...request(config.search, ["search"]),
     ...request(config.details, ["details"]),
     ...(config.postingPage ? [{ template: config.postingPage, path: ["postingPage"] }] : []),
-    ...(config.basicAuth ? [{ template: config.basicAuth.user, path: ["basicAuth", "user"] }, { template: config.basicAuth.password, path: ["basicAuth", "password"] }] : []),
+    ...(config.basicAuth ? [{ template: config.basicAuth.user, path: ["basicAuth", "user"] }] : []),
+    ...(config.basicAuth?.password ? [{ template: config.basicAuth.password, path: ["basicAuth", "password"] }] : []),
     ...config.fields.flatMap((field, index) =>
       (field.options ?? []).flatMap((option, which) => Object.entries(option.headers ?? {}).map(([name, template]) => ({ template, path: ["fields", index, "options", which, "headers", name] }))),
     ),
@@ -388,9 +423,9 @@ function templatesIn(config: Shape): Located<{ template: string }>[] {
 
 /** Every condition in a config, with where it is. */
 function conditionsIn(config: Shape): Located<{ condition: string }>[] {
-  const of = (params: readonly { when?: string | string[] }[] | undefined, at: string) =>
-    (params ?? []).flatMap((param, index) => (param.when === undefined ? [] : (typeof param.when === "string" ? [param.when] : param.when).map((condition) => ({ condition, path: [at, "params", index, "when"] }))));
-  return [...of(config.search.params, "search"), ...of(config.details.params, "details")];
+  const of = (params: Params | undefined, at: string, list = "params") =>
+    (params ?? []).flatMap((param, index) => (param.when === undefined ? [] : (typeof param.when === "string" ? [param.when] : param.when).map((condition) => ({ condition, path: [at, list, index, "when"] }))));
+  return [...of(config.search.params, "search"), ...of(config.details.params, "details"), ...of(config.search.body, "search", "body"), ...of(config.details.body, "details", "body")];
 }
 
 export type PortalConfig = z.output<typeof portalConfigSchema>;

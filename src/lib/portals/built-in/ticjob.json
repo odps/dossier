@@ -1,0 +1,91 @@
+{
+  "format": 1,
+  "id": "TICJOB",
+  "name": "Ticjob",
+  "version": "1.0.0",
+  "description": "Spanish IT jobs from Ticjob, through the RSS feed its search page offers for each search, for your own use. Searched by keyword; the place is matched on your server.",
+  "tag": "Spain · tech · free, no key",
+  "termsUrl": "https://ticjob.es/esp/condiciones",
+  "countries": [
+    "es"
+  ],
+  "kinds": [
+    "tech"
+  ],
+  "radius": false,
+  "hosts": [
+    "ticjob.es"
+  ],
+  "base": "https://ticjob.es/esp",
+  "credit": {
+    "text": "Jobs from ticjob.es",
+    "link": "https://ticjob.es"
+  },
+  "minGapSeconds": 2,
+  "kind": "feed",
+  "search": {
+    "url": "{base}/rss",
+    "params": [
+      {
+        "name": "keywords",
+        "value": "{keywords}"
+      },
+      {
+        "name": "keywords_options",
+        "value": "AND"
+      },
+      {
+        "name": "numResult",
+        "value": "50"
+      }
+    ],
+    "localFilter": true,
+    "items": "rss.channel.item",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": {
+        "first": [
+          "guid",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "split": " - ",
+        "squash": true
+      },
+      "company": {
+        "path": "title",
+        "split": " - ",
+        "part": -2,
+        "squash": true
+      },
+      "place": {
+        "path": "title",
+        "split": " - ",
+        "part": -1,
+        "squash": true
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "squash": true
+      },
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "desarrollador",
+    "country": "es"
+  }
+}

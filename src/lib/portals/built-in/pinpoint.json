@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "id": "PINPOINT",
+  "name": "Pinpoint",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Pinpoint, read from the jobs JSON endpoint Pinpoint documents for listing them elsewhere, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://developers.pinpointhq.com/docs/jobs-json-endpoint",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "*.pinpointhq.com"
+  ],
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Companies",
+      "help": "A company's name on Pinpoint, as in acme.pinpointhq.com, one a line.",
+      "max": 25
+    }
+  ],
+  "maxMegabytes": 20,
+  "kind": "json",
+  "search": {
+    "url": "https://{each}.pinpointhq.com/postings.json",
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "keepMinutes": 30,
+    "localFilter": true,
+    "items": "data",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "id",
+      "title": "title",
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "first": [
+          {
+            "join": [
+              "location.city",
+              "location.province"
+            ],
+            "with": ", "
+          },
+          "location.name"
+        ]
+      },
+      "remote": {
+        "path": "workplace_type",
+        "map": {
+          "remote": true,
+          "hybrid": false,
+          "onsite": false
+        }
+      },
+      "salary": {
+        "min": "compensation_minimum",
+        "max": "compensation_maximum",
+        "currency": "compensation_currency",
+        "period": "compensation_frequency",
+        "periods": {
+          "year": "a year",
+          "annually": "a year",
+          "month": "a month",
+          "hour": "an hour"
+        }
+      },
+      "url": {
+        "path": "url",
+        "link": true
+      },
+      "description": {
+        "join": [
+          {
+            "path": "description",
+            "clean": "htmlText"
+          },
+          {
+            "path": "key_responsibilities",
+            "clean": "htmlText"
+          },
+          {
+            "path": "skills_knowledge_expertise",
+            "clean": "htmlText"
+          },
+          {
+            "path": "benefits",
+            "clean": "htmlText"
+          }
+        ],
+        "with": "\n\n"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "gb"
+  }
+}

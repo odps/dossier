@@ -44,6 +44,38 @@ describe("the built-in portals", () => {
     expect(attributionHref("FREEHIRE", "https://freehire.me/x")).toBeNull();
   });
 
+  it("add every other allowed source, each crediting its portal as its terms ask (docs/portales-es.md)", () => {
+    const credits = Object.fromEntries(BUILT_IN_PORTALS.map((config) => [config.id, config.credit?.text ?? null]));
+    expect(credits).toMatchObject({
+      JOOBLE: "Jobs by Jooble",
+      CAREERJET: "Jobs by Careerjet",
+      TICJOB: "Jobs from ticjob.es",
+      BOE: "Fuente de los datos: Agencia Estatal Boletín Oficial del Estado",
+      FOURDAYWEEK: "Jobs from 4 Day Week",
+      HIMALAYAS: "Jobs from Himalayas",
+      REMOTIVE: "Jobs from Remotive",
+      REMOTEOK: "Jobs from Remote OK",
+      WEWORKREMOTELY: "Jobs from We Work Remotely",
+      WORKINGNOMADS: "Jobs from Working Nomads",
+      REMOTEFIRSTJOBS: "Jobs from Remote First Jobs",
+      JOBICY: "Jobs from Jobicy",
+      JOBSPRESSO: "Jobs from Jobspresso",
+    });
+    // Keys go only where the portal's documentation says: Jooble's in its path, Careerjet's as basic access.
+    const config = (id: string) => BUILT_IN_PORTALS.find((entry) => entry.id === id)!;
+    expect(config("JOOBLE")).toMatchObject({ hosts: ["jooble.org"], search: { url: "{base}/{fields.key}", method: "POST" } });
+    expect(config("CAREERJET")).toMatchObject({ hosts: ["search.api.careerjet.net"], basicAuth: { user: "{fields.key}" } });
+    // Remotive's robots.txt keeps robots off /api/: its RSS feed instead.
+    expect(config("REMOTIVE").search.url).toBe("{base}/remote-jobs/feed");
+    // A company's own name on its vendor, and nothing else.
+    expect(config("TEAMTAILOR").hosts).toEqual(["*.teamtailor.com"]);
+    expect(config("PERSONIO").hosts).toEqual(["*.jobs.personio.de"]);
+    expect(config("PINPOINT").hosts).toEqual(["*.pinpointhq.com"]);
+    // Nothing reads Tecnoempleo, LinkedIn, Indeed or Glassdoor: their alerts and links instead.
+    const reached = BUILT_IN_PORTALS.flatMap((entry) => entry.hosts).join(" ");
+    expect(reached).not.toMatch(/tecnoempleo|linkedin|indeed|glassdoor|infoempleo|talent\.com|smartrecruiters|landing\.jobs|domestika|welcometothejungle/);
+  });
+
   it("link a BA posting to its own page on arbeitsagentur.de", () => {
     expect(postingPage({ source: "ARBEITSAGENTUR", externalId: "10000-123/X" })).toBe("https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-123%2FX");
     expect(postingPage({ source: "JSEARCH", externalId: "a" })).toBeNull();

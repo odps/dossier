@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "JOBSPRESSO",
+  "name": "Jobspresso",
+  "version": "1.0.0",
+  "description": "Hand-picked remote jobs from Jobspresso's public RSS feed, for your own use: the newest postings, matched to your search on your server.",
+  "tag": "Remote · free, no key · newest postings only",
+  "termsUrl": "https://jobspresso.co/terms-and-conditions/",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": [
+    "jobspresso.co"
+  ],
+  "base": "https://jobspresso.co",
+  "credit": {
+    "text": "Jobs from Jobspresso",
+    "link": "https://jobspresso.co"
+  },
+  "kind": "feed",
+  "search": {
+    "url": "{base}/feed/job_feed/",
+    "keepMinutes": 60,
+    "localFilter": true,
+    "items": "rss.channel.item",
+    "posting": {
+      "id": {
+        "first": [
+          "guid",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "clean": "html"
+      },
+      "company": {
+        "path": "dc:creator",
+        "clean": "html",
+        "split": "⚲",
+        "squash": true
+      },
+      "place": {
+        "path": "dc:creator",
+        "clean": "html",
+        "split": "⚲",
+        "part": 1,
+        "squash": true
+      },
+      "remote": {
+        "value": true
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "first": [
+          {
+            "path": "content:encoded",
+            "clean": "htmlText"
+          },
+          {
+            "path": "description",
+            "clean": "htmlText"
+          }
+        ]
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "developer",
+    "country": "us"
+  }
+}

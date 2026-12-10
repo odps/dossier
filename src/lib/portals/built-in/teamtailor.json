@@ -1,0 +1,96 @@
+{
+  "format": 1,
+  "id": "TEAMTAILOR",
+  "name": "Teamtailor",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Teamtailor, read from the public RSS feed of each careers site, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://support.teamtailor.com/en/articles/11171756-rss-feed-how-to-guide",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "*.teamtailor.com"
+  ],
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Companies",
+      "help": "A company's name on Teamtailor, as in acme.teamtailor.com, one a line.",
+      "max": 25
+    }
+  ],
+  "maxMegabytes": 20,
+  "kind": "feed",
+  "search": {
+    "url": "https://{each}.teamtailor.com/jobs.rss",
+    "params": [
+      {
+        "name": "per_page",
+        "value": "100"
+      }
+    ],
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "keepMinutes": 30,
+    "localFilter": true,
+    "items": "rss.channel.item",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": {
+        "first": [
+          "guid",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "squash": true
+      },
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "each": "tt:locations.tt:location",
+        "take": "tt:city",
+        "unique": true,
+        "with": "; "
+      },
+      "remote": {
+        "path": "remoteStatus",
+        "map": {
+          "fully": true,
+          "remote": true,
+          "hybrid": false,
+          "none": false,
+          "temporary": false
+        }
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "se"
+  }
+}

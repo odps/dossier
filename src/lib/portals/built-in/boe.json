@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "id": "BOE",
+  "name": "BOE · Oposiciones y concursos",
+  "version": "1.0.0",
+  "description": "Public-sector jobs in Spain: the calls in today's Boletín Oficial del Estado, section II.B (oposiciones y concursos), from its open RSS feed. Local councils publish theirs there too, with the province in the title.",
+  "tag": "Spain · public sector · free, no key · today's issue only",
+  "termsUrl": "https://www.boe.es/informacion/aviso_legal/index.php",
+  "countries": [
+    "es"
+  ],
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "www.boe.es"
+  ],
+  "base": "https://www.boe.es",
+  "credit": {
+    "text": "Fuente de los datos: Agencia Estatal Boletín Oficial del Estado",
+    "link": "https://www.boe.es"
+  },
+  "kind": "feed",
+  "search": {
+    "url": "{base}/rss/boe.php",
+    "params": [
+      {
+        "name": "s",
+        "value": "2B"
+      }
+    ],
+    "keepMinutes": 60,
+    "localFilter": true,
+    "placeInTitle": true,
+    "items": "rss.channel.item",
+    "posting": {
+      "id": "link",
+      "title": {
+        "path": "title",
+        "squash": true
+      },
+      "company": {
+        "path": "category.1",
+        "squash": true
+      },
+      "place": {
+        "value": "España"
+      },
+      "remote": {
+        "value": false
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "squash": true
+      },
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "page"
+  },
+  "test": {
+    "keywords": "resolución",
+    "country": "es"
+  }
+}

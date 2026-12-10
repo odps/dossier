@@ -61,6 +61,8 @@ export type ReadMail = {
   date: Date;
   /** The text body; from HTML when there's no text part. */
   text: string;
+  /** The HTML body as sent, or "" without one: for reading job alerts' links (Xperia fork). Never stored. */
+  html: string;
 };
 
 const header = (part: GmailPart, name: string) =>
@@ -76,15 +78,26 @@ function findPart(part: GmailPart, type: string): GmailPart | null {
   return null;
 }
 
-const decodeBody = (data: string) => Buffer.from(data, "base64url").toString("utf8");
+/** A part's body as text, in the charset its Content-Type names (Latin-1 job alerts; Xperia fork), UTF-8 otherwise. */
+function decodeBody(part: GmailPart): string {
+  const bytes = Buffer.from(part.body!.data!, "base64url");
+  const charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(header(part, "Content-Type"))?.[1];
+  if (!charset || /^utf-?8$/i.test(charset)) return bytes.toString("utf8");
+  try {
+    return new TextDecoder(charset).decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
 
 /** A message from the API's answer. */
 function readMessage(json: unknown): ReadMail {
   const message = messageSchema.parse(json);
   const { payload } = message;
   const plain = findPart(payload, "text/plain");
-  const html = plain ? null : findPart(payload, "text/html");
-  const text = plain ? decodeBody(plain.body!.data!) : html ? htmlToText(decodeBody(html.body!.data!)) : message.snippet;
+  const htmlPart = findPart(payload, "text/html");
+  const html = htmlPart ? decodeBody(htmlPart) : "";
+  const text = plain ? decodeBody(plain) : htmlPart ? htmlToText(html) : message.snippet;
   const dateHeader = header(payload, "Date");
   const date = message.internalDate ? new Date(Number(message.internalDate)) : new Date(dateHeader);
   return {
@@ -98,6 +111,7 @@ function readMessage(json: unknown): ReadMail {
     references: header(payload, "References"),
     date: Number.isNaN(date.getTime()) ? new Date() : date,
     text,
+    html,
   };
 }
 

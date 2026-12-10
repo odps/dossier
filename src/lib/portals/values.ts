@@ -127,7 +127,7 @@ function shaped(input: Value, spec: Exclude<ValueSpec, string>, { tables }: Read
     if (spec.clean === "html") value = plainText(value);
     else if (spec.clean === "htmlText") value = htmlToText(/^\s*&lt;/.test(value) ? decodeEntities(value) : value);
     else if (spec.clean === "markdown") value = fromMarkdown(value);
-    if (spec.split) value = value.split(spec.split)[0];
+    if (spec.split) value = value.split(spec.split).at(spec.part ?? 0) ?? "";
     if (spec.squash) value = value.replace(/\s+/g, " ").trim();
     if (spec.lower) value = value.toLowerCase();
     if (spec.upper) value = value.toUpperCase();

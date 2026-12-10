@@ -1,0 +1,145 @@
+{
+  "format": 1,
+  "id": "CAREERJET",
+  "name": "Careerjet (Opcionempleo)",
+  "version": "1.0.0",
+  "description": "Careerjet's job index for Spain, the one Opcionempleo shows, through its official API: only with a publisher key Careerjet gave you for this use, from the IP address you registered. It shares the start of each posting.",
+  "tag": "Spain · publisher key from Careerjet · needs a fixed public IP",
+  "termsUrl": "https://www.careerjet.com/partners/api/terms-and-conditions",
+  "keyUrl": "https://www.careerjet.com/partners/api",
+  "countries": [
+    "es"
+  ],
+  "kinds": [
+    "any"
+  ],
+  "radius": true,
+  "hosts": [
+    "search.api.careerjet.net"
+  ],
+  "base": "https://search.api.careerjet.net/v4",
+  "fields": [
+    {
+      "name": "key",
+      "type": "secret",
+      "label": "API key"
+    },
+    {
+      "name": "userIp",
+      "type": "text",
+      "label": "Public IP address",
+      "help": "This server's public IP address, the one you gave Careerjet: its API asks for it with every search."
+    }
+  ],
+  "basicAuth": {
+    "user": "{fields.key}"
+  },
+  "credit": {
+    "text": "Jobs by Careerjet",
+    "link": "https://www.opcionempleo.com"
+  },
+  "kind": "json",
+  "search": {
+    "url": "{base}/query",
+    "params": [
+      {
+        "name": "locale_code",
+        "value": "es_ES"
+      },
+      {
+        "name": "keywords",
+        "value": "{keywords}",
+        "when": "!remoteOnly"
+      },
+      {
+        "name": "keywords",
+        "value": "{keywords} teletrabajo",
+        "when": "remoteOnly"
+      },
+      {
+        "name": "location",
+        "value": "{place}",
+        "when": "place"
+      },
+      {
+        "name": "radius",
+        "value": "{radiusKm}",
+        "when": [
+          "place",
+          "radiusKm"
+        ]
+      },
+      {
+        "name": "sort",
+        "value": "date",
+        "when": "sort=date"
+      },
+      {
+        "name": "page_size",
+        "value": "{size}"
+      },
+      {
+        "name": "offset",
+        "value": "{offset}"
+      },
+      {
+        "name": "user_ip",
+        "value": "{fields.userIp}"
+      },
+      {
+        "name": "user_agent",
+        "value": "Mozilla/5.0 (compatible; Dossier self-hosted job tracker)"
+      }
+    ],
+    "paging": {
+      "type": "offset",
+      "size": 50,
+      "total": "hits",
+      "max": 500
+    },
+    "items": "jobs",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "url",
+      "title": {
+        "path": "title",
+        "clean": "html"
+      },
+      "company": {
+        "path": "company",
+        "clean": "html"
+      },
+      "place": {
+        "path": "locations",
+        "clean": "html"
+      },
+      "salary": {
+        "text": "salary",
+        "min": "salary_min",
+        "max": "salary_max",
+        "currency": "salary_currency_code"
+      },
+      "postedAt": {
+        "path": "date",
+        "as": "iso"
+      },
+      "url": {
+        "path": "url",
+        "link": true
+      },
+      "via": "site",
+      "description": {
+        "path": "description",
+        "clean": "html"
+      },
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "desarrollador",
+    "country": "es"
+  }
+}

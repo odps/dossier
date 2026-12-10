@@ -6,6 +6,9 @@ import { action, ActionError } from "@/lib/action";
 import { moveBack, removeArchived } from "@/lib/archive";
 import { isAiUsable } from "@/lib/ai/config";
 import { handOffFoundPosting, handsOffToClaude } from "@/lib/connector/handoff";
+import { companyKey } from "@/lib/dedupe";
+import { parseAlert, pastedAlert } from "@/lib/job-alerts/parse";
+import { postingFromAlert } from "@/lib/job-alerts/source";
 import { loadJobSearchConfig, portalSetup, savePortals } from "@/lib/job-search/config";
 import { fullText } from "@/lib/job-search/find";
 import { foundPostingSchema, LIBRARY_SHOWS, LIBRARY_SORTS, POSTED_WITHIN, searchQuerySchema, sourceIdSchema } from "@/lib/job-search/search";
@@ -16,6 +19,7 @@ import { libraryIds, listLibrary, markAllSeen, markSeen, splitPosting } from "@/
 import { COVERS } from "@/lib/posting-coverage";
 import { removeSearch, retryPortal, runSearch, showMoreFor } from "@/lib/posting-searches";
 import { dismissPosting, savePosting, storePosting, unmarkPosting } from "@/lib/postings";
+import { prisma } from "@/lib/prisma";
 import { scoringProblem } from "@/lib/scoring";
 import { loadScoringConfig } from "@/lib/scoring/config";
 
@@ -175,3 +179,20 @@ export const startScoringPosting = action(
     return { jobId: unfinished?.id ?? (await startJob(scorePostingJob, { posting, profiles }, { key })) };
   },
 );
+
+/**
+ * "Add from an alert email" (Xperia fork): the jobs in a job alert the user
+ * pasted (its text, its HTML, or its source from the mail app), each into
+ * Positions as new, from the portal it came through. Nothing is fetched.
+ */
+export const importAlertEmail = action(z.object({ pasted: z.string().trim().min(1, "Paste an alert email first.").max(500_000) }), async ({ pasted }) => {
+  const jobs = parseAlert(pastedAlert(pasted));
+  if (jobs.length === 0) throw new ActionError("No jobs found in it. Paste the whole email, or its source (“Show original” in Gmail), with its links.");
+  const now = new Date();
+  for (const job of jobs) {
+    const found = postingFromAlert(job, now);
+    const stored = await storePosting(found);
+    await prisma.posting.update({ where: { id: stored.id }, data: { matchCompany: companyKey(found.company) } });
+  }
+  return { added: jobs.length };
+});

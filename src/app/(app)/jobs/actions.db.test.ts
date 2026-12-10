@@ -6,10 +6,12 @@ import { EMPTY_QUERY, type FoundPosting } from "@/lib/job-search/search";
 import { encryptSecret, JOB_SOURCE_KEY, TYPESAFE_KEY } from "@/lib/secrets";
 import { saveSettings } from "@/lib/settings-data";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
+import { tecnoempleoAlert } from "@/test/job-alert-fixtures";
 import { jsearchV2LastPage } from "@/test/job-search-fixtures";
 
 import {
   dismissFoundPosting,
+  importAlertEmail,
   loadFullText,
   removeJobSearch,
   restorePosting,
@@ -163,5 +165,18 @@ describe("Score (#208)", () => {
     await saveSettings({ typesafeKeyEnc: encryptSecret(TYPESAFE_KEY, "ts_secret") });
     expect(await startScoringPosting({ posting })).toEqual({ ok: true, data: { jobId: "score-job" } });
     expect(startJob).toHaveBeenLastCalledWith(expect.objectContaining({ type: "posting-score" }), { posting }, { key: "posting-score:JSEARCH:job-1" });
+  });
+});
+
+describe("Add the jobs in an alert email (Xperia fork)", () => {
+  it("adds each job of a pasted alert to Positions as new, once, from the portal it came through", async () => {
+    expect(await importAlertEmail({ pasted: tecnoempleoAlert.html })).toEqual({ ok: true, data: { added: 2 } });
+    expect(await importAlertEmail({ pasted: tecnoempleoAlert.html })).toEqual({ ok: true, data: { added: 2 } });
+    const rows = await prisma().posting.findMany({ orderBy: { externalId: "asc" } });
+    expect(rows.map((row) => [row.source, row.externalId, row.title, row.company, row.via, row.seenAt, row.matchCompany !== ""])).toEqual([
+      ["EMAIL_ALERTS", "tecnoempleo:0f1e2d3c4b5a69788796", "Ingeniero DevOps", "Albufera", "Tecnoempleo", null, true],
+      ["EMAIL_ALERTS", "tecnoempleo:a1b2c3d4e5f6a7b8c9d0", "Desarrollador Java Spring", "Naranjo Software", "Tecnoempleo", null, true],
+    ]);
+    expect(await importAlertEmail({ pasted: "Hola, ¿qué tal?" })).toMatchObject({ ok: false, error: expect.stringContaining("No jobs found") });
   });
 });

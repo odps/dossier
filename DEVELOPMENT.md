@@ -201,7 +201,35 @@ Positions (`/jobs`) searches every portal switched on in Settings → Job search
 
 ### Portal configs
 
-Every portal is a config, read by one engine in `src/lib/portals` (E22): the built-ins are `src/lib/portals/built-in/*.json`. This fork bundles eight: JSearch, Adzuna, InfoJobs, FreeHire, the Bundesagentur für Arbeit, and the catalog's Greenhouse, Lever and Ashby for companies' own boards. InfoJobs (Spain, official API) is the fork's own config: it needs the user's client ID and secret from InfoJobs Developer, sent as HTTP basic access (`basicAuth`), and looks around the city through the `|slug` filter ("València" → "valencia"). Adzuna asks for "remote", "remoto" or "teletrabajo" in Spain (`what_or`), and for the newest first when a search says (`sort`). Tecnoempleo isn't one: its robots.txt disallows its RSS feed. A config is data, never code, and may only reach the hosts it lists:
+Every portal is a config, read by one engine in `src/lib/portals` (E22): the built-ins are `src/lib/portals/built-in/*.json`. The original bundles JSearch, Adzuna, FreeHire and the Bundesagentur für Arbeit; this fork added InfoJobs and the catalog's Greenhouse, Lever and Ashby for companies' own boards first. InfoJobs (Spain, official API) is the fork's own config: it needs the user's client ID and secret from InfoJobs Developer, sent as HTTP basic access (`basicAuth`), and looks around the city through the `|slug` filter ("València" → "valencia"). Adzuna asks for "remote", "remoto" or "teletrabajo" in Spain (`what_or`), and for the newest first when a search says (`sort`). Tecnoempleo isn't one: its robots.txt disallows its RSS feed.
+
+The fork bundles every other source whose API, feed or terms allow this use, from the December 2026 review in [docs/portales-es.md](docs/portales-es.md), which also lists the ones left out and why:
+
+- Jooble and Careerjet, with the user's keys.
+- Ticjob and the BOE's oposiciones for Spain.
+- The catalog's Himalayas, Jobicy and Remote OK, and Remotive, read through its RSS feed because its robots.txt disallows `/api/`.
+- 4 Day Week, We Work Remotely, Working Nomads, Remote First Jobs and Jobspresso.
+- Companies' boards on Workable, Personio, Teamtailor, Gem, Pinpoint and Manatal.
+
+That took these additions to the format, all marked "Xperia fork":
+
+- `method: "POST"` with a JSON `body` (Jooble).
+- A `basicAuth` without a password (Careerjet).
+- `"*.teamtailor.com"` in `hosts` for vendors that give each company a name of its own (`hostAllowed`).
+- `part` after `split`.
+- The `|countryname` filter.
+- `search.placeInTitle` for a gazette whose titles name the place.
+- A feed's charset, from its Content-Type or XML declaration (`readLimitedText`).
+
+A secret field's value is kept out of the log's details, since Jooble's key goes in its path.
+
+Job alert emails (`EMAIL_ALERTS`, `src/lib/job-alerts`) cover the portals that forbid programs (LinkedIn, Indeed, Tecnoempleo, Infoempleo, Glassdoor…):
+
+- Its config only describes it. `adapters.ts` runs its own adapter, which reads the portals' alerts from the user's Gmail with the read scope the inbox already has, parses each sender's layout (`parse.ts`, with fixtures in `src/test/job-alert-fixtures.ts`) and matches them like a feed.
+- Positions can also take one pasted (`importAlertEmail`).
+- Positions links the same search on those portals' own sites (`open-search-links.ts`).
+
+A config is data, never code, and may only reach the hosts it lists:
 
 - `format.ts` is the format, checked with zod, and written as `portal-config.schema.json` by `yarn portal-schema` for editors. A config says its id, name and the countries and kinds of work it covers; its fields (a key, a choice, a server, a list); how to search (the request, from templates such as `{keywords}` or `{fields.key}`, where the postings are in the answer and how each value maps to a posting); how to page (cursor, page, offset or none); and how to get a posting's whole text (none, its page, or a request).
 - A portal that can't be searched is read whole and matched on the server (`search.localFilter`: every word of the search in the title or company, the place unless it's remote, Remote only, Posted within, and the country the posting can be done from, read by `src/lib/job-search/regions.ts` from lines such as "USA only" or "LATAM, Europe"). `search.keepMinutes` keeps such an answer and shares one download between searches, as a feed's terms ask. `search.each` asks once for each entry of a list field, such as the companies' boards on Greenhouse, Lever and Ashby (`{each}` in its templates, a few at a time); a board that can't be read is skipped and named in the search's progress (`SearchPage.note`), and Test connection names it. `maxMegabytes` raises the 5 MB answer limit for a whole board.

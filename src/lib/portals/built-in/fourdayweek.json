@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "id": "FOURDAYWEEK",
+  "name": "4 Day Week",
+  "version": "1.0.0",
+  "description": "Jobs with a four-day or shorter week, from 4dayweek.io's public API: remote, hybrid and on-site, searched by keyword and by the country the job is in or can be done from.",
+  "tag": "Most countries · free, no key",
+  "termsUrl": "https://4dayweek.io/developers",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "4dayweek.io"
+  ],
+  "base": "https://4dayweek.io/api/v2",
+  "credit": {
+    "text": "Jobs from 4 Day Week",
+    "link": "https://4dayweek.io"
+  },
+  "minGapSeconds": 1,
+  "kind": "json",
+  "search": {
+    "url": "{base}/jobs",
+    "params": [
+      {
+        "name": "q",
+        "value": "{keywords}"
+      },
+      {
+        "name": "country",
+        "value": "{country|countryname}"
+      },
+      {
+        "name": "work_arrangement",
+        "value": "remote",
+        "when": "remoteOnly"
+      },
+      {
+        "name": "limit",
+        "value": "{size}"
+      },
+      {
+        "name": "page",
+        "value": "{page}"
+      }
+    ],
+    "paging": {
+      "type": "page",
+      "first": 1,
+      "size": 50,
+      "total": "total"
+    },
+    "items": "data",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": "id",
+      "title": "title",
+      "company": "company.name",
+      "place": {
+        "first": [
+          {
+            "join": [
+              "locations.0.city",
+              "locations.0.country"
+            ],
+            "with": ", "
+          },
+          "company.country"
+        ]
+      },
+      "remote": {
+        "path": "work_arrangement",
+        "map": {
+          "remote": true,
+          "hybrid": false,
+          "onsite": false
+        }
+      },
+      "postedAt": {
+        "path": "posted_at",
+        "as": "iso"
+      },
+      "url": {
+        "path": "url",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "markdown"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "es"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "WORKINGNOMADS",
+  "name": "Working Nomads",
+  "version": "1.0.0",
+  "description": "Remote jobs from Working Nomads' public jobs API, which its site links to: the newest postings, matched to your search on your server.",
+  "tag": "Remote · free, no key · newest postings only",
+  "termsUrl": "https://www.workingnomads.com/terms-and-conditions",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": [
+    "www.workingnomads.com"
+  ],
+  "base": "https://www.workingnomads.com",
+  "credit": {
+    "text": "Jobs from Working Nomads",
+    "link": "https://www.workingnomads.com"
+  },
+  "kind": "json",
+  "search": {
+    "url": "{base}/api/exposed_jobs/",
+    "keepMinutes": 60,
+    "localFilter": true,
+    "items": "$",
+    "posting": {
+      "id": "url",
+      "title": {
+        "path": "title",
+        "clean": "html"
+      },
+      "company": {
+        "path": "company_name",
+        "clean": "html"
+      },
+      "place": "location",
+      "remote": {
+        "value": true
+      },
+      "postedAt": {
+        "path": "pub_date",
+        "as": "iso"
+      },
+      "url": {
+        "path": "url",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "developer",
+    "country": "us"
+  }
+}

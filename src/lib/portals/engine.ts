@@ -4,13 +4,13 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 import { cached, remember } from "@/lib/job-search/cache";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
-import { readLimited } from "@/lib/job-search/http";
+import { readLimitedText } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
 import { remoteFromText } from "@/lib/job-search/text";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
 import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
 
-import type { PortalConfig, PostingSpec } from "./format";
+import { hostAllowed, type PortalConfig, type PostingSpec } from "./format";
 import { JOBPOSTING_SPEC, jobPostingsIn } from "./jobposting";
 import { listEntries } from "./list-field";
 import { allHold, EACH_NAME, fill, type Tables, type TemplateValues } from "./template";
@@ -89,7 +89,16 @@ type Reach = {
   ownHosts: Set<string>;
   /** A portal the user added (E23-3): its hosts are only reached when they're on the public internet. */
   guarded: boolean;
+  /** The secret fields' values, kept out of the log's details (Jooble's key is in its path; Xperia fork). */
+  secrets: string[];
 };
+
+/** A request's path for the log, with any key in it hidden. */
+function pathFor(url: URL, secrets: readonly string[]): string {
+  let path = url.pathname;
+  for (const secret of secrets) path = path.split(secret).join("…");
+  return path;
+}
 
 /** Connections that refuse private and local addresses, checked when connecting, so DNS can't point a config's host inside the network. */
 let guardedAgent: Agent | undefined;
@@ -108,7 +117,8 @@ function reachOf(config: PortalConfig, fields: PortalFields, context: PortalCont
     hosts.add(host);
     ownHosts.add(host);
   }
-  return { hosts, ownHosts, guarded };
+  const secrets = config.fields.flatMap((field) => (field.type === "secret" && (fields[field.name] ?? "").length >= 4 ? [fields[field.name], encodeURIComponent(fields[field.name])] : []));
+  return { hosts, ownHosts, guarded, secrets };
 }
 
 function queryValues(query: SearchQuery): Record<string, string> {
@@ -137,14 +147,27 @@ function fieldValues(config: PortalConfig, fields: PortalFields): Record<string,
   return values;
 }
 
-type Request = { url: string; headers: Record<string, string>; params: readonly { name: string; value: string; when?: string | string[] }[] };
+type Param = { name: string; value: string; when?: string | string[] };
+type Request = { url: string; headers: Record<string, string>; params: readonly Param[]; method: "GET" | "POST"; body: readonly Param[] };
+/** A request as the engine sends it: a POST's body is JSON text. */
+type Outgoing = { url: URL; headers: Record<string, string>; body?: string };
 
-function requestFor(config: PortalConfig, request: Request, values: TemplateValues, fields: PortalFields): { url: URL; headers: Record<string, string> } {
+function requestFor(config: PortalConfig, request: Request, values: TemplateValues, fields: PortalFields): Outgoing {
   const url = new URL(fill(request.url, values, config.maps, { inUrl: true }));
   for (const param of request.params) {
     if (!allHold(param.when, values)) continue;
     const value = fill(param.value, values, config.maps);
     if (value !== "") url.searchParams.append(param.name, value);
+  }
+  let body: string | undefined;
+  if (request.method === "POST") {
+    const entries: Record<string, string> = {};
+    for (const param of request.body) {
+      if (!allHold(param.when, values)) continue;
+      const value = fill(param.value, values, config.maps);
+      if (value !== "") entries[param.name] = value;
+    }
+    body = JSON.stringify(entries);
   }
   const headers: Record<string, string> = {};
   for (const [name, template] of Object.entries(request.headers)) headers[name] = fill(template, values, config.maps);
@@ -154,10 +177,12 @@ function requestFor(config: PortalConfig, request: Request, values: TemplateValu
   }
   if (config.basicAuth) {
     const { user, password } = config.basicAuth;
-    const pair = [fill(user, values, config.maps), fill(password, values, config.maps)].join(":");
+    // Careerjet's key is the user, with no password (Xperia fork).
+    const pair = [fill(user, values, config.maps), password ? fill(password, values, config.maps) : ""].join(":");
     headers.Authorization = "Basic " + Buffer.from(pair).toString("base64");
   }
-  return { url, headers };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  return { url, headers, ...(body !== undefined ? { body } : {}) };
 }
 
 const lastRequest = ((globalThis as { __dossierPortalLastRequest?: Map<string, number> }).__dossierPortalLastRequest ??= new Map());
@@ -176,15 +201,16 @@ async function paced(config: PortalConfig, signal?: AbortSignal): Promise<void> 
  * worded for the screen; the detail for the log names the path and the
  * status, never the search.
  */
-async function answerOf(config: PortalConfig, start: URL, headers: Record<string, string>, { hosts, ownHosts, guarded }: Reach, context: PortalContext): Promise<{ text: string; url: URL }> {
+async function answerOf(config: PortalConfig, request: Outgoing, { hosts, ownHosts, guarded, secrets }: Reach, context: PortalContext): Promise<{ text: string; url: URL; path: string }> {
   const info = errorInfo(config);
   const fail = (problem: Parameters<typeof jobSearchError>[0], detail: string) => jobSearchError(problem, config.id, { detail, info });
   // Without a key of the user's, a refusal is the portal's doing, not a wrong key.
   const keyed = config.fields.some((field) => field.type === "secret");
-  let url = start;
+  let url = request.url;
   for (let redirects = 0; ; redirects++) {
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && ownHosts.has(url.hostname))) throw fail("changed", `${url.pathname}: not https`);
-    if (!hosts.has(url.hostname)) throw fail("changed", `${url.pathname}: ${url.hostname} isn't in the config's hosts`);
+    const path = pathFor(url, secrets);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && ownHosts.has(url.hostname))) throw fail("changed", `${path}: not https`);
+    if (!hostAllowed(hosts, url.hostname)) throw fail("changed", `${path}: ${url.hostname} isn't in the config's hosts`);
     await paced(config, context.signal);
     const timeout = AbortSignal.timeout(config.timeoutSeconds * 1000);
     let response: Response;
@@ -192,30 +218,31 @@ async function answerOf(config: PortalConfig, start: URL, headers: Record<string
     const send = guarded && !ownHosts.has(url.hostname) ? guardedFetch : fetch;
     try {
       response = await send(url, {
-        headers: { accept: ACCEPT[config.kind], ...headers },
+        headers: { accept: ACCEPT[config.kind], ...request.headers },
+        ...(request.body !== undefined ? { method: "POST", body: request.body } : {}),
         signal: context.signal ? AbortSignal.any([context.signal, timeout]) : timeout,
         redirect: "manual",
         cache: "no-store",
       });
     } catch (error) {
       const code = (error as { cause?: { code?: string } }).cause?.code;
-      if (code === "EPRIVATE") throw fail("changed", `${url.pathname}: ${url.hostname} is on a private network`);
+      if (code === "EPRIVATE") throw fail("changed", `${path}: ${url.hostname} is on a private network`);
       const reason = timeout.aborted ? "timed out" : (code ?? "request failed");
-      throw fail("unavailable", `${url.pathname}: ${reason}`);
+      throw fail("unavailable", `${path}: ${reason}`);
     }
     if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
-      if (redirects >= MAX_REDIRECTS) throw fail("changed", `${url.pathname}: too many redirects`);
+      if (redirects >= MAX_REDIRECTS) throw fail("changed", `${path}: too many redirects`);
       url = new URL(response.headers.get("location")!, url);
       continue;
     }
-    const detail = `${url.pathname}: HTTP ${response.status}`;
+    const detail = `${path}: HTTP ${response.status}`;
     if (response.status === 401 || response.status === 403) throw fail(keyed ? "key" : "changed", detail);
     if (response.status === 429) throw fail("quota", detail);
     if (!response.ok) throw fail(response.status >= 500 ? "unavailable" : "changed", detail);
     const limit = config.maxMegabytes * 1024 * 1024;
-    const text = await readLimited(response, limit);
-    if (text === null) throw fail("changed", `${url.pathname}: answer over ${limit} bytes`);
-    return { text, url };
+    const text = await readLimitedText(response, limit);
+    if (text === null) throw fail("changed", `${path}: answer over ${limit} bytes`);
+    return { text, url, path };
   }
 }
 
@@ -227,8 +254,8 @@ function keysOf(answer: unknown): string {
 }
 
 /** The answer as data: JSON, a feed as an object, or a page's JobPostings as a list. */
-function parsed(config: PortalConfig, text: string, url: URL): unknown {
-  const changed = (what: string) => jobSearchError("changed", config.id, { detail: `${url.pathname}: ${what}`, info: errorInfo(config) });
+function parsed(config: PortalConfig, text: string, path: string): unknown {
+  const changed = (what: string) => jobSearchError("changed", config.id, { detail: `${path}: ${what}`, info: errorInfo(config) });
   if (config.kind === "jobposting") return jobPostingsIn(text);
   if (config.kind === "feed") {
     const feed = parseXml(text);
@@ -307,11 +334,12 @@ const normal = (value: string) =>
  * The words are looked for in the title and the company only: a whole
  * posting has most words in it somewhere.
  */
-function fitsLocally(posting: FoundPosting, query: SearchQuery, now: Date): boolean {
+export function fitsLocally(posting: FoundPosting, query: SearchQuery, now: Date, { placeInTitle = false }: { placeInTitle?: boolean } = {}): boolean {
   const haystack = ` ${normal([posting.title, posting.company].join(" "))} `;
   if (!normal(query.keywords).split(" ").filter(Boolean).every((word) => haystack.includes(` ${word}`))) return false;
   if (query.remoteOnly && posting.remote !== true) return false;
-  if (query.place && posting.remote !== true && !normal(posting.place).includes(normal(query.place))) return false;
+  const placed = (text: string) => normal(text).includes(normal(query.place));
+  if (query.place && posting.remote !== true && !placed(posting.place) && !(placeInTitle && placed(posting.title))) return false;
   // "USA only", "Berlin, Germany": a posting that names other places isn't one to apply for from here.
   if (query.country && !workableFrom(posting.place, query.country)) return false;
   const days = POSTED_WITHIN.find((option) => option.value === query.postedWithin)?.days;
@@ -374,18 +402,18 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
   const info = errorInfo(config);
 
   /** One answer's postings, read whole, and the page after it. */
-  async function ask(url: URL, headers: Record<string, string>, values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
-    const answer = await answerOf(config, url, headers, reachOf(config, fields, context, guarded), context);
-    const data = parsed(config, answer.text, answer.url);
+  async function ask(request: Outgoing, values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
+    const answer = await answerOf(config, request, reachOf(config, fields, context, guarded), context);
+    const data = parsed(config, answer.text, answer.path);
 
     const found = (config.kind === "jobposting" && !config.search.items) || config.search.items === "$" ? data : at(data, config.search.items!);
     let items: unknown[];
     if (Array.isArray(found)) items = found;
     else if (found === undefined || found === null) {
-      if (!config.search.itemsMayBeMissing) throw jobSearchError("changed", config.id, { detail: `${answer.url.pathname}: unexpected answer${keysOf(data)}`, info });
+      if (!config.search.itemsMayBeMissing) throw jobSearchError("changed", config.id, { detail: `${answer.path}: unexpected answer${keysOf(data)}`, info });
       items = [];
     } else if (config.kind === "feed" && typeof found === "object") items = [found];
-    else throw jobSearchError("changed", config.id, { detail: `${answer.url.pathname}: unexpected answer${keysOf(data)}`, info });
+    else throw jobSearchError("changed", config.id, { detail: `${answer.path}: unexpected answer${keysOf(data)}`, info });
 
     const seen = new Set<string>();
     const postings: FoundPosting[] = [];
@@ -404,16 +432,16 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
    * searches asking at the same time share that download.
    */
   async function pageOf(values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
-    const { url, headers } = requestFor(config, config.search, values, fields);
+    const request = requestFor(config, config.search, values, fields);
     const keep = config.search.keepMinutes;
-    if (keep <= 0) return ask(url, headers, values, fields, context);
-    const key = `portal-answer:${config.id}@${config.version}:${url.href}:${JSON.stringify(headers)}`;
+    if (keep <= 0) return ask(request, values, fields, context);
+    const key = `portal-answer:${config.id}@${config.version}:${request.url.href}:${JSON.stringify(request.headers)}:${request.body ?? ""}`;
     const hit = cached<SearchPage>(key);
     if (hit) return hit;
     const running = downloads.get(key);
     if (running) return running;
     // Shared, so one search stopping doesn't stop it for the others; the timeout still holds.
-    const download = ask(url, headers, values, fields, { ...context, signal: undefined })
+    const download = ask(request, values, fields, { ...context, signal: undefined })
       .then((page) => {
         remember(key, page, Date.now(), keep * 60_000);
         return page;
@@ -463,7 +491,8 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
   async function search(query: SearchQuery, fields: PortalFields, next: string | null, context: PortalContext = {}): Promise<SearchPage> {
     const values = { ...queryValues(query), ...pageValues(config.search.paging, next), ...fieldValues(config, fields), base: baseOf(config, fields, context) };
     const { postings: found, next: following, unread } = config.search.each ? await forEach(values, fields, context) : { ...(await pageOf(values, fields, context)), unread: [] };
-    const postings = config.search.localFilter ? found.filter((posting) => fitsLocally(posting, query, context.now ?? new Date())) : found;
+    const now = context.now ?? new Date();
+    const postings = config.search.localFilter ? found.filter((posting) => fitsLocally(posting, query, now, { placeInTitle: config.search.placeInTitle })) : found;
     return { postings, next: following, ...(unread.length > 0 ? { note: `Couldn't read ${namesOf(unread)}.` } : {}) };
   }
 
@@ -473,9 +502,8 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
     if (how.type === "request") {
       const values = { ...fieldValues(config, fields), base: baseOf(config, fields, context), id: posting.externalId };
       try {
-        const { url, headers } = requestFor(config, how, values, fields);
-        const answer = await answerOf(config, url, headers, reachOf(config, fields, context, guarded), context);
-        const text = textOf(read(parsed(config, answer.text, answer.url), how.description, { tables: config.maps, values }), 100_000);
+        const answer = await answerOf(config, requestFor(config, how, values, fields), reachOf(config, fields, context, guarded), context);
+        const text = textOf(read(parsed(config, answer.text, answer.path), how.description, { tables: config.maps, values }), 100_000);
         if (text) return text;
       } catch (error) {
         if (!(error instanceof JobSearchError)) throw error;

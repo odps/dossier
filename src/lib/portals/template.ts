@@ -2,6 +2,8 @@
 // "{base}/{country}/search/{page}", "{postedWithin|map:datePosted}", and
 // `when: "place"`. A template only reads values; it can't run anything.
 
+import { countryName } from "@/lib/job-search/countries";
+
 /** The names a template or condition may use, besides `fields.<name>` for the config's own fields. */
 export const QUERY_NAMES = ["keywords", "place", "country", "radiusKm", "remoteOnly", "postedWithin", "postedDays", "level", "sort"] as const;
 export const PAGING_NAMES = ["page", "offset", "cursor", "size"] as const;
@@ -10,7 +12,7 @@ export const OTHER_NAMES = ["base", "id"] as const;
 export const EACH_NAME = "each";
 
 /** What a filter after "|" does to a value. */
-const FILTERS = ["upper", "lower", "title", "slug", "default", "map", "base64", "url", "raw"] as const;
+const FILTERS = ["upper", "lower", "title", "slug", "default", "map", "base64", "url", "raw", "countryname"] as const;
 
 export type TemplateValues = Readonly<Record<string, string>>;
 export type Tables = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -63,6 +65,8 @@ function filtered(value: string, filters: Placeholder["filters"], tables: Tables
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]+/gu, "-")
         .replace(/^-+|-+$/g, "");
+    // "es" → "Spain": a country as a portal that only knows names asks for it (4dayweek, Xperia fork).
+    else if (filter === "countryname") out = out ? countryName(out) : "";
     else if (filter === "default") out = out || argument;
     else if (filter === "map") out = tables[argument]?.[out] ?? "";
     else if (filter === "base64") out = Buffer.from(out).toString("base64");

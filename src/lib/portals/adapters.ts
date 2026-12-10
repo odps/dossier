@@ -1,5 +1,7 @@
 import "server-only";
 
+import { EMAIL_ALERTS, emailAlertsAdapter } from "@/lib/job-alerts/source";
+
 import { BUILT_IN_PORTALS } from "./built-in";
 import { portalAdapter, type PortalAdapter } from "./engine";
 import { builtInUpdate, installedPortal } from "./installed";
@@ -7,8 +9,10 @@ import { builtInUpdate, installedPortal } from "./installed";
 // The engine's adapter for each portal (E22-2): the built-ins', made once,
 // and each installed portal's, made again when its version changes (E23-3).
 // An installed portal's hosts are reached only on the public internet.
+// The job alert emails (Xperia fork) are read from Gmail by code of their
+// own: their config only describes them.
 
-const ADAPTERS = new Map(BUILT_IN_PORTALS.map((config) => [config.id, portalAdapter(config)]));
+const ADAPTERS = new Map(BUILT_IN_PORTALS.map((config) => [config.id, config.id === EMAIL_ALERTS ? emailAlertsAdapter : portalAdapter(config)]));
 const INSTALLED = new Map<string, { version: string; adapter: PortalAdapter }>();
 
 /** A built-in portal's adapter; throws for an id that isn't one, which callers check first (isJobSource). */
@@ -21,7 +25,7 @@ export function builtInAdapter(id: string): PortalAdapter {
 /** Any portal's adapter, a built-in or an installed one (as last read); undefined for an id that's neither. */
 export function adapterFor(id: string): PortalAdapter | undefined {
   // A built-in's update from the catalog (E23-5) runs instead of the bundled one.
-  const config = builtInUpdate(id) ?? (ADAPTERS.has(id) ? undefined : installedPortal(id));
+  const config = id === EMAIL_ALERTS ? undefined : (builtInUpdate(id) ?? (ADAPTERS.has(id) ? undefined : installedPortal(id)));
   if (!config) return ADAPTERS.get(id);
   const made = INSTALLED.get(id);
   if (made?.version === config.version) return made.adapter;

@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "id": "EMAIL_ALERTS",
+  "name": "Job alert emails",
+  "version": "1.0.0",
+  "description": "The jobs in the alert emails LinkedIn, Indeed, InfoJobs, Tecnoempleo, Infoempleo, Glassdoor and other portals send you, read from your own Gmail with the read access you gave Dossier. For the portals that don't allow programs on their sites.",
+  "tag": "Your Gmail · free · needs Google connected with reading mail",
+  "termsUrl": "https://developers.google.com/gmail/api/guides",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "gmail.googleapis.com"
+  ],
+  "base": "https://gmail.googleapis.com",
+  "kind": "json",
+  "search": {
+    "url": "{base}/gmail/v1/users/me/messages",
+    "localFilter": true,
+    "items": "messages",
+    "posting": {
+      "id": "id",
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "developer",
+    "country": "es"
+  }
+}

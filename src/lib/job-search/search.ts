@@ -15,8 +15,37 @@ export { isJobSource } from "./sources";
 // job ad is a "posting".
 
 /** The job sources Dossier can search (E14-1 to E14-3, FreeHire), in the order Settings lists them; one is chosen there. */
-/** The built-in portals' ids. InfoJobs and the companies' boards on Greenhouse, Lever and Ashby are this fork's (audit §3). */
-export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "INFOJOBS", "FREEHIRE", "ARBEITSAGENTUR", "GREENHOUSE", "LEVER", "ASHBY"] as const;
+/** The built-in portals' ids. From InfoJobs on, most are this fork's (audit §3, docs/portales-es.md). */
+export const JOB_SOURCES = [
+  "JSEARCH",
+  "ADZUNA",
+  "INFOJOBS",
+  "EMAIL_ALERTS",
+  "JOOBLE",
+  "CAREERJET",
+  "TICJOB",
+  "BOE",
+  "FREEHIRE",
+  "ARBEITSAGENTUR",
+  "FOURDAYWEEK",
+  "HIMALAYAS",
+  "REMOTIVE",
+  "REMOTEOK",
+  "WEWORKREMOTELY",
+  "WORKINGNOMADS",
+  "REMOTEFIRSTJOBS",
+  "JOBICY",
+  "JOBSPRESSO",
+  "GREENHOUSE",
+  "LEVER",
+  "ASHBY",
+  "WORKABLE",
+  "PERSONIO",
+  "TEAMTAILOR",
+  "GEM",
+  "PINPOINT",
+  "MANATAL",
+] as const;
 /** A portal's id: a built-in's, or one the user added (E23-3). */
 export type JobSource = string;
 

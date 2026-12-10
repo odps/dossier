@@ -45,7 +45,30 @@ export async function requestJson(
 
 /** The body as text, or null when it's bigger than `limit` bytes. */
 export async function readLimited(response: Response, limit: number): Promise<string | null> {
-  if (!response.body) return "";
+  return (await readLimitedBytes(response, limit))?.toString("utf8") ?? null;
+}
+
+/**
+ * The body as text in the charset its Content-Type or XML declaration names
+ * (the BOE's feed is ISO-8859-1; Xperia fork), UTF-8 otherwise; null when
+ * it's bigger than `limit` bytes.
+ */
+export async function readLimitedText(response: Response, limit: number): Promise<string | null> {
+  const bytes = await readLimitedBytes(response, limit);
+  if (bytes === null) return null;
+  const declared =
+    /charset\s*=\s*"?([\w.:-]+)/i.exec(response.headers.get("content-type") ?? "")?.[1] ??
+    /^\s*<\?xml[^>]*encoding\s*=\s*["']([\w.:-]+)["']/i.exec(bytes.subarray(0, 200).toString("latin1"))?.[1];
+  if (!declared || /^utf-?8$/i.test(declared)) return bytes.toString("utf8");
+  try {
+    return new TextDecoder(declared).decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
+
+async function readLimitedBytes(response: Response, limit: number): Promise<Buffer | null> {
+  if (!response.body) return Buffer.alloc(0);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -59,5 +82,5 @@ export async function readLimited(response: Response, limit: number): Promise<st
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }

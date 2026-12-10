@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "id": "JOOBLE",
+  "name": "Jooble",
+  "version": "1.0.0",
+  "description": "Jooble's job index for Spain, gathered from many Spanish job sites, through its official REST API with your own key. It shares the start of each posting.",
+  "tag": "Spain · free key from Jooble, 100 searches a day",
+  "termsUrl": "https://jooble.org/api/about",
+  "keyUrl": "https://jooble.org/api/about",
+  "countries": [
+    "es"
+  ],
+  "kinds": [
+    "any"
+  ],
+  "radius": true,
+  "hosts": [
+    "jooble.org"
+  ],
+  "base": "https://jooble.org/api",
+  "fields": [
+    {
+      "name": "key",
+      "type": "secret",
+      "label": "API key"
+    }
+  ],
+  "quota": {
+    "period": "today"
+  },
+  "credit": {
+    "text": "Jobs by Jooble",
+    "link": "https://es.jooble.org"
+  },
+  "maps": {
+    "radius": {
+      "10": "8",
+      "25": "26",
+      "50": "40",
+      "100": "80",
+      "200": "80"
+    }
+  },
+  "kind": "json",
+  "search": {
+    "url": "{base}/{fields.key}",
+    "method": "POST",
+    "body": [
+      {
+        "name": "keywords",
+        "value": "{keywords}",
+        "when": "!remoteOnly"
+      },
+      {
+        "name": "keywords",
+        "value": "{keywords} teletrabajo",
+        "when": "remoteOnly"
+      },
+      {
+        "name": "location",
+        "value": "{place|default:España}"
+      },
+      {
+        "name": "radius",
+        "value": "{radiusKm|map:radius}",
+        "when": "place"
+      },
+      {
+        "name": "page",
+        "value": "{page}"
+      },
+      {
+        "name": "ResultOnPage",
+        "value": "{size}"
+      }
+    ],
+    "paging": {
+      "type": "page",
+      "first": 1,
+      "size": 20,
+      "total": "totalCount"
+    },
+    "items": "jobs",
+    "itemsMayBeMissing": true,
+    "posting": {
+      "id": {
+        "first": [
+          "id",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "clean": "html"
+      },
+      "company": {
+        "path": "company",
+        "clean": "html"
+      },
+      "place": {
+        "path": "location",
+        "clean": "html"
+      },
+      "salary": {
+        "text": "salary"
+      },
+      "postedAt": {
+        "path": "updated",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "via": "source",
+      "description": {
+        "path": "snippet",
+        "clean": "html"
+      },
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "desarrollador",
+    "country": "es"
+  }
+}

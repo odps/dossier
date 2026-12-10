@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePortalConfig, portalConfigSchema } from "./format";
+import { hostAllowed, parsePortalConfig, portalConfigSchema } from "./format";
 import { boardsSample, feedSample, jobPostingSample, jsonSample } from "./samples.test-data";
 
 const problems = (config: unknown) => {
@@ -56,6 +56,25 @@ describe("portal configs", () => {
       "search.posting.company.template: {each} isn't a name a template can use.",
     ]);
     expect(problems({ ...boardsSample, maxMegabytes: 100 })).toEqual([expect.stringMatching(/^maxMegabytes: /)]);
+  });
+
+  it("lets a host stand for every name under it, never under a bare top-level domain (Xperia fork)", () => {
+    expect(problems({ ...jsonSample, hosts: ["api.sample.example", "*.teamtailor.com"] })).toEqual([]);
+    expect(problems({ ...jsonSample, hosts: ["api.sample.example", "*.com"] })).not.toEqual([]);
+    expect(problems({ ...jsonSample, hosts: ["api.sample.example", "*.intranet.local"] })).toEqual([expect.stringContaining("public internet")]);
+    expect(hostAllowed(["*.teamtailor.com"], "acme.teamtailor.com")).toBe(true);
+    expect(hostAllowed(["*.teamtailor.com"], "teamtailor.com")).toBe(false);
+    expect(hostAllowed(["*.teamtailor.com"], "eviltteamtailor.com")).toBe(false);
+    expect(hostAllowed(["api.sample.example"], "api.sample.example")).toBe(true);
+  });
+
+  it("sends a body only with a POST, checking its templates and conditions (Xperia fork)", () => {
+    const post = (change: object) => ({ ...jsonSample, search: { ...jsonSample.search, ...change } });
+    expect(problems(post({ method: "POST", body: [{ name: "keywords", value: "{keywords}", when: "!remoteOnly" }] }))).toEqual([]);
+    expect(problems(post({ body: [{ name: "keywords", value: "{keywords}" }] }))).toEqual(["search.body: Only a POST has a body."]);
+    expect(problems(post({ method: "POST", body: [{ name: "q", value: "{keyword}" }] }))).toEqual(["search.body.0.value: {keyword} isn't a name a template can use."]);
+    expect(problems(post({ method: "POST", body: [{ name: "q", value: "x", when: "salary" }] }))).toEqual([expect.stringMatching(/^search\.body\.0\.when: .*reads salary/)]);
+    expect(problems({ ...jsonSample, basicAuth: { user: "{fields.key}" } })).toEqual([]);
   });
 
   it("keeps ids to the shape rows store", () => {

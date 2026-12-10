@@ -38,6 +38,7 @@ import { useJob } from "@/hooks/use-job";
 import { COVERS, COVERS_LABELS } from "@/lib/posting-coverage";
 
 import { acceptArbeitsagenturNote, markAllPostingsSeen, removeJobSearch, retryPortalSearch, runJobSearch, showMorePostings } from "./actions";
+import { OpenElsewhere } from "./open-elsewhere";
 import { PostingResults } from "./posting-results";
 import { countryCoverage, RemoteOnlyField, SearchFields } from "./search-fields";
 
@@ -209,6 +210,8 @@ export function JobsScreen({
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         )}
+        {/* The portals that can't be searched for the user, and their alert emails (Xperia fork). */}
+        {sources.length > 0 && <OpenElsewhere query={asked} />}
         {failed && <SearchProblem problem={failed.problem.problem} message={failed.problem.message} onRetry={() => run(failed.query)} />}
         {foundSearch && <FoundSearch search={foundSearch} />}
       </div>
