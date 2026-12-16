@@ -658,7 +658,7 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
       title: "Add or change a notification channel",
       description:
         `Adds a channel (type, name and config needed), or changes one by id, leaving what isn't given. Types: ${CHANNEL_TYPES.map((type) => `${type} (${CHANNEL_INFO[type].hint})`).join(" ")} ` +
-        "config: EMAIL {host, port, user, from, to}; WEBHOOK {url}; NTFY {server, topic}. secret is write-only: the SMTP password or the ntfy access token, never returned; a webhook's is made by Dossier. " +
+        "config: EMAIL {host, port, user, from, to}; WEBHOOK {url}; NTFY {server, topic}; HOMESERVER {} (Xperia fork). secret is write-only: the SMTP password or the ntfy access token, never returned; a webhook's is made by Dossier. " +
         "events turns events on or off by name; resume: true restarts a paused channel.",
       inputSchema: z.object({
         id: z.string().min(1).max(100).optional(),

@@ -5,13 +5,15 @@ import type { EventName } from "./events";
 // Where notifications go (E26-2, #417): three types of channel, each with its
 // settings and its one secret. Shared by the server and Settings → Notifications.
 
-export const CHANNEL_TYPES = ["EMAIL", "WEBHOOK", "NTFY"] as const;
+export const CHANNEL_TYPES = ["EMAIL", "WEBHOOK", "NTFY", "HOMESERVER"] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 export const CHANNEL_INFO: Record<ChannelType, { label: string; hint: string; secret: string | null }> = {
   EMAIL: { label: "Email", hint: "A message to your inbox, sent through your mail provider's SMTP server.", secret: "Password" },
   WEBHOOK: { label: "Webhook", hint: "Each event as signed JSON to an address of yours, for n8n and the like.", secret: null },
   NTFY: { label: "ntfy", hint: "A push notification on your phone through ntfy, on ntfy.sh or your own server.", secret: "Access token" },
+  // (Xperia fork) The homeserver's gateway collects these from GET /api/avisos every minute and sends them through its Telegram bot.
+  HOMESERVER: { label: "Homeserver", hint: "Through the homeserver's Telegram bot: its gateway collects them every minute. Only behind the homeserver.", secret: null },
 };
 
 /** A channel with this many failed deliveries in a row is paused. */
@@ -33,6 +35,8 @@ const emailConfigSchema = z.object({
   to: email,
 });
 const webhookConfigSchema = z.object({ url: address });
+/** (Xperia fork) Nothing to set: the gateway knows where to send them. */
+const homeserverConfigSchema = z.object({});
 const ntfyConfigSchema = z.object({
   server: address,
   topic: z.string().trim().regex(/^[-_A-Za-z0-9]{1,64}$/, "A topic is up to 64 letters, digits, - and _."),
@@ -41,9 +45,10 @@ const ntfyConfigSchema = z.object({
 export type EmailConfig = z.infer<typeof emailConfigSchema>;
 export type WebhookConfig = z.infer<typeof webhookConfigSchema>;
 export type NtfyConfig = z.infer<typeof ntfyConfigSchema>;
-export type ChannelConfig = EmailConfig | WebhookConfig | NtfyConfig;
+export type HomeserverConfig = z.infer<typeof homeserverConfigSchema>;
+export type ChannelConfig = EmailConfig | WebhookConfig | NtfyConfig | HomeserverConfig;
 
-export const configSchemas = { EMAIL: emailConfigSchema, WEBHOOK: webhookConfigSchema, NTFY: ntfyConfigSchema } as const;
+export const configSchemas = { EMAIL: emailConfigSchema, WEBHOOK: webhookConfigSchema, NTFY: ntfyConfigSchema, HOMESERVER: homeserverConfigSchema } as const;
 
 const NTFY_PUBLIC_WARNING = "Anyone who knows this topic can read these messages. Use a hard-to-guess topic or an access token.";
 
@@ -57,6 +62,7 @@ export function ntfyWarning(config: NtfyConfig, hasToken: boolean): string | nul
 export function channelSummary(type: ChannelType, config: ChannelConfig): string {
   if (type === "EMAIL") return `${(config as EmailConfig).host} → ${(config as EmailConfig).to}`;
   if (type === "WEBHOOK") return (config as WebhookConfig).url;
+  if (type === "HOMESERVER") return "Telegram, through the homeserver";
   const { server, topic } = config as NtfyConfig;
   return `${server.replace(/\/+$/, "")}/${topic}`;
 }

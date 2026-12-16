@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import type { Prisma } from "@/generated/prisma/client";
-import { NotificationDeliveryStatus } from "@/generated/prisma/enums";
+import { NotificationChannelType, NotificationDeliveryStatus } from "@/generated/prisma/enums";
 import { isDesktopApp } from "@/lib/desktop";
 import { env } from "@/lib/env";
 import { defineJob, findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
@@ -30,6 +30,10 @@ const RETRY_MINUTES = [1, 5, 30] as const;
 /** The delivery log keeps the newest this many; it shows the latest 50. */
 const KEEP_DELIVERIES = 200;
 const MINUTE_MS = 60_000;
+/** (Xperia fork) A notice the homeserver hasn't collected after this long is marked failed: the gateway drops older ones too. */
+const HOMESERVER_TTL_MS = 24 * 60 * MINUTE_MS;
+/** (Xperia fork) At most this many notices per collection; the rest wait for the next minute. */
+const HOMESERVER_BATCH = 50;
 
 /** Where links point (N1): DOSSIER_PUBLIC_URL, else the address Dossier was last opened at; none on the desktop app's "On this computer". */
 async function linkBase(): Promise<string | null> {
@@ -86,7 +90,8 @@ export async function emit<N extends EventName>(name: N, data: EventData[N], now
     const message = outgoing(name, definition.message(data), data, await linkBase(), now);
     for (const channel of channels) {
       const delivery = await prisma.notificationDelivery.create({ data: { channelId: channel.id, event: name, message: message as Prisma.InputJsonValue, nextAt: now }, select: { id: true } });
-      await queue(delivery.id);
+      // (Xperia fork) The homeserver collects its own (collectHomeserverNotices): nothing to send.
+      if (channel.type !== NotificationChannelType.HOMESERVER) await queue(delivery.id);
     }
     return channels.length;
   } catch (error) {
@@ -106,6 +111,8 @@ export async function attemptDelivery(deliveryId: string, { now = new Date(), fe
   const delivery = await prisma.notificationDelivery.findUnique({ where: { id: deliveryId }, include: { channel: true } });
   if (!delivery || delivery.status === NotificationDeliveryStatus.SENT || delivery.status === NotificationDeliveryStatus.FAILED) return delivery?.status ?? null;
   const { channel } = delivery;
+  // (Xperia fork) Waiting for the homeserver to collect it.
+  if (channel.type === NotificationChannelType.HOMESERVER) return delivery.status;
   const attempts = delivery.attempts + 1;
   await prisma.notificationDelivery.update({ where: { id: deliveryId }, data: { status: NotificationDeliveryStatus.SENDING, attempts } });
   try {
@@ -149,6 +156,11 @@ const deliverNotificationJob = defineJob({
 export async function sendTest(channelId: string, { now = new Date(), fetchImpl = fetch }: { now?: Date; fetchImpl?: typeof fetch } = {}): Promise<{ ok: true } | { ok: false; error: string }> {
   const channel = await prisma.notificationChannel.findUniqueOrThrow({ where: { id: channelId } });
   const message = outgoing("test", testMessage(channel.name), { test: true }, await linkBase(), now);
+  if (channel.type === NotificationChannelType.HOMESERVER) {
+    // (Xperia fork) Left for the gateway, which collects it within a minute.
+    await prisma.notificationDelivery.create({ data: { channelId, event: "test", message: message as Prisma.InputJsonValue, nextAt: now } });
+    return { ok: true };
+  }
   try {
     await sendMessage({ type: channel.type as ChannelType, name: channel.name, config: channel.config, secret: secretOf(channel.secretEnc) }, message, { fetchImpl, now });
     await prisma.notificationDelivery.create({ data: { channelId, event: "test", message: message as Prisma.InputJsonValue, status: NotificationDeliveryStatus.SENT, attempts: 1, sentAt: now } });
@@ -168,11 +180,56 @@ export async function sendDueDeliveries(now = new Date()): Promise<number> {
     where: { status: NotificationDeliveryStatus.SENDING, updatedAt: { lt: new Date(now.getTime() - 10 * MINUTE_MS) } },
     data: { status: NotificationDeliveryStatus.PENDING, nextAt: now },
   });
-  const due = await prisma.notificationDelivery.findMany({ where: { status: NotificationDeliveryStatus.PENDING, nextAt: { lte: now } }, select: { id: true }, take: 100 });
+  const due = await prisma.notificationDelivery.findMany({
+    where: { status: NotificationDeliveryStatus.PENDING, nextAt: { lte: now }, channel: { type: { not: NotificationChannelType.HOMESERVER } } },
+    select: { id: true },
+    take: 100,
+  });
+  // (Xperia fork) Homeserver notices nobody collected within a day.
+  await prisma.notificationDelivery.updateMany({
+    where: { status: NotificationDeliveryStatus.PENDING, channel: { type: NotificationChannelType.HOMESERVER }, createdAt: { lt: new Date(now.getTime() - HOMESERVER_TTL_MS) } },
+    data: { status: NotificationDeliveryStatus.FAILED, error: "The homeserver didn't collect it within a day." },
+  });
   for (const { id } of due) await queue(id);
   const old = await prisma.notificationDelivery.findMany({ orderBy: { createdAt: "desc" }, skip: KEEP_DELIVERIES, select: { id: true } });
   if (old.length > 0) await prisma.notificationDelivery.deleteMany({ where: { id: { in: old.map((row) => row.id) }, status: { in: [NotificationDeliveryStatus.SENT, NotificationDeliveryStatus.FAILED] } } });
   return due.length;
+}
+
+/** (Xperia fork) A notice as the homeserver's gateway reads it from GET /api/avisos. */
+export type HomeserverNotice = { tipo: string; texto: string };
+
+/**
+ * (Xperia fork) The homeserver's notices waiting, oldest first, marked sent as
+ * they're handed over: the gateway sends each through Telegram once. A paused
+ * channel's wait; ones older than a day are left for sendDueDeliveries to fail.
+ */
+export async function collectHomeserverNotices(now = new Date()): Promise<HomeserverNotice[]> {
+  const waiting = await prisma.notificationDelivery.findMany({
+    where: { status: NotificationDeliveryStatus.PENDING, createdAt: { gte: new Date(now.getTime() - HOMESERVER_TTL_MS) }, channel: { type: NotificationChannelType.HOMESERVER, pausedAt: null } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, message: true },
+    take: HOMESERVER_BATCH,
+  });
+  if (waiting.length === 0) return [];
+  // Only the ones still waiting: two collections at once never hand one over twice.
+  const ids = waiting.map((row) => row.id);
+  const claimed = await prisma.notificationDelivery.updateMany({ where: { id: { in: ids }, status: NotificationDeliveryStatus.PENDING }, data: { status: NotificationDeliveryStatus.SENT, sentAt: now, attempts: 1, error: null } });
+  if (claimed.count !== ids.length) {
+    // Another collection took some: hand over only what this one marked.
+    const mine = await prisma.notificationDelivery.findMany({ where: { id: { in: ids }, sentAt: now }, select: { id: true } });
+    const keep = new Set(mine.map((row) => row.id));
+    return waiting.filter((row) => keep.has(row.id)).flatMap((row) => noticeOf(row.message));
+  }
+  return waiting.flatMap((row) => noticeOf(row.message));
+}
+
+/** A stored message as a notice: the title, the text and the link, one per line. */
+function noticeOf(stored: Prisma.JsonValue): HomeserverNotice[] {
+  const parsed = storedMessage.safeParse(stored);
+  if (!parsed.success) return [];
+  const { event, title, text, link } = parsed.data;
+  return [{ tipo: event, texto: [title, text, link].filter(Boolean).join("\n") }];
 }
 
 const globalForNotifications = globalThis as unknown as { notificationTimer?: ReturnType<typeof setInterval> };

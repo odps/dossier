@@ -17,7 +17,7 @@ vi.mock("@/lib/desktop", () => ({ isDesktopApp: () => runtime.desktop }));
 vi.mock("@/lib/jobs/runner", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/jobs/runner")>()), startJob: vi.fn(async () => "job") }));
 
 const { startJob } = await import("@/lib/jobs/runner");
-const { attemptDelivery, emit, sendDueDeliveries, sendTest } = await import("./notify");
+const { attemptDelivery, collectHomeserverNotices, emit, sendDueDeliveries, sendTest } = await import("./notify");
 const { listChannels, listDeliveries, regenerateWebhookSecret, saveChannel, setChannelEvent, webhookSecret } = await import("./store");
 
 const prisma = () => db.client!;
@@ -155,5 +155,45 @@ describe("Send a test (E26-2)", () => {
       ["Send a test", "FAILED"],
       ["Send a test", "SENT"],
     ]);
+  });
+});
+
+describe("(Xperia fork) the homeserver channel", () => {
+  const homeserver = () => saveChannel({ type: "HOMESERVER", name: "Telegram", config: {}, secret: { action: "keep" } });
+
+  it("leaves its notices for the gateway, who collects each once with its link", async () => {
+    await saveSettings({ lastOrigin: "https://dossier.example" });
+    const channel = await homeserver();
+    expect(channel).toMatchObject({ type: "HOMESERVER", hasSecret: false, summary: "Telegram, through the homeserver" });
+    expect(await emit("agent.run.finished", { ...run, newCount: 2 }, now)).toBe(1);
+    expect(startJob).not.toHaveBeenCalled();
+    expect(await sendDueDeliveries(now)).toBe(0);
+
+    expect(await collectHomeserverNotices(now)).toEqual([{ tipo: "agent.run.finished", texto: "Agent run finished · 2 new postings\nhttps://dossier.example/jobs?found=agent" }]);
+    expect(await collectHomeserverNotices(now)).toEqual([]);
+    expect((await listDeliveries())[0]).toMatchObject({ channel: "Telegram", status: "SENT", attempts: 1 });
+  });
+
+  it("keeps a paused channel's notices, fails ones nobody collected within a day, and never sends them itself", async () => {
+    const channel = await homeserver();
+    await emit("portal.withdrawn", { portal: "Jobicy", why: "Gone." }, now);
+    const { id } = await prisma().notificationDelivery.findFirstOrThrow();
+    await prisma().notificationDelivery.update({ where: { id }, data: { createdAt: now } });
+    expect(await attemptDelivery(id, { now })).toBe("PENDING");
+
+    await prisma().notificationChannel.update({ where: { id: channel.id }, data: { pausedAt: now } });
+    expect(await collectHomeserverNotices(now)).toEqual([]);
+    await prisma().notificationChannel.update({ where: { id: channel.id }, data: { pausedAt: null } });
+
+    const later = new Date(now.getTime() + 25 * 60 * 60_000);
+    expect(await collectHomeserverNotices(later)).toEqual([]);
+    await sendDueDeliveries(later);
+    expect(await prisma().notificationDelivery.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "FAILED", error: "The homeserver didn't collect it within a day." });
+  });
+
+  it("queues Send a test for the gateway", async () => {
+    const channel = await homeserver();
+    expect(await sendTest(channel.id, { now })).toEqual({ ok: true });
+    expect(await collectHomeserverNotices(now)).toEqual([{ tipo: "test", texto: expect.any(String) }]);
   });
 });

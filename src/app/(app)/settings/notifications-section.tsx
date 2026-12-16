@@ -106,6 +106,7 @@ function draftOf(channel: ChannelView | null): Draft {
     return { ...empty, type: "EMAIL", name: channel.name, host: config.host, port: String(config.port), user: config.user, from: config.from, to: config.to };
   }
   if (channel.type === "WEBHOOK") return { ...empty, type: "WEBHOOK", name: channel.name, url: (channel.config as WebhookConfig).url };
+  if (channel.type === "HOMESERVER") return { ...empty, type: "HOMESERVER", name: channel.name };
   const config = channel.config as NtfyConfig;
   return { ...empty, type: "NTFY", name: channel.name, server: config.server, topic: config.topic };
 }
@@ -129,8 +130,10 @@ function ChannelForm({ channel, onSaved, onCancel }: { channel: ChannelView | nu
         ? { host: draft.host, port: draft.port, user: draft.user, from: draft.from, to: draft.to }
         : draft.type === "WEBHOOK"
           ? { url: draft.url }
-          : { server: draft.server, topic: draft.topic };
-    const secret = draft.type !== "WEBHOOK" && draft.secret.trim() ? { action: "set" as const, value: draft.secret } : { action: "keep" as const };
+          : draft.type === "HOMESERVER"
+            ? {}
+            : { server: draft.server, topic: draft.topic };
+    const secret = CHANNEL_INFO[draft.type].secret && draft.secret.trim() ? { action: "set" as const, value: draft.secret } : { action: "keep" as const };
     const result = await track(saveNotificationChannel({ id: channel?.id, type: draft.type, name: draft.name, config, secret }));
     setSaving(false);
     if (!result.ok) return setError(result.error);

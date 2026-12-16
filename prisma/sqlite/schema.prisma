@@ -1482,6 +1482,8 @@ enum NotificationChannelType {
   EMAIL
   WEBHOOK
   NTFY
+  /// (Xperia fork) Collected by the homeserver's gateway from GET /api/avisos.
+  HOMESERVER
 }
 
 /// A notification's delivery: waiting (or waiting to be tried again), sent, or failed after its tries.

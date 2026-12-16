@@ -100,6 +100,8 @@ export async function sendMessage(channel: SendableChannel, message: OutgoingMes
     if (channel.secret) headers["x-dossier-signature"] = webhookSignature(channel.secret, body, Math.floor(now.getTime() / 1000));
     return post((channel.config as WebhookConfig).url, { headers, body }, "the webhook", fetchImpl);
   }
+  // (Xperia fork) Nothing is pushed: the homeserver's gateway collects these (collectHomeserverNotices).
+  if (channel.type === "HOMESERVER") throw new SendError("The homeserver collects these itself.");
   // ntfy's JSON publishing, to the server's root, keeps titles in any language intact.
   const { server, topic } = channel.config as NtfyConfig;
   const headers: Record<string, string> = { "content-type": "application/json" };
