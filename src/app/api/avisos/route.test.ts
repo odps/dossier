@@ -24,7 +24,8 @@ describe("(Xperia fork) GET /api/avisos", () => {
   });
 
   it("refuses anyone else, and a request the gateway passed on from outside", async () => {
-    for (const headers of [{}, { "x-auth-user": "oscar" }, { "x-auth-user": "oscar", "x-hs-proxy-key": "wrong" }, { "x-auth-user": "oscar", "x-hs-proxy-key": KEY, "x-forwarded-for": "100.64.0.2" }]) {
+    const refused: Record<string, string>[] = [{}, { "x-auth-user": "oscar" }, { "x-auth-user": "oscar", "x-hs-proxy-key": "wrong" }, { "x-auth-user": "oscar", "x-hs-proxy-key": KEY, "x-forwarded-for": "100.64.0.2" }];
+    for (const headers of refused) {
       expect((await ask(headers)).status).toBe(401);
     }
     expect(notices.collect).not.toHaveBeenCalled();
