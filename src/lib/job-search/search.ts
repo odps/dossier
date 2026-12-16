@@ -38,6 +38,7 @@ export const JOB_SOURCES = [
   "JOBSPRESSO",
   "GREENHOUSE",
   "LEVER",
+  "LEVER_EU",
   "ASHBY",
   "WORKABLE",
   "PERSONIO",

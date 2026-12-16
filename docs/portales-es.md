@@ -24,7 +24,7 @@ Cada fuente se muestra con el crédito que piden sus condiciones («Jobs by Joob
 | | Fuentes |
 | --- | --- |
 | **Ya estaban** | JSearch (LinkedIn, Indeed y Glassdoor a través de Google for Jobs, con clave de RapidAPI u OpenWeb Ninja), Adzuna, InfoJobs (API oficial), FreeHire, Bundesagentur für Arbeit, Greenhouse, Lever, Ashby |
-| **Añadidas, sin clave** | BOE (oposiciones y concursos), Ticjob, 4 Day Week, Himalayas, Remotive, Remote OK, We Work Remotely, Working Nomads, Remote First Jobs, Jobicy, Jobspresso, y las bolsas de empresas en Workable, Personio, Teamtailor, Gem, Pinpoint y Manatal |
+| **Añadidas, sin clave** | BOE (oposiciones y concursos), Ticjob, 4 Day Week, Himalayas, Remotive, Remote OK, We Work Remotely, Working Nomads, Remote First Jobs, Jobicy, Jobspresso, y las bolsas de empresas en Lever (UE), Workable, Personio, Teamtailor, Gem, Pinpoint y Manatal |
 | **Añadidas, con clave tuya** | Jooble (clave gratuita), Careerjet / Opcionempleo (clave de publisher) |
 | **Añadida, con tu Gmail** | Alertas de empleo por correo: LinkedIn, Indeed, InfoJobs, Tecnoempleo, Infoempleo, Glassdoor, Talent.com, Jooble, Trabajos.com, Turijobs, Ticjob, Manfred, Domestika, Wellfound y Welcome to the Jungle |
 | **Solo enlace de búsqueda** | LinkedIn, Indeed, Glassdoor, InfoJobs (web), Tecnoempleo, Infoempleo, Jooble (web), Talent.com, Opcionempleo, Trabajos.com, Manfred, Welcome to the Jungle, LABORA, Empleo público (administracion.gob.es), EURES y Google |
@@ -127,6 +127,7 @@ Se leen por empresa: en Ajustes → Job search escribes el nombre de cada empres
 
 | Sistema | Acceso | Condiciones y robots.txt | En Dossier | Fuentes consultadas |
 | --- | --- | --- | --- | --- |
+| **Lever (UE)** | `api.eu.lever.co/v0/postings/{empresa}?mode=json`, la misma API pública de Lever para las empresas alojadas en la UE (webs `jobs.eu.lever.co/{empresa}`) | `robots.txt`: `Allow: /`, `Crawl-delay: 1`; se lee una empresa cada vez | **Añadido** `LEVER_EU` | [docs](https://github.com/lever/postings-api) |
 | **Workable** | `apply.workable.com/api/v1/widget/accounts/{empresa}?details=true`, documentado para páginas de empleo | `robots.txt` de apply.workable.com lo permite todo | **Añadido** `WORKABLE` | [ayuda](https://help.workable.com/hc/en-us/articles/115012771647) |
 | **Personio** | Feed XML de cada web de empleo: `{empresa}.jobs.personio.de/xml` | Documentado para integrar ofertas en otras webs. `robots.txt`: `Allow: /` | **Añadido** `PERSONIO` (alcanza `*.jobs.personio.de`) | [docs](https://developer.personio.de/docs/integration-of-open-positions) |
 | **Teamtailor** | RSS de cada web de empleo: `{empresa}.teamtailor.com/jobs.rss` | «All of the data is publicly available» | **Añadido** `TEAMTAILOR` (alcanza `*.teamtailor.com`) | [guía RSS](https://support.teamtailor.com/en/articles/11171756-rss-feed-how-to-guide) |
@@ -163,7 +164,7 @@ También puedes pegar una alerta a mano. En Posiciones, abre «Add the jobs in a
 - **Careerjet.** Necesitas una cuenta de publisher, una clave y la IP pública fija de tu servidor. Úsalo solo si Careerjet acepta este uso.
 - **InfoJobs.** Client ID y secret de [developer.infojobs.net](https://developer.infojobs.net/), como antes.
 - **Alertas.** Conecta Gmail y suscríbete a las alertas de cada portal (ver arriba).
-- **Bolsas de empresas.** Escribe los nombres de las empresas en Workable, Personio, Teamtailor, Gem, Pinpoint y Manatal.
+- **Bolsas de empresas.** Escribe los nombres de las empresas en Lever (UE), Workable, Personio, Teamtailor, Gem, Pinpoint y Manatal.
 - **Remote First Jobs.** Elige el área en Ajustes (por defecto, desarrollo de software).
 
 ## Para revisar más adelante

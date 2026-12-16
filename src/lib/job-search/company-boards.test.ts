@@ -37,6 +37,13 @@ describe("companies' boards", () => {
     ]);
   });
 
+  it("reads a board on Lever's EU servers at their own address, one at a time", async () => {
+    const requests = stubFetch(() => json(leverBoard));
+    const page = await builtInAdapter("LEVER_EU").search(query, { boards: "https://jobs.eu.lever.co/naranjo" }, null);
+    expect(requests.map((request) => request.url.href)).toEqual(["https://api.eu.lever.co/v0/postings/naranjo?mode=json"]);
+    expect(page.postings).toEqual([expect.objectContaining({ source: "LEVER_EU", company: "Naranjo", place: "Valencia; Madrid", remote: false })]);
+  });
+
   it("reads an Ashby board with its pay", async () => {
     const requests = stubFetch(() => json(ashbyBoard));
     const page = await builtInAdapter("ASHBY").search(query, { boards: "albufera" }, null);

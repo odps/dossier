@@ -16,6 +16,7 @@ import jobspresso from "./built-in/jobspresso.json";
 import jooble from "./built-in/jooble.json";
 import jsearch from "./built-in/jsearch.json";
 import lever from "./built-in/lever.json";
+import leverEu from "./built-in/lever-eu.json";
 import manatal from "./built-in/manatal.json";
 import personio from "./built-in/personio.json";
 import pinpoint from "./built-in/pinpoint.json";
@@ -46,7 +47,8 @@ import workingnomads from "./built-in/workingnomads.json";
 // Remotive through its RSS feed, since its robots.txt keeps robots off its
 // API; 4 Day Week, We Work Remotely, Working Nomads, Remote First Jobs and
 // Jobspresso; and the companies' boards on Workable, Personio, Teamtailor,
-// Gem, Pinpoint and Manatal. The job alert emails are read from Gmail by
+// Gem, Pinpoint and Manatal, and on Lever's EU servers, which answer at an
+// address of their own. The job alert emails are read from Gmail by
 // code of their own (src/lib/job-alerts): their config only describes them.
 
 export const BUILT_IN_PORTALS: readonly PortalConfig[] = [
@@ -71,6 +73,7 @@ export const BUILT_IN_PORTALS: readonly PortalConfig[] = [
   jobspresso,
   greenhouse,
   lever,
+  leverEu,
   ashby,
   workable,
   personio,

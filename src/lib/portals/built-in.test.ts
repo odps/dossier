@@ -70,6 +70,7 @@ describe("the built-in portals", () => {
     // A company's own name on its vendor, and nothing else.
     expect(config("TEAMTAILOR").hosts).toEqual(["*.teamtailor.com"]);
     expect(config("PERSONIO").hosts).toEqual(["*.jobs.personio.de"]);
+    expect(config("LEVER_EU").hosts).toEqual(["api.eu.lever.co"]);
     expect(config("PINPOINT").hosts).toEqual(["*.pinpointhq.com"]);
     // Nothing reads Tecnoempleo, LinkedIn, Indeed or Glassdoor: their alerts and links instead.
     const reached = BUILT_IN_PORTALS.flatMap((entry) => entry.hosts).join(" ");

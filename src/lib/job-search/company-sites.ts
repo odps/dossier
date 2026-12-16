@@ -13,6 +13,7 @@ import type { FoundPosting } from "./search";
 export const ATS_BOARDS = {
   GREENHOUSE: (board: string) => `https://job-boards.greenhouse.io/${encodeURIComponent(board)}`,
   LEVER: (board: string) => `https://jobs.lever.co/${encodeURIComponent(board)}`,
+  LEVER_EU: (board: string) => `https://jobs.eu.lever.co/${encodeURIComponent(board)}`,
   ASHBY: (board: string) => `https://jobs.ashbyhq.com/${encodeURIComponent(board)}`,
 } as const satisfies Record<string, (board: string) => string>;
 export type AtsPortal = keyof typeof ATS_BOARDS;

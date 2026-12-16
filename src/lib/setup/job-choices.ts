@@ -77,6 +77,11 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     steps: [],
   },
   // The rest are this fork's (docs/portales-es.md).
+  LEVER_EU: {
+    about: "The job boards of companies you choose that hire with Lever on its EU servers, read straight from each board, with whole postings.",
+    cost: "Free, with no key. List each company's board name, as in jobs.eu.lever.co/acme.",
+    steps: [],
+  },
   EMAIL_ALERTS: {
     about:
       "The jobs in the alert emails that LinkedIn, Indeed, InfoJobs, Tecnoempleo, Infoempleo, Glassdoor and other portals send you. Those portals don't allow programs on their sites, so Dossier reads their alerts from your own Gmail instead, and links each job to its page.",
