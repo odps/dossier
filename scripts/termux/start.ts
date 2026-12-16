@@ -143,6 +143,12 @@ async function main() {
   if (seed.status !== 0) fail("loading the built-in themes failed (see the error above).");
 
   process.chdir(here);
+  // On SIGTERM Next.js closes its server and waits for every open connection,
+  // and an MCP client's event stream never ends: runit's restart then timed
+  // out and the homeserver threw the release away. Leave after 5 s at most.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => setTimeout(() => process.exit(0), 5_000).unref());
+  }
   await import(pathToFileURL(path.join(here, "server.js")).href);
 }
 
