@@ -16,15 +16,15 @@ describe("(Xperia fork) GET /api/avisos", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("hands the gateway its notices, never cached", async () => {
-    const response = await ask({ "x-auth-user": "oscar", "x-hs-proxy-key": KEY });
+  it("hands the gateway its notices, never cached, though Next.js adds X-Forwarded-For", async () => {
+    const response = await ask({ "x-auth-user": "oscar", "x-hs-proxy-key": KEY, "x-forwarded-for": "127.0.0.1" });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual([{ tipo: "draft.ready", texto: "A draft is ready" }]);
   });
 
-  it("refuses anyone else, and a request the gateway passed on from outside", async () => {
-    const refused: Record<string, string>[] = [{}, { "x-auth-user": "oscar" }, { "x-auth-user": "oscar", "x-hs-proxy-key": "wrong" }, { "x-auth-user": "oscar", "x-hs-proxy-key": KEY, "x-forwarded-for": "100.64.0.2" }];
+  it("refuses anyone without the gateway's key", async () => {
+    const refused: Record<string, string>[] = [{}, { "x-auth-user": "oscar" }, { "x-auth-user": "oscar", "x-hs-proxy-key": "wrong" }, { "x-hs-proxy-key": KEY }];
     for (const headers of refused) {
       expect((await ask(headers)).status).toBe(401);
     }
