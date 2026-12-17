@@ -4,7 +4,16 @@
 // company's name in the address or the title. The user can always pick
 // another in the /fill window.
 
-export type ApplicationCandidate = { id: string; company: string; role: string; postingUrl: string; /** The form's own address, when it was found while preparing it. */ formUrl?: string; /** When the user validated it in the queue. */ approvedAt?: Date | null };
+export type ApplicationCandidate = {
+  id: string;
+  company: string;
+  role: string;
+  postingUrl: string;
+  /** The form's own address, when it was found while preparing it. */
+  formUrl?: string;
+  /** When the user validated it in the queue. */
+  approvedAt?: Date | null;
+};
 
 /** Score needed to choose one without asking. */
 const ENOUGH = 40;
@@ -43,19 +52,25 @@ function urlParts(raw: string): { host: string; path: string; ids: Set<string> }
   return { host, path, ids };
 }
 
-/** How sure it is that the page is for this application, 0 to 100. */
+/** How sure it is that two addresses are the same job's: the same page, the same job's id, or one page under the other. */
+function addressScore(here: NonNullable<ReturnType<typeof urlParts>>, address: string | undefined): number {
+  const there = address ? urlParts(address) : null;
+  if (!there) return 0;
+  const sameId = [...here.ids].some((id) => there.ids.has(id));
+  if (here.host === there.host && here.path === there.path && here.path !== "") {
+    // One page for every job, told apart by an id in its query: another job's.
+    return here.ids.size > 0 && there.ids.size > 0 && !sameId ? 50 : 100;
+  }
+  if (sameId) return 80;
+  if (here.host !== there.host) return 0;
+  const [shorter, longer] = here.path.length < there.path.length ? [here.path, there.path] : [there.path, here.path];
+  return shorter.split("/").filter(Boolean).length >= 2 && longer.startsWith(`${shorter}/`) ? 70 : 0;
+}
+
+/** How sure it is that the page is for this application, 0 to 100: by the posting's address or its form's. */
 export function applicationScore(page: { url: string; title: string }, candidate: ApplicationCandidate): number {
   const here = urlParts(page.url);
-  const posting = candidate.postingUrl ? urlParts(candidate.postingUrl) : null;
-  let score = 0;
-  if (here && posting) {
-    if (here.host === posting.host && here.path === posting.path && here.path !== "") score = 100;
-    else if ([...here.ids].some((id) => posting.ids.has(id))) score = 80;
-    else if (here.host === posting.host) {
-      const [shorter, longer] = here.path.length < posting.path.length ? [here.path, posting.path] : [posting.path, here.path];
-      if (shorter.split("/").filter(Boolean).length >= 2 && longer.startsWith(`${shorter}/`)) score = 70;
-    }
-  }
+  const score = here ? Math.max(addressScore(here, candidate.postingUrl), addressScore(here, candidate.formUrl)) : 0;
   if (score >= ENOUGH) return score;
 
   const words = candidate.company.split(/\s+/).map(squash).filter((word) => word.length >= 3 && !GENERIC.has(word));
@@ -70,12 +85,13 @@ export function applicationScore(page: { url: string; title: string }, candidate
   return Math.max(score, roleInTitle ? 60 : 40);
 }
 
-/** The application the page is most likely for, or null when none is likely enough. Candidates newest first win ties. */
+/** The application the page is most likely for, or null when none is likely enough. At a tie, the one validated last in the queue, then the first (candidates come newest first). */
 export function matchApplication(page: { url: string; title: string }, candidates: readonly ApplicationCandidate[]): string | null {
-  let best: { id: string; score: number } | null = null;
+  let best: { id: string; score: number; approved: number } | null = null;
   for (const candidate of candidates) {
     const score = applicationScore(page, candidate);
-    if (score >= ENOUGH && (!best || score > best.score)) best = { id: candidate.id, score };
+    const approved = candidate.approvedAt?.getTime() ?? 0;
+    if (score >= ENOUGH && (!best || score > best.score || (score === best.score && approved > best.approved))) best = { id: candidate.id, score, approved };
   }
   return best?.id ?? null;
 }

@@ -11,13 +11,15 @@ import { useJob } from "@/hooks/use-job";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import type { DraftAnswer } from "@/lib/form-filler/answers-job";
+import { readyToAutoFill } from "@/lib/form-filler/auto";
 import type { FillContext } from "@/lib/form-filler/context";
-import { planFill } from "@/lib/form-filler/match";
-import { originHost } from "@/lib/form-filler/origin";
-import { PROTOCOL, PROTOCOL_VERSION, type DossierMessage, type FillFile } from "@/lib/form-filler/types";
-import { buildFill, fileNameFrom, readPageMessage, rowValue, type FilledMessage, type FormMessage, type RowEdit } from "@/lib/form-filler/window";
+import { planFill, type PlannedField } from "@/lib/form-filler/match";
+import { forbiddenFillHost, originHost } from "@/lib/form-filler/origin";
+import { mergePrepared } from "@/lib/form-filler/prepared";
+import { BOOKMARKLET_BUILD, PROTOCOL, PROTOCOL_VERSION, type DossierMessage, type FillFile } from "@/lib/form-filler/types";
+import { buildFill, fileNameFrom, isLeftAlone, readPageMessage, rowValue, type FilledMessage, type FormMessage, type RowEdit } from "@/lib/form-filler/window";
 
-import { draftFormAnswers, loadFill, noteFormFilled } from "./actions";
+import { claimAutoFill, draftFormAnswers, keepFormAnswers, loadFill, noteFormFilled } from "./actions";
 import { AnswerList, FieldRows } from "./field-rows";
 
 const never = () => () => {};
@@ -25,20 +27,41 @@ const never = () => () => {};
 const HELLO_MS = 1000;
 const HELLOS = 5;
 const MAX_DRAFTS = 10;
+/** How long the page may take to say what it filled: modern lists open one at a time. */
+const FILL_WAIT_MS = 60_000;
 
-type Outcome = { filled: number; failed: { label: string; why: string }[] };
+type Outcome = { filled: number; /** Filled, with something to check in it. */ check: { label: string; why: string }[]; failed: { label: string; why: string }[] };
+
+type Planned = { plan: PlannedField[]; edits: Record<string, RowEdit>; unmatched: number };
+const NOTHING: Planned = { plan: [], edits: {}, unmatched: 0 };
+
+/** What goes in each field: Dossier's plan, with the answers prepared for this application on it. */
+const planned = (form: FormMessage, context: FillContext): Planned => mergePrepared(form.fields, planFill(form.fields, context.answers, form.page.lang), context.prepared);
+
+/** The fields an AI draft can answer and nothing does yet: questions in words, or from a list. */
+const toDraft = (form: FormMessage, { plan, edits }: Pick<Planned, "plan" | "edits">) =>
+  plan.filter((row, index) => {
+    if (isLeftAlone(row) || row.status === "skip" || rowValue(row, edits[row.id])) return false;
+    if (row.draftable) return true;
+    const field = form.fields[index];
+    return field.options.length > 0 && field.kind !== "checkboxes" && (row.classification.type === "unknown" || row.classification.type === "skillYears");
+  });
 
 /**
  * (Xperia fork) The /fill window. Linked to a career site's page by the
  * bookmarklet, it lists the page's fields with Dossier's answers, lets the
  * user change any of them or draft the questions with AI, and on Fill sends
- * them to that page's origin only. Without a page, or with a bookmarklet
- * that isn't this install's, it only offers the answers to copy.
+ * them to that page's origin only. An application validated in the queue
+ * fills by itself, once, when the server says the page is its own form
+ * (auto.ts) and nothing in it changed. Without a page, with a bookmarklet
+ * that isn't this install's, or on a site that forbids it, it only offers the
+ * answers to copy.
  */
 export function FillScreen({ from }: { from: string | null }) {
   const hasOpener = useSyncExternalStore(never, () => Boolean(window.opener), () => false);
   const linkable = Boolean(from) && hasOpener;
   const host = from ? originHost(from) : "";
+  const forbidden = host !== "" && forbiddenFillHost(host);
 
   const [form, setForm] = useState<FormMessage | null>(null);
   const [context, setContext] = useState<FillContext | null>(null);
@@ -51,21 +74,95 @@ export function FillScreen({ from }: { from: string | null }) {
   const [filling, setFilling] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [draftJob, setDraftJob] = useState<string | null>(null);
+  /** Whether this fill started by itself. */
+  const [auto, setAuto] = useState(false);
+  const [kept, setKept] = useState(false);
 
-  const plan = useMemo(() => (form && context ? planFill(form.fields, context.answers, form.page.lang) : []), [form, context]);
+  const merged = useMemo(() => (form && context ? planned(form, context) : NOTHING), [form, context]);
+  const { plan } = merged;
+  // The prepared answers, under what's changed here.
+  const allEdits = useMemo(() => ({ ...merged.edits, ...edits }), [merged, edits]);
 
-  const load = async (request: Parameters<typeof loadFill>[0]) => {
+  const load = async (request: Parameters<typeof loadFill>[0]): Promise<FillContext | null> => {
     setLoading(true);
     const result = await loadFill(request);
     setLoading(false);
-    if (!result.ok) return toast(result.error);
+    if (!result.ok) {
+      toast(result.error);
+      return null;
+    }
     setContext(result.data);
     setEdits({});
     setMissing({});
+    return result.data;
   };
 
   /** The documents the last Fill attached, for the note. */
   const sentFiles = useRef<("resume" | "letter")[]>([]);
+
+  /** Drafts what's left with AI; `first` is the window's own try, with nothing to say when it can't. */
+  const draft = async (form: FormMessage, context: FillContext, rows: readonly PlannedField[], first = false) => {
+    const fieldsById = new Map(form.fields.map((field) => [field.id, field]));
+    const asked = rows.slice(0, MAX_DRAFTS).flatMap((row) => {
+      const field = fieldsById.get(row.id)!;
+      const label = (field.label || field.placeholder || field.name).trim().slice(0, 500);
+      return label ? [{ id: row.id, label, description: field.description.slice(0, 500), options: field.options, maxLength: field.maxLength && field.maxLength <= 4000 ? field.maxLength : null }] : [];
+    });
+    if (asked.length === 0) return;
+    const result = await draftFormAnswers({
+      applicationId: context.applicationId,
+      profileId: context.applicationId ? null : context.profileId,
+      lang: form.page.lang,
+      questions: asked,
+      // Its fields and answers stay with the application, for the next time.
+      ...(context.linked && context.applicationId ? { form } : {}),
+      auto: first,
+    });
+    if (result.ok) setDraftJob(result.data.jobId);
+    else if (!first) toast(result.error);
+  };
+
+  const fill = async (form: FormMessage, context: FillContext, plan: readonly PlannedField[], edits: Readonly<Record<string, RowEdit>>) => {
+    if (!context.linked || !from || forbidden) return;
+    const page = window.opener as Window | null;
+    if (!page || page.closed) return toast("The page's window is gone. Click the bookmarklet on it again.");
+    setFilling(true);
+    setOutcome(null);
+    const { values, files: wanted, unanswered } = buildFill(form.fields, plan, edits, attach);
+    const files: FillFile[] = [];
+    sentFiles.current = [];
+    for (const { id, doc } of wanted) {
+      const what = doc === "resume" ? "tailored resume" : "cover letter";
+      try {
+        const response = await fetch(`/api/pdf?doc=${doc}&application=${encodeURIComponent(context.applicationId ?? "")}`);
+        if (!response.ok) throw new Error(what);
+        files.push({ id, name: fileNameFrom(response.headers.get("content-disposition"), `${doc}.pdf`), type: "application/pdf", data: await response.arrayBuffer(), review: false });
+        sentFiles.current.push(doc);
+      } catch {
+        toast(`The ${what}'s PDF couldn't be made: attach it yourself.`);
+      }
+    }
+    page.postMessage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "fill", values, files, unanswered } satisfies DossierMessage, from);
+    // The page answers with what it filled; if it doesn't (it navigated away), don't wait forever.
+    setTimeout(() => setFilling(false), FILL_WAIT_MS);
+  };
+
+  /** What the window does on its own, once each: fill a form validated in the queue, or draft what one only the browser can read still needs. */
+  const tried = useRef({ draft: false });
+  const onItsOwn = async (form: FormMessage, context: FillContext, wanted: boolean) => {
+    if (!context.linked || !context.applicationId || forbidden) return;
+    const ready = planned(form, context);
+    // An older bookmarklet can't hold back a form that submits itself while it's filled.
+    if (context.autoFill === "auto" && (form.build ?? 1) >= BOOKMARKLET_BUILD && readyToAutoFill(form.fields, ready.plan, ready.edits, ready.unmatched)) {
+      const claim = await claimAutoFill({ applicationId: context.applicationId });
+      if (!claim.ok || !claim.data.claimed) return;
+      setAuto(true);
+      return fill(form, context, ready.plan, ready.edits);
+    }
+    if (!wanted || context.prepared.length > 0 || tried.current.draft) return;
+    tried.current.draft = true;
+    await draft(form, context, toDraft(form, ready), true);
+  };
 
   // What the page says, heard by the latest render's handlers.
   const handlers = useRef({ form: (message: FormMessage) => void message, filled: (message: FilledMessage) => void message });
@@ -74,24 +171,28 @@ export function FillScreen({ from }: { from: string | null }) {
       form: (message) => {
         setForm(message);
         setOutcome(null);
-        void load({ key: message.key, origin: from, page: { url: message.page.url, title: message.page.title }, applicationId: context?.applicationId ?? undefined, profileId: context?.profileId ?? null });
+        setKept(false);
+        void load({ key: message.key, origin: from, page: { url: message.page.url, title: message.page.title }, applicationId: context?.applicationId ?? undefined, profileId: context?.profileId ?? null }).then((loaded) => {
+          if (loaded) return onItsOwn(message, loaded, loaded.approved);
+        });
       },
       filled: (message) => {
         setFilling(false);
         const failed = message.results.filter((result) => !result.ok).map((result) => ({ label: labelOf(form, result.id), why: result.why ?? "It didn't take the value." }));
         const filled = message.results.length - failed.length;
-        setOutcome({ filled, failed });
-        if (note && context?.applicationId) {
-          const answers = keepAnswers
+        const check = message.results.filter((result) => result.ok && result.why).map((result) => ({ label: labelOf(form, result.id), why: result.why! }));
+        setOutcome({ filled, check, failed });
+        if (context?.applicationId) {
+          const answers = note && keepAnswers
             ? plan
                 .flatMap((row) => {
-                  const value = rowValue(row, edits[row.id]);
+                  const value = rowValue(row, allEdits[row.id]);
                   return row.draftable && value?.value ? [{ question: labelOf(form, row.id).slice(0, 500), answer: value.value.slice(0, 4000) }] : [];
                 })
                 .slice(0, 40)
             : [];
           const review = plan.filter((row) => row.status === "empty" || row.status === "review").length;
-          void noteFormFilled({ applicationId: context.applicationId, host, filled, review, attached: sentFiles.current, answers }).then(toastResult);
+          void noteFormFilled({ applicationId: context.applicationId, host, filled, review, attached: sentFiles.current, answers, note }).then(toastResult);
         }
       },
     };
@@ -137,7 +238,8 @@ export function FillScreen({ from }: { from: string | null }) {
     }
     if (job.status === "DONE" && job.result) {
       const drafts = job.result.answers;
-      setEdits((current) => ({ ...current, ...Object.fromEntries(drafts.filter((draft) => draft.text).map((draft) => [draft.id, { value: draft.text, by: "ai" as const }])) }));
+      // What the user wrote while it was drafting stays.
+      setEdits((current) => ({ ...Object.fromEntries(drafts.filter((draft) => draft.text).map((draft) => [draft.id, { value: draft.text, by: "ai" as const }])), ...current }));
       setMissing((current) => ({ ...current, ...Object.fromEntries(drafts.filter((draft) => !draft.text).map((draft) => [draft.id, draft.missing || "Your profile doesn't say enough to answer this."])) }));
       const empty = drafts.filter((draft) => !draft.text).length;
       toast(empty > 0 ? `Drafted ${drafts.length - empty}. ${empty} need${empty === 1 ? "s" : ""} something your profile doesn't say.` : "Drafted. Read each answer before you fill.");
@@ -146,47 +248,7 @@ export function FillScreen({ from }: { from: string | null }) {
   });
   const drafting = draftJob !== null;
 
-  const questions = form ? plan.filter((row) => row.draftable && !rowValue(row, edits[row.id])) : [];
-  const draft = async () => {
-    if (!form || !context) return;
-    const fieldsById = new Map(form.fields.map((field) => [field.id, field]));
-    const result = await draftFormAnswers({
-      applicationId: context.applicationId,
-      profileId: context.applicationId ? null : context.profileId,
-      lang: form.page.lang,
-      questions: questions.slice(0, MAX_DRAFTS).map((row) => {
-        const field = fieldsById.get(row.id)!;
-        return { id: row.id, label: (field.label || field.placeholder || field.name).slice(0, 500), description: field.description.slice(0, 500), maxLength: field.maxLength && field.maxLength <= 4000 ? field.maxLength : null };
-      }),
-    });
-    if (!result.ok) return toast(result.error);
-    setDraftJob(result.data.jobId);
-  };
-
-  const fill = async () => {
-    if (!form || !context?.linked || !from) return;
-    const page = window.opener as Window | null;
-    if (!page || page.closed) return toast("The page's window is gone. Click the bookmarklet on it again.");
-    setFilling(true);
-    setOutcome(null);
-    const { values, files: wanted, unanswered } = buildFill(form.fields, plan, edits, attach);
-    const files: FillFile[] = [];
-    sentFiles.current = [];
-    for (const { id, doc } of wanted) {
-      const what = doc === "resume" ? "tailored resume" : "cover letter";
-      try {
-        const response = await fetch(`/api/pdf?doc=${doc}&application=${encodeURIComponent(context.applicationId ?? "")}`);
-        if (!response.ok) throw new Error(what);
-        files.push({ id, name: fileNameFrom(response.headers.get("content-disposition"), `${doc}.pdf`), type: "application/pdf", data: await response.arrayBuffer(), review: false });
-        sentFiles.current.push(doc);
-      } catch {
-        toast(`The ${what}'s PDF couldn't be made: attach it yourself.`);
-      }
-    }
-    page.postMessage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "fill", values, files, unanswered } satisfies DossierMessage, from);
-    // The page answers with what it filled; if it doesn't (it navigated away), don't wait forever.
-    setTimeout(() => setFilling(false), 15_000);
-  };
+  const questions = form ? toDraft(form, { plan, edits: allEdits }) : [];
 
   const rescan = () => {
     const page = window.opener as Window | null;
@@ -194,11 +256,22 @@ export function FillScreen({ from }: { from: string | null }) {
     page.postMessage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "rescan" } satisfies DossierMessage, from);
   };
 
-  const chooseApplication = (value: string) =>
-    void load({ key: form?.key ?? null, origin: form ? from : null, page: form ? { url: form.page.url, title: form.page.title } : null, applicationId: value || null, profileId: context?.profileId ?? null });
+  const chooseApplication = (value: string) => {
+    setAuto(false);
+    void load({ key: form?.key ?? null, origin: form ? from : null, page: form ? { url: form.page.url, title: form.page.title } : null, applicationId: value || null, profileId: context?.profileId ?? null }).then((loaded) => {
+      // Chosen here, not validated in the queue: it never fills by itself, but its answers can be drafted.
+      if (loaded && form) return onItsOwn(form, { ...loaded, autoFill: "ask" }, true);
+    });
+  };
   const chooseProfile = (value: string) => void load({ key: form?.key ?? null, origin: null, page: null, applicationId: null, profileId: value });
 
   const application = context?.applications.find((entry) => entry.id === context.applicationId) ?? null;
+  const canFill = Boolean(context?.linked) && !forbidden;
+  const written = form ? writtenHere(form, plan, edits) : [];
+  const remember = async (scope: "company" | "all") => {
+    if (!context?.applicationId) return;
+    if (toastResult(await keepFormAnswers({ applicationId: context.applicationId, scope, answers: written })).ok) setKept(true);
+  };
   const fileRows = plan.filter((row) => row.classification.type === "answer" && (row.classification.key === "resumeFile" || row.classification.key === "coverLetterFile"));
 
   return (
@@ -213,13 +286,29 @@ export function FillScreen({ from }: { from: string | null }) {
           <p className="text-meta text-muted" role="status">
             Waiting for the page… If nothing happens, click the bookmarklet on the page again.
           </p>
+        ) : forbidden ? (
+          <p className="rounded-control border border-warning-line bg-warning-surface px-3 py-2 text-meta text-warning" role="alert">
+            {host} doesn’t allow filling its forms automatically, so this window only gives you your answers to copy.
+          </p>
         ) : context && !context.linked ? (
           <p className="rounded-control border border-warning-line bg-warning-surface px-3 py-2 text-meta text-warning" role="alert">
             {host} asked for your answers with a bookmarklet that isn’t this Dossier’s current one, so this window won’t fill its form. If it was yours, get the new one in Form filler. You can still copy answers below.
           </p>
         ) : (
           <p className="text-meta text-muted">
-            {host} asked Dossier to fill its form ({form.fields.length} field{form.fields.length === 1 ? "" : "s"}). Check what goes where, change anything, then click Fill. Nothing reaches {host} before that, and Dossier never submits the form: you do.
+            {auto
+              ? `You validated this application in Ready to validate, so Dossier ${outcome ? "filled" : "is filling"} its form on ${host}. Go over it there, then send it yourself.`
+              : `${host} asked Dossier to fill its form (${form.fields.length} field${form.fields.length === 1 ? "" : "s"}). Check what goes where, change anything, then click Fill. Dossier never submits the form: you do. Some sites upload a resume as soon as it’s attached, before you send anything.`}
+          </p>
+        )}
+        {form && context?.linked && (form.build ?? 1) < BOOKMARKLET_BUILD && (
+          <p role="note" className="rounded-control border border-warning-line bg-warning-surface px-3 py-2 text-meta text-warning">
+            Your bookmarklet is an older one. It still works, but it misses some lists and never fills by itself. Get the new bookmarklet in Form filler.
+          </p>
+        )}
+        {form && context?.autoFill === "auto" && !auto && !loading && !forbidden && (form.build ?? 1) >= BOOKMARKLET_BUILD && !readyToAutoFill(form.fields, plan, merged.edits, merged.unmatched) && (
+          <p role="note" className="rounded-control border border-warning-line bg-warning-surface px-3 py-2 text-meta text-warning">
+            This form isn’t quite the one you validated, or something required is still missing, so Dossier waits for you: check it, then click Fill.
           </p>
         )}
       </header>
@@ -269,15 +358,15 @@ export function FillScreen({ from }: { from: string | null }) {
         <>
           <div className="flex flex-wrap items-center gap-2">
             {questions.length > 0 && (
-              <Button variant="secondary" size="sm" disabled={drafting || loading} onClick={() => void draft()}>
+              <Button variant="secondary" size="sm" disabled={drafting || loading} onClick={() => void draft(form, context, questions)}>
                 <Sparkles size={14} aria-hidden="true" />
                 {drafting ? `${draftJobState?.step ?? "Drafting"}…` : `Draft ${Math.min(questions.length, MAX_DRAFTS)} answer${questions.length === 1 ? "" : "s"} with AI`}
               </Button>
             )}
-            <Button variant="secondary" size="sm" disabled={!context.linked} onClick={rescan}>
+            <Button variant="secondary" size="sm" disabled={!canFill} onClick={rescan}>
               <RefreshCw size={14} aria-hidden="true" /> Read the page again
             </Button>
-            <Button variant="text" size="sm" onClick={() => void copyAll(form, plan, edits)}>
+            <Button variant="text" size="sm" onClick={() => void copyAll(form, plan, allEdits)}>
               <Copy size={14} aria-hidden="true" /> Copy all answers
             </Button>
           </div>
@@ -286,7 +375,7 @@ export function FillScreen({ from }: { from: string | null }) {
           <FieldRows
             fields={form.fields}
             plan={plan}
-            edits={edits}
+            edits={allEdits}
             missing={missing}
             attach={attach}
             hasFile={{ resume: context.answers.files.resume, letter: context.answers.files.coverLetter }}
@@ -302,23 +391,30 @@ export function FillScreen({ from }: { from: string | null }) {
               </div>
             )}
             {fileRows.length > 0 && !application && <p className="text-label text-muted">Choose the application to attach its tailored resume and cover letter.</p>}
-            <Button size="lg" disabled={!context.linked || filling || loading || drafting} onClick={() => void fill()}>
+            <Button size="lg" disabled={!canFill || filling || loading || drafting} onClick={() => void fill(form, context, plan, allEdits)}>
               {filling ? "Filling…" : `Fill the form on ${host}`}
             </Button>
             {outcome && (
               <div role="status" className="text-meta">
                 <p>
                   Filled {outcome.filled} field{outcome.filled === 1 ? "" : "s"}. Go back to the page: green fields are filled, amber ones need you. Check everything, then submit it yourself.
+                  {context.approved || auto ? " Then say in Ready to validate that you sent it." : ""}
                 </p>
-                {outcome.failed.length > 0 && (
-                  <ul className="mt-1 list-disc pl-5 text-warning">
-                    {outcome.failed.map((failure, index) => (
-                      <li key={index}>
-                        {failure.label}: {failure.why}
-                      </li>
-                    ))}
-                  </ul>
+                {outcome.check.length > 0 && <Failures items={outcome.check} />}
+                {outcome.failed.length > 0 && <Failures items={outcome.failed} />}
+              </div>
+            )}
+            {outcome && application && written.length > 0 && !kept && (
+              <div role="group" aria-label="Remember these answers" className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <p className="w-full text-meta">Remember the {written.length === 1 ? "answer" : `${written.length} answers`} you wrote, for the next form that asks the same?</p>
+                {application.company && (
+                  <Button variant="secondary" size="sm" onClick={() => void remember("company")}>
+                    For {application.company}
+                  </Button>
                 )}
+                <Button variant="secondary" size="sm" onClick={() => void remember("all")}>
+                  For every company
+                </Button>
               </div>
             )}
           </section>
@@ -335,6 +431,29 @@ export function FillScreen({ from }: { from: string | null }) {
   );
 }
 
+/** Fields to look at on the page, each with why. */
+const Failures = ({ items }: { items: readonly { label: string; why: string }[] }) => (
+  <ul className="mt-1 list-disc pl-5 text-warning">
+    {items.map((item, index) => (
+      <li key={index} className="break-words">
+        {item.label}: {item.why}
+      </li>
+    ))}
+  </ul>
+);
+
+/** The answers the user wrote in this window, worth keeping for the next form that asks the same. */
+const writtenHere = (form: FormMessage, plan: readonly PlannedField[], edits: Readonly<Record<string, RowEdit>>) =>
+  plan
+    .flatMap((row, index) => {
+      const edit = edits[row.id];
+      const field = form.fields[index];
+      const question = (field.label || field.placeholder).trim().slice(0, 500);
+      if (edit?.by !== "user" || !edit.value.trim() || !question || isLeftAlone(row) || row.classification.type === "eeo") return [];
+      return field.kind === "checkbox" || field.kind === "checkboxes" ? [] : [{ question, options: field.options, answer: edit.value.trim().slice(0, 4000) }];
+    })
+    .slice(0, 40);
+
 /** A field's label as the page shows it, for messages. */
 function labelOf(form: FormMessage | null, id: string): string {
   const field = form?.fields.find((entry) => entry.id === id);
@@ -342,7 +461,7 @@ function labelOf(form: FormMessage | null, id: string): string {
 }
 
 /** Every field's answer as "Label: answer" lines. */
-async function copyAll(form: FormMessage, plan: ReturnType<typeof planFill>, edits: Record<string, RowEdit>) {
+async function copyAll(form: FormMessage, plan: readonly PlannedField[], edits: Readonly<Record<string, RowEdit>>) {
   const lines = plan.flatMap((row) => {
     const value = rowValue(row, edits[row.id]);
     return value?.value && form.fields.find((field) => field.id === row.id)?.kind !== "file" ? [`${labelOf(form, row.id)}: ${value.value}`] : [];

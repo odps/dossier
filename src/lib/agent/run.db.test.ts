@@ -77,6 +77,25 @@ vi.mock("@/lib/job-search/config", () => ({
   requestContext: () => ({}),
 }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => fake.ai }));
+// (Xperia fork) What's found out about a posting before it's scored, without reaching a site: its text, as whole as a test says, and whether it's open.
+const web = vi.hoisted(() => ({ texts: {} as Record<string, string>, states: {} as Record<string, "open" | "closed" | "unknown">, checked: [] as string[], lookedFor: 0, incomplete: false, budget: { search: (): boolean => true, prepare: (): boolean => true } }));
+vi.mock("@/lib/job-search/enrich", () => ({
+  needsText: () => web.incomplete,
+  textOf: (posting: FoundPosting) => (posting.description ? "full" : "none"),
+  enrichPosting: async (posting: FoundPosting, _country: string, options: { lookForOriginal?: boolean }) => {
+    if (options.lookForOriginal) web.lookedFor += 1;
+    const text = web.texts[posting.externalId];
+    return text === undefined ? { posting, changed: false, text: "full" } : { posting: { ...posting, description: text, complete: true }, changed: true, text: "full" };
+  },
+}));
+vi.mock("@/lib/job-search/open-check", async (original) => ({
+  ...(await original<typeof import("@/lib/job-search/open-check")>()),
+  checkOpen: async (posting: FoundPosting, { now }: { now: Date }) => {
+    web.checked.push(posting.externalId);
+    return { state: web.states[posting.externalId] ?? "open", checkedAt: now, atsRef: null, signals: { misses: 0, how: "test" } };
+  },
+}));
+vi.mock("@/lib/ai/budget", () => ({ automaticAiBudget: async (part: "search" | "prepare") => ({ spent: 0, limit: 20, allowedNow: 20, ok: web.budget[part]() }) }));
 vi.mock("@/lib/ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai")>()),
   getAiProvider: async () =>
@@ -127,6 +146,7 @@ const context = (abort?: AbortController): JobContext & { steps: string[] } => {
 beforeEach(async () => {
   await resetDatabase(prisma());
   Object.assign(fake, { postings: page, searches: 0, source: "JSEARCH", extra: [], ai: true, failOn: null, onScore: () => {} });
+  Object.assign(web, { texts: {}, states: {}, checked: [], lookedFor: 0, incomplete: false, budget: { search: () => true, prepare: () => true } });
   await saveSettings({ agentEnabled: true });
   await prisma().agentSearch.create({ data: { name: "My search", query } });
 });
@@ -679,5 +699,163 @@ describe("runAgentScan for the Spanish market (audit §3)", () => {
     ]);
     // They're in Positions all the same.
     expect((await listLibrary({ ...DEFAULT_FILTERS, found: FOUND_BY_AGENT }, { now })).postings.map((entry) => entry.externalId).toSorted()).toEqual(["a", "b", "c", "intern", "madrid", "remote"]);
+  });
+});
+
+describe("what a run finds out before it spends AI (Xperia fork)", () => {
+  const reasons = async () => Object.fromEntries((await prisma().agentCandidate.findMany({ orderBy: { externalId: "asc" } })).map((row) => [row.externalId, row.skipReason]));
+  const scoredTitles = () => {
+    const titles: string[] = [];
+    fake.onScore = (title) => void titles.push(title);
+    return titles;
+  };
+
+  it("spends its scores on postings worth it: a closed one or one without a text doesn't use one up", async () => {
+    await saveSettings({ agentMaxScores: 2 });
+    fake.postings = [page[0], posting("empty", "Product Designer", "2026-10-18T12:00:00Z", { description: "" }), page[1], page[2]];
+    web.states = { a: "closed" };
+    const titles = scoredTitles();
+    const result = await runAgentScan({ manual: false }, context(), now);
+    expect(titles).toEqual(["Product Designer", "Office Manager"]);
+    expect(result).toMatchObject({ scored: 2 });
+    expect(result.message).toContain("Left out 2 before scoring");
+    expect(await reasons()).toEqual({ a: "closed", empty: "no-text", b: null, c: null });
+  });
+
+  it("scores the whole text it found, and keeps it with the candidate", async () => {
+    fake.postings = [page[1]];
+    web.texts = { b: "Product Designer wanted.\nFigma needed." };
+    await runAgentScan({ manual: false }, context(), now);
+    expect(await prisma().agentCandidate.findFirstOrThrow()).toMatchObject({ externalId: "b", description: web.texts.b, complete: true });
+  });
+
+  it("stops looking after three postings for each score it may give, and looks for at most ten employers' own", async () => {
+    await saveSettings({ agentMaxScores: 4 });
+    fake.postings = Array.from({ length: 14 }, (_, index) => posting(`p${String(index).padStart(2, "0")}`, "Product Designer", `2026-10-${String(19 - index).padStart(2, "0")}T00:00:00Z`));
+    web.states = Object.fromEntries(fake.postings.map((entry) => [entry.externalId, "closed"]));
+    web.incomplete = true;
+    const result = await runAgentScan({ manual: false }, context(), now);
+    expect(web.checked).toHaveLength(12);
+    expect(web.lookedFor).toBe(10);
+    expect(result).toMatchObject({ scored: 0, message: expect.stringContaining("No new posting was worth scoring this time.") });
+    expect(Object.values(await reasons()).filter((reason) => reason === "budget")).toHaveLength(2);
+  });
+
+  it("doesn't ask again within a week about one that was closed, and never turns a scored one into a skip", async () => {
+    fake.postings = [page[0], page[1]];
+    web.states = { a: "closed" };
+    await runAgentScan({ manual: false }, context(), now);
+    web.checked = [];
+    web.states = {};
+    expect(await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour))).toMatchObject({ fresh: 0, scored: 0 });
+    expect(web.checked).toEqual([]);
+    expect(await reasons()).toEqual({ a: "closed", b: null });
+    await prisma().$executeRaw`UPDATE "AgentCandidate" SET "updatedAt" = '2026-01-01T00:00:00Z' WHERE "externalId" = 'a'`;
+    expect(await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 4 * hour))).toMatchObject({ fresh: 1, scored: 1 });
+    expect(await reasons()).toEqual({ a: null, b: null });
+  });
+
+  it("doesn't hold back another copy of the same job because one copy had no text", async () => {
+    fake.postings = [posting("bare", "Product Designer", "2026-10-18T00:00:00Z", { description: "", url: "https://jobs.example/same-job" })];
+    await runAgentScan({ manual: false }, context(), now);
+    expect(await reasons()).toEqual({ bare: "no-text" });
+    // The same link from another portal, with a text: worth a score this week all the same.
+    fake.postings = [posting("bare", "Product Designer", "2026-10-18T00:00:00Z", { description: "", url: "https://jobs.example/same-job" }), posting("whole", "Product Designer", "2026-10-18T00:00:00Z", { url: "https://jobs.example/same-job" })];
+    const titles = scoredTitles();
+    expect(await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour))).toMatchObject({ fresh: 1, scored: 1 });
+    expect(titles).toEqual(["Product Designer"]);
+    expect(await prisma().agentCandidate.findFirstOrThrow()).toMatchObject({ externalId: "whole", skipReason: null });
+  });
+
+  it("gives scores it has to spare to what earlier runs left waiting", async () => {
+    const first = (await listAgentSearches())[0];
+    const waiting = await prisma().agentCandidate.create({ data: { ...candidateData(posting("w", "Senior Waiting Designer", "2026-10-01T00:00:00Z"), { score: 0, reasons: [], redFlags: [] }), skipReason: "budget", createdAt: new Date("2026-10-05T00:00:00Z") } });
+    await prisma().agentCandidateSearch.create({ data: { candidateId: waiting.id, searchId: first.id, searchName: first.name } });
+    await prisma().agentCandidate.create({ data: { ...candidateData(posting("old", "Senior Old Designer", "2026-08-01T00:00:00Z"), { score: 0, reasons: [], redFlags: [] }), skipReason: "budget", createdAt: new Date("2026-08-05T00:00:00Z") } });
+    await prisma().agentCandidate.create({ data: { ...candidateData(posting("closed", "Senior Closed Designer", "2026-10-01T00:00:00Z"), { score: 0, reasons: [], redFlags: [] }), skipReason: "budget", createdAt: new Date("2026-10-04T00:00:00Z") } });
+    web.states = { closed: "closed" };
+    const titles = scoredTitles();
+    // New ones first; the waiting one after them; nothing from more than 45 days ago.
+    const result = await runAgentScan({ manual: false }, context(), now);
+    expect(titles).toEqual(["Senior Product Designer", "Product Designer", "Office Manager", "Senior Waiting Designer"]);
+    expect(result).toMatchObject({ fresh: 3, scored: 4 });
+    expect(await reasons()).toMatchObject({ w: null, old: "budget", closed: "closed" });
+
+    await prisma().agentCandidate.update({ where: { id: waiting.id }, data: { skipReason: "budget" } });
+    await saveSettings({ agentMaxScores: 1 });
+    fake.postings = [posting("n1", "Senior New Designer", "2026-10-19T00:00:00Z"), posting("n2", "Senior Newer Designer", "2026-10-20T00:00:00Z"), posting("n3", "New Designer", "2026-10-18T00:00:00Z")];
+    titles.length = 0;
+    await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour));
+    expect(titles).toEqual(["Senior Newer Designer"]);
+  });
+
+  it("leaves the rest waiting once the month's AI budget for searching runs out, and says so", async () => {
+    let asked = 0;
+    web.budget.search = () => ++asked <= 1;
+    const titles = scoredTitles();
+    const result = await runAgentScan({ manual: false }, context(), now);
+    expect(titles).toEqual(["Senior Product Designer"]);
+    expect(result.message).toContain("This month's AI budget for searching is used up for now");
+    expect(await reasons()).toEqual({ a: null, b: "budget", c: "budget" });
+    // A score from before costs nothing, so it isn't held back.
+    web.budget.search = () => false;
+    await prisma().postingScore.create({ data: { source: "JSEARCH", externalId: "b", profileId: TEST_PROFILE_ID, score: 66, reasons: [], redFlags: [], scoredWith: "test" } });
+    expect(await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour))).toMatchObject({ scored: 1 });
+    expect(await reasons()).toEqual({ a: null, b: null, c: "budget" });
+  });
+
+  it("prepares no draft without budget for it, nor for one that closed", async () => {
+    const { startJob } = await import("@/lib/jobs/runner");
+    vi.mocked(startJob).mockClear();
+    await saveSettings({ agentAutoDraft: true, agentMaxDrafts: 2 });
+    web.budget.prepare = () => false;
+    expect(await runAgentScan({ manual: false }, context(), now)).toMatchObject({ scored: 3, drafted: 0 });
+    expect(startJob).not.toHaveBeenCalled();
+    web.budget.prepare = () => true;
+    await prisma().agentCandidate.deleteMany();
+    // Scored before, so nothing is asked about it again, but a check marked it meanwhile.
+    await prisma().posting.updateMany({ where: { externalId: "a" }, data: { openState: "closed" } });
+    expect(await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour))).toMatchObject({ scored: 3, drafted: 0 });
+    expect(startJob).not.toHaveBeenCalled();
+  });
+});
+
+describe("a run for older postings too (Xperia fork)", () => {
+  const recent = { ...query, postedWithin: "week" as const };
+  const asked = async (run: Parameters<typeof runAgentScan>[0], at = now) => {
+    const { searchPostings } = await import("@/lib/job-search");
+    vi.mocked(searchPostings).mockClear();
+    await runAgentScan(run, context(), at);
+    return vi.mocked(searchPostings).mock.calls.map(([, , q]) => [q.postedWithin, q.sort]);
+  };
+
+  it("asks for any date, best match first, when asked to or on the day Settings chose, and no other", async () => {
+    await prisma().agentSearch.updateMany({ data: { query: recent } });
+    // 20 October 2026 is a Tuesday.
+    await saveSettings({ agentBacklogDay: "3" });
+    expect((await asked({ manual: false }))[0]).toEqual(["week", "date"]);
+    await saveSettings({ agentBacklogDay: "2", agentRuns: [] });
+    expect((await asked({ manual: false }))[0]).toEqual(["any", "relevance"]);
+    await saveSettings({ agentRuns: [] });
+    expect((await asked({ manual: true }))[0]).toEqual(["week", "date"]);
+    await saveSettings({ agentRuns: [] });
+    const backlog = await asked({ manual: true, backlog: true });
+    // Two pages: a request stays free, as ever.
+    expect(backlog).toEqual([["any", "relevance"], ["any", "relevance"]]);
+    expect((await loadSettings()).agentRuns[0]).toMatchObject({ sourceRequests: 2 });
+  });
+
+  it("scores the ones most like the profile's target roles first, and tells the portals its other titles", async () => {
+    await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { targetRoles: ["Office manager", "Product designer"] } });
+    await saveSettings({ agentMaxScores: 1 });
+    const { searchPostings } = await import("@/lib/job-search");
+    vi.mocked(searchPostings).mockClear();
+    fake.postings = [posting("x", "Harbour Pilot", "2026-10-19T00:00:00Z"), page[2]];
+    const titles: string[] = [];
+    fake.onScore = (title) => void titles.push(title);
+    await runAgentScan({ manual: true, backlog: true }, context(), now);
+    expect(titles).toEqual(["Office Manager"]);
+    // Not the search's own words again.
+    expect(vi.mocked(searchPostings).mock.calls[0][2].alsoKeywords).toEqual(["Office manager"]);
   });
 });

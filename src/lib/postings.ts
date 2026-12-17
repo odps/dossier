@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Posting, Prisma } from "@/generated/prisma/client";
 import { breakdownOf, isOlderScore } from "@/lib/fit";
+import { signalsOf } from "@/lib/job-search/signals";
 import { bestFit, linkKey, postingKey, type FoundPosting, type PostingState, type ProfileFit } from "@/lib/job-search/search";
 import { stringsOf } from "@/lib/agent/candidates";
 import { lockAgentSearches } from "@/lib/agent/searches";
@@ -110,6 +111,14 @@ export async function unmarkPosting(ref: PostingRef, mark: "saved" | "dismissed"
   });
 }
 
+/** (Xperia fork) Whether it's still open and which posting looks like the same job, from what checks kept; nothing before there's one. */
+function checkedOf(row: Pick<Posting, "openState" | "openCheckedAt" | "signals"> | undefined): Pick<PostingState, "open" | "sameAs"> {
+  if (!row) return {};
+  const state = row.openState === "open" || row.openState === "closed" || row.openState === "unknown" ? row.openState : null;
+  const { sameAs } = signalsOf(row.signals);
+  return { ...(state && row.openCheckedAt ? { open: { state, checkedAt: row.openCheckedAt.toISOString() } } : {}), ...(sameAs ? { sameAs } : {}) };
+}
+
 /** Where a posting stands with the job agent, from its candidate row. */
 const agentOf = (candidate: { id: string; status: string; applicationId: string | null } | undefined): PostingState["agent"] =>
   candidate ? { candidateId: candidate.id, status: candidate.status as NonNullable<PostingState["agent"]>["status"], applicationId: candidate.applicationId } : null;
@@ -135,6 +144,9 @@ export async function postingStates(found: readonly (PostingRef & { url: string 
         seenAt: true,
         archivedAt: true,
         lastFoundAt: true,
+        openState: true,
+        openCheckedAt: true,
+        signals: true,
         merged: { select: { source: true, url: true }, orderBy: { createdAt: "asc" } },
         // The job agent's searches that found it (E22-8).
         finds: { where: { search: { agentSearchName: { not: null } } }, select: { search: { select: { agentSearchName: true } } }, orderBy: { foundAt: "asc" } },
@@ -189,6 +201,7 @@ export async function postingStates(found: readonly (PostingRef & { url: string 
           stillListedAt: row?.archivedAt && row.lastFoundAt > row.archivedAt ? row.lastFoundAt.toISOString() : null,
           agentSearches: [...new Set((row?.finds ?? []).map((find) => find.search.agentSearchName ?? ""))],
           agent: agentOf(candidateOf.get(postingKey(posting))),
+          ...checkedOf(row),
         },
       ];
     }),

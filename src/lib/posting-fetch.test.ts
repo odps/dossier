@@ -5,6 +5,7 @@ import { gzipSync } from "node:zlib";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { neverOpened } from "./job-search/automatic-access";
 import { FETCH_MESSAGES, fetchPosting, guardedLookup, isPublicAddress, postingFromHtml } from "./posting-fetch";
 
 const DESCRIPTION = "We're looking for a senior product designer to own our payout flows end to end. ".repeat(4);
@@ -111,6 +112,8 @@ describe("fetchPosting (E7-8)", () => {
           return response.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end(gzipSync(html));
         case "/moved":
           return response.writeHead(301, { location: "/job" }).end();
+        case "/out":
+          return response.writeHead(302, { location: "https://www.linkedin.com/jobs/view/1" }).end();
         case "/loop":
           return response.writeHead(302, { location: "/loop" }).end();
         case "/pdf":
@@ -155,6 +158,16 @@ describe("fetchPosting (E7-8)", () => {
     expect(await fetchPosting(`${base}/moved`, { lookup, allow })).toEqual({ ok: false, error: "Not that one." });
     expect(asked).toEqual(["/moved", "/job"]);
     expect(await fetchPosting(`${base}/gzip`, { lookup, allow })).toMatchObject({ ok: true });
+  });
+
+  it("isn't led into a site that's never opened, such as LinkedIn (Xperia fork)", async () => {
+    const allow = async (url: string) => neverOpened(url);
+    expect(await fetchPosting(`${base}/out`, { lookup, allow })).toEqual({ ok: false, error: neverOpened("https://www.linkedin.com/jobs/view/1") });
+  });
+
+  it("doesn't count the time robots.txt takes as the page's (Xperia fork)", async () => {
+    const allow = () => new Promise<null>((resolve) => setTimeout(() => resolve(null), 400));
+    expect(await fetchPosting(`${base}/job`, { lookup, allow, timeoutMs: 300 })).toMatchObject({ ok: true });
   });
 
   it("never goes to the server's own network, however the address is written", async () => {

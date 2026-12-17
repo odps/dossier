@@ -1,0 +1,82 @@
+import type { LocationFit, SeniorityFit } from "./factors";
+
+// (Xperia fork) The 66 postings the odds were tuned on, as numbers only: no
+// names, texts or evidence. Each row is the must-haves covered and asked for,
+// the nice-to-haves covered and asked for, the levels of work, extra
+// activities and education, the seniority and location fits, the most years a
+// must-have asks for, and the odds a person gave it. The profile had 17 months
+// of relevant work. The answers came from Claude, not from a scoring model
+// Dossier ships: measure again when the prompt or the model changes.
+
+export const JUDGED_MONTHS = 17;
+
+type Judged = [musts: number, ofMusts: number, nices: number, ofNices: number, work: number, extra: number, education: number, seniority: SeniorityFit, location: LocationFit, years: number | null, odds: number];
+
+export const JUDGED: readonly Judged[] = [
+  [0, 6, 1, 7, 1, 0, 2, "above", "fits", null, 1],
+  [1, 7, 1, 7, 1, 0, 2, "above", "fits", 5, 1],
+  [7, 9, 0, 0, 2, 1, 2, "above", "cannot", 4, 1],
+  [0, 7, 0, 0, 1, 0, 1, "fits", "fits", null, 2],
+  [0, 7, 0, 0, 1, 1, 1, "fits", "fits", null, 2],
+  [1, 4, 2, 2, 2, 1, 2, "above", "fits", 5, 2],
+  [1, 5, 0, 4, 2, 1, 2, "above", "fits", 4, 2],
+  [1, 7, 1, 3, 2, 1, 2, "above", "fits", null, 2],
+  [2, 9, 0, 5, 2, 0, 2, "above", "fits", 5, 2],
+  [2, 10, 3, 12, 1, 1, 2, "fits", "fits", 3, 2],
+  [3, 7, 1, 1, 2, 1, 2, "above", "stretch", null, 2],
+  [3, 8, 1, 3, 2, 1, 1, "above", "fits", null, 2],
+  [4, 8, 1, 4, 2, 1, 2, "above", "stretch", 6, 2],
+  [4, 10, 3, 6, 2, 1, 2, "above", "fits", 5, 2],
+  [4, 11, 0, 2, 2, 1, 2, "above", "fits", null, 2],
+  [5, 8, 0, 1, 2, 1, 2, "above", "fits", 5, 2],
+  [6, 9, 1, 8, 1, 1, 2, "above", "stretch", 5, 2],
+  [6, 11, 1, 5, 2, 2, 2, "above", "fits", 5, 2],
+  [2, 6, 0, 1, 2, 1, 2, "fits", "fits", 3, 3],
+  [2, 8, 0, 0, 2, 0, 1, "above", "stretch", null, 3],
+  [2, 9, 0, 0, 2, 0, 2, "above", "stretch", 4, 3],
+  [3, 7, 1, 1, 2, 1, 2, "fits", "fits", 3, 3],
+  [3, 8, 1, 5, 2, 1, 1, "fits", "stretch", 4, 3],
+  [4, 6, 2, 3, 2, 1, 2, "above", "fits", 5, 3],
+  [4, 8, 0, 0, 2, 1, 2, "above", "stretch", null, 3],
+  [4, 9, 0, 1, 2, 1, 2, "above", "fits", null, 3],
+  [4, 9, 4, 7, 1, 1, 1, "fits", "fits", null, 3],
+  [4, 12, 0, 0, 1, 1, 2, "fits", "fits", 3, 3],
+  [4, 14, 1, 3, 2, 1, 2, "fits", "fits", 3, 3],
+  [5, 8, 2, 6, 1, 1, 1, "fits", "fits", 4, 3],
+  [6, 9, 0, 0, 2, 1, 2, "above", "stretch", 6, 3],
+  [6, 14, 1, 8, 2, 1, 2, "above", "fits", 4, 3],
+  [7, 14, 4, 6, 2, 1, 2, "above", "stretch", 5, 3],
+  [16, 25, 0, 4, 2, 1, 2, "above", "stretch", 5, 3],
+  [1, 6, 0, 4, 2, 0, 2, "fits", "fits", null, 4],
+  [2, 6, 1, 1, 2, 1, 1, "fits", "stretch", 3, 4],
+  [2, 6, 0, 1, 2, 1, 2, "fits", "stretch", 2, 4],
+  [3, 7, 0, 0, 2, 1, 2, "fits", "stretch", null, 4],
+  [5, 9, 0, 2, 3, 1, 2, "fits", "fits", 4, 4],
+  [5, 9, 0, 3, 2, 1, 1, "fits", "stretch", 3, 4],
+  [6, 10, 0, 1, 3, 1, 1, "above", "fits", 5, 4],
+  [6, 15, 0, 0, 3, 0, 2, "above", "fits", 3, 4],
+  [8, 13, 2, 4, 2, 1, 2, "above", "fits", 5, 4],
+  [1, 5, 1, 1, 2, 1, 1, "fits", "stretch", 2, 5],
+  [4, 5, 0, 3, 3, 1, 1, "above", "stretch", null, 5],
+  [6, 9, 0, 2, 3, 1, 2, "above", "fits", 5, 5],
+  [8, 11, 1, 4, 3, 2, 2, "above", "stretch", null, 5],
+  [1, 1, 7, 12, 3, 1, 1, "fits", "stretch", null, 6],
+  [4, 6, 1, 8, 2, 0, 2, "fits", "stretch", null, 6],
+  [4, 7, 1, 2, 3, 1, 2, "fits", "fits", null, 6],
+  [4, 7, 0, 4, 3, 1, 1, "fits", "stretch", null, 6],
+  [5, 6, 0, 0, 2, 0, 2, "fits", "fits", null, 6],
+  [6, 8, 2, 4, 3, 0, 2, "fits", "fits", 3, 6],
+  [6, 9, 4, 8, 3, 2, 2, "fits", "stretch", 0, 6],
+  [6, 10, 3, 6, 3, 2, 1, "fits", "fits", 2, 6],
+  [6, 16, 0, 5, 3, 1, 2, "fits", "fits", 3, 6],
+  [7, 12, 2, 7, 3, 1, 2, "fits", "fits", 3, 6],
+  [10, 15, 1, 2, 3, 1, 1, "fits", "fits", 3, 6],
+  [10, 15, 1, 2, 3, 1, 1, "fits", "fits", 3, 6],
+  [4, 6, 2, 4, 2, 1, 2, "fits", "fits", null, 7],
+  [4, 6, 2, 5, 3, 2, 2, "fits", "fits", 2, 7],
+  [5, 8, 2, 4, 3, 1, 2, "fits", "fits", null, 7],
+  [8, 12, 0, 0, 3, 1, 2, "fits", "fits", 3, 7],
+  [9, 10, 1, 1, 3, 2, 2, "fits", "fits", 3, 7],
+  [13, 22, 3, 12, 3, 1, 2, "fits", "fits", 3, 7],
+  [9, 9, 0, 0, 3, 2, 2, "fits", "stretch", null, 8],
+];

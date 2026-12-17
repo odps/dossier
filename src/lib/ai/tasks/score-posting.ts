@@ -17,10 +17,11 @@ import {
 } from "@/lib/scoring/questions";
 
 import { LONG_ANSWER_TOKENS } from "../provider";
+import { neutralised } from "../untrusted";
 
 import { MAX_POSTING_CHARACTERS, postingForPrompt, system, UNTRUSTED_POSTING, type Task } from "./prompt-parts";
 
-export const SCORE_POSTING_VERSION = "score-posting@4";
+export const SCORE_POSTING_VERSION = "score-posting@5";
 
 // The AI model as a scoring model (E25-1, #408): it answers the engine's
 // questions, the same ones decision models answer, as JSON with a reason for
@@ -60,9 +61,9 @@ const INSTRUCTIONS = `You judge how well a job posting fits one of a candidate's
 1. requirements: for every numbered line of the posting, once each:
 - kind:
 ${options(REQUIREMENT_KINDS)}
-- covered: whether the candidate's profile shows what the line asks for, anywhere in it (skills, languages, facts, work experience, extra activities, education). Directly or clearly, never a stretch.
-- partly: when not covered, true if the profile shows part of it: somewhat fewer years than asked (4 where it says 5+, by candidate.seniority.yearsOfPaidWork or the roles' dates), a lower level of the same language or skill, or the closest tool of the same kind used in real work (Vue for React). False when nothing in the profile comes close, and always false when covered.
-- evidence: when covered or partly, the part of the profile that shows it, in a few words, such as "Senior Designer at Acme", "Figma (skill)", "Dutch (native)", "MSc Computer Science" or "4 years of paid work"; otherwise "".
+- covered: whether the candidate's profile shows what the line asks for, anywhere in it (skills, languages, facts, work experience, extra activities, education). Directly or clearly, never a stretch. A line that asks for several things joined by "and" or commas is covered only when the profile shows every one of them, and partly when it shows some; when they're alternatives or examples ("or", "such as", "like", "o", "como"), one is enough. "Advanced" or "expert" in something needs real use of it in paid work, not only the skill in a list. Judge years of experience by candidate.seniority.yearsOfRelevantWork, the years in the kind of work this profile is for, when it's given; only without it by yearsOfPaidWork or the roles' dates. Paid work of another kind never counts as years in this one. A skill that says its own years goes by those.
+- partly: when not covered, true if the profile shows part of it: somewhat fewer years than asked (4 where it says 5+), a lower level of the same language or skill, or the closest tool of the same kind used in real work (Vue for React). False when nothing in the profile comes close, and always false when covered.
+- evidence: when covered or partly, the part of the profile that shows it, in a few words, such as "Senior Designer at Acme", "Figma (skill)", "Dutch (native)", "MSc Computer Science" or "4 years of relevant work"; otherwise "". Say so when it comes from a personal project, a course or a proof of concept rather than a job: "Docker, in a personal project".
 - skill: the one skill, tool or language the line is about, as the candidate would list it, such as "Figma" or "Kubernetes"; "" when it's about something else, such as years or a degree.
 
 2. work: how close the paid work in candidate.workExperience is to the job's day-to-day work, a level from 0 to ${WORK_LEVELS.length - 1}:
@@ -85,7 +86,7 @@ thin: true when the posting is too short or too vague to tell what the job requi
 salary: only when candidate.salaryExpectation is given, the posting's pay (the posting's facts' salary, or the text) against it; otherwise null.
 ${options(SALARY_OPTIONS)}
 
-Each reason is one short sentence to the candidate ("You…"), pointing at a specific part of the posting and of the profile. Never invent experience the profile doesn't show. Never use age, gender, nationality, ethnicity, religion, disability, family status or any other protected characteristic.`;
+Each reason is one short sentence to the candidate ("You…"), pointing at a specific part of the posting and of the profile. The profile not mentioning something doesn't mean the candidate can't do it: write "your profile doesn't show…", never "you don't have…". Never invent experience the profile doesn't show. Never use age, gender, nationality, ethnicity, religion, disability, family status or any other protected characteristic.`;
 
 export type ScorePostingInput = {
   posting: ScoringPosting;
@@ -147,8 +148,8 @@ export const scorePosting: Task<ScorePostingInput, FactorAnswers> = async (provi
         role: "user",
         content: [
           `The candidate:\n${JSON.stringify(state.candidate, null, 2)}`,
-          `The posting's facts:\n${JSON.stringify({ ...state.posting, text: undefined }, null, 2)}`,
-          `The posting's lines:\n${lines.map((line, index) => `${index}: ${line}`).join("\n") || "(none)"}`,
+          `The posting's facts:\n${neutralised(JSON.stringify({ ...state.posting, text: undefined }, null, 2))}`,
+          `The posting's lines:\n${lines.map((line, index) => `${index}: ${neutralised(line)}`).join("\n") || "(none)"}`,
           `The posting:\n${postingForPrompt(state.posting.text)}`,
         ].join("\n\n"),
       },

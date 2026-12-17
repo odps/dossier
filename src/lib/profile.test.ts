@@ -17,8 +17,12 @@ import {
   languageLevelLabel,
   nextMissing,
   profileStrength,
+  relevantMonths,
+  relevantRolesOf,
   type DateSpan,
 } from "./profile";
+import { demoProfile } from "./demo-profile";
+import { EMPTY_PREFERENCES } from "./job-preferences";
 
 const span = (overrides: Partial<DateSpan>): DateSpan => ({
   startYear: null,
@@ -242,5 +246,38 @@ describe("years of experience (#294, E24-5)", () => {
     expect(experienceMonths({ experience, customSections: [section("EXTRA_ACTIVITIES")] }, today)).toBe(12);
     expect(experienceMonths({ experience, customSections: [section("EDUCATION")] }, today)).toBe(12);
     expect(experienceMonths({ experience, customSections: [section("WORK_EXPERIENCE", "LINES")] }, today)).toBe(12);
+  });
+
+  describe("in the kind of work a profile is for (Xperia fork)", () => {
+    const base = demoProfile();
+    const work = (id: string, title: string, startYear: number, endYear: number) => ({ ...role(startYear, endYear), id, role: title });
+    const profile = (targetRoles: string[]) => ({
+      ...base,
+      preferences: { ...EMPTY_PREFERENCES, targetRoles },
+      experience: [work("ai", "Desarrollador de IA", 2025, 2025), work("data", "Analista de datos", 2025, 2026), work("bar", "Camarero", 2020, 2023), { ...work("help", "Data volunteer", 2010, 2015), volunteering: true }],
+      customSections: [{ ...section("WORK_EXPERIENCE"), items: [{ ...entry(2018, 2018), id: "own", title: "AI consultant" }] }],
+      projects: [{ id: "p", name: "AI assistant", link: "", bullets: "", skillIds: [], startYear: 2000, startMonth: 1, endYear: 2010, endMonth: 1, current: false }],
+    });
+
+    it("goes by the roles the user chose, none at all included", () => {
+      expect(relevantRolesOf(profile(["AI Engineer"]), ["bar", "gone"])).toEqual({ ids: ["bar"], guessed: false });
+      expect(relevantRolesOf(profile(["AI Engineer"]), [])).toEqual({ ids: [], guessed: false });
+      expect(relevantMonths(profile([]), [], today)).toBe(0);
+    });
+
+    it("guesses them from the target roles until then, and when the choice names no role of this profile", () => {
+      expect(relevantRolesOf(profile(["AI Engineer"]), null)).toEqual({ ids: ["ai", "own"], guessed: true });
+      expect(relevantRolesOf(profile(["AI Engineer", "Data Engineer"]), ["another profile's"])).toEqual({ ids: ["ai", "data", "own"], guessed: true });
+    });
+
+    it("knows nothing without target roles, or when none is alike", () => {
+      for (const targets of [[], ["Nurse"]]) expect(relevantRolesOf(profile(targets), null)).toEqual({ ids: null, guessed: false });
+      expect(relevantRolesOf({ ...base, preferences: undefined }, null)).toEqual({ ids: null, guessed: false });
+      expect(relevantMonths(profile([]), null, today)).toBeNull();
+    });
+
+    it("counts their months once where they overlap, and never projects or volunteering", () => {
+      expect(relevantMonths(profile([]), ["ai", "data", "own", "p", "help"], today)).toBe(12 + 12 + 11);
+    });
   });
 });

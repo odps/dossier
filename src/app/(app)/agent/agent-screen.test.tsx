@@ -30,6 +30,8 @@ const card = (id: string, score: number, extra: Partial<AgentCandidateView> = {}
   source: "JSEARCH",
   url: `https://jobs.example/${id}`,
   coverage: { hit: Math.round(score / 20), total: 5, mustMissing: 0 },
+  odds: null,
+  closed: false,
   description: `The whole posting ${id}.`,
   reasons: [`Reason for ${id}`],
   redFlags: [],
@@ -161,9 +163,25 @@ describe("AgentScreen (E16-6)", () => {
     const user = userEvent.setup();
     open();
     await user.click(screen.getByRole("button", { name: "Run all now" }));
-    expect(runAgentNow).toHaveBeenCalledWith({});
+    expect(runAgentNow).toHaveBeenCalledWith({ older: false });
     expect(screen.getByRole("button", { name: "Running…" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Starting the run…");
+  });
+
+  it("looks for older postings too on request (Xperia fork)", async () => {
+    open();
+    await userEvent.click(screen.getByRole("button", { name: "Search older ones too" }));
+    expect(runAgentNow).toHaveBeenCalledWith({ older: true });
+  });
+
+  it("says each one's odds, and when the employer closed it (Xperia fork)", () => {
+    const { unmount } = open({ finds: [card("f1", 80, { odds: 7 })] }, "finds");
+    expect(screen.getByRole("button", { name: /^Posting f1/ })).toHaveTextContent("Odds 7/10");
+    expect(screen.getByText("7/10 · Good fit")).toBeInTheDocument();
+    unmount();
+    open({ skipped: [card("s1", 80, { odds: 7, closed: true, why: "No longer open on the employer's site" })] }, "skipped");
+    expect(screen.getByRole("button", { name: /^Posting s1/ })).toHaveTextContent("Closed");
+    expect(screen.getByRole("note")).toHaveTextContent("The employer no longer lists this posting.");
   });
 
   it("points to Settings while it's off, not set up, or out of runs for the day", () => {

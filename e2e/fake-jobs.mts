@@ -256,7 +256,22 @@ createServer((request, response) => {
           enrichment: { salary_min: 75000, salary_max: 90000, salary_currency: "EUR", salary_period: "year" },
         },
       ],
-      meta: { total: 1, limit: 20, offset: 0 },
+      meta: { total: 1, limit: 50, offset: 0 },
+    });
+  }
+  // One of its postings, whole (Xperia fork): also where the app looks whether it's still open.
+  if (url.pathname === "/freehire/api/v1/jobs/e2e-ledgerly-designer") {
+    return send(response, 200, {
+      data: {
+        public_slug: "e2e-ledgerly-designer",
+        source: "greenhouse",
+        external_id: "ledgerly:1",
+        title: "Senior Product Designer, Payments",
+        company: "Ledgerly",
+        description: `<p>Ledgerly is hiring a Senior Product Designer for its payments team.</p><ul>${"<li>Strong prototyping skills in Figma</li>".repeat(20)}</ul>`,
+        closed_at: null,
+        last_seen_at: new Date().toISOString(),
+      },
     });
   }
 

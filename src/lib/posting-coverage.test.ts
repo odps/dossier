@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { byBestFit, coverageOf, coversFromScore, passes, type Coverage } from "./posting-coverage";
+import { byBestFit, coverageOf, coversFromScore, fitWords, passes, type Coverage } from "./posting-coverage";
 
 const requirement = (covered: boolean, mustHave = false) => ({ text: "x", mustHave, covered, evidence: null });
 const fit = (...requirements: ReturnType<typeof requirement>[]) => ({ breakdown: { factors: [], cap: null, requirements } });
@@ -23,6 +23,21 @@ describe("posting coverage (E32-2)", () => {
       row("nothing covered", { hit: 0, total: 3, mustMissing: 2 }, 8),
     ];
     expect(rows.toSorted(byBestFit).map((entry) => entry.name)).toEqual(["all", "half, newer", "half, older", "half, must missing", "nothing covered", "none"]);
+  });
+
+  it("sorts by the odds first, and what has none after what has (Xperia fork)", () => {
+    const row = (name: string, coverage: Coverage, odds?: number | null) => ({ name, coverage, odds, at: 0 });
+    const all = { hit: 4, total: 4, mustMissing: 0 };
+    const half = { hit: 2, total: 4, mustMissing: 1 };
+    const rows = [row("all, none", all, null), row("half, none", half), row("all, 3", all, 3), row("half, 7", half, 7), row("all, 7", all, 7), row("half, 1", half, 1)];
+    expect(rows.toSorted(byBestFit).map((entry) => entry.name)).toEqual(["all, 7", "half, 7", "all, 3", "half, 1", "all, none", "half, none"]);
+  });
+
+  it("says it in words: from the odds when there are any, else from the share (Xperia fork)", () => {
+    const all = { hit: 4, total: 4, mustMissing: 0 };
+    expect([10, 8, 7, 6, 5, 4, 3, 1].map((odds) => fitWords(all, odds))).toEqual(["Strong fit", "Strong fit", "Good fit", "Good fit", "Partial fit", "Partial fit", "Long shot", "Long shot"]);
+    expect([fitWords(all), fitWords(all, null), fitWords({ hit: 1, total: 2, mustMissing: 0 }), fitWords({ hit: 1, total: 3, mustMissing: 0 }), fitWords({ hit: 0, total: 3, mustMissing: 0 })]).toEqual(["Strong fit", "Strong fit", "Good fit", "Partial fit", "Long shot"]);
+    expect(fitWords({ hit: 0, total: 0, mustMissing: 0 }, null)).toBe("No requirements to check");
   });
 
   it("passes a cut-off by share; 0 of 0 passes only Any", () => {

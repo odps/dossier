@@ -1,3 +1,4 @@
+import { countryNames } from "@/lib/job-search/countries";
 import { linkKey } from "@/lib/job-search/search";
 
 // The same job on several portals (E22-6, #392): careful matching in four
@@ -6,7 +7,7 @@ import { linkKey } from "@/lib/job-search/search";
 // companies, or for different levels, are never the same job.
 
 /** What a posting is compared by, stored on it (Posting.match*) so a new one is matched with one query. */
-type MatchKeys = { link: string; company: string; title: string; city: string };
+type MatchKeys = { link: string; company: string; title: string; city: string; /** (Xperia fork) The place's first words, also when they aren't a city: "Spain" twice is one place. */ where: string };
 
 const LEGAL_FORMS = new Set([
   "gmbh", "ag", "se", "kg", "kgaa", "ug", "ohg", "ev", "mbh", "co", "cie",
@@ -61,12 +62,38 @@ export function titleKey(title: string): string {
   return words(title.replace(GENDER_TAGS, " ")).join(" ");
 }
 
-/** "10115 Berlin, Germany", "Berlin / Hybrid" and "Berlin" are one city: the place's first part, without postcodes. */
+/** The words of a place's parts, "Paterna, Valencia" or "Madrid; Barcelona", without postcodes. */
+const placeParts = (place: string): string[] =>
+  place.split(/[,;/•|(]| - /).map((part) =>
+    words(part)
+      .filter((word) => !/^\d+$/.test(word))
+      .join(" "),
+  );
+
+/** (Xperia fork) How postings write where the work is done, which isn't a city. */
+const NO_PLACE = new Set(["remote", "fully remote", "remote only", "remoto", "remota", "en remoto", "100 remoto", "full remote", "home based", "home office", "homeoffice", "teletrabajo", "work from home", "anywhere", "worldwide", "hybrid", "hibrido", "hibrida", "onsite", "on site", "presencial"]);
+
+/** Whether a place's part names a city rather than a whole country or "Remote". */
+const isCity = (part: string) => part !== "" && !NO_PLACE.has(part) && !countryNames().has(part);
+
+/**
+ * "10115 Berlin, Germany", "Berlin / Hybrid" and "Berlin" are one city: the
+ * place's first part, without postcodes. (Xperia fork) "Spain", "Remote" and
+ * "Home based - Spain" name none.
+ */
 export function cityKey(place: string): string {
-  const first = place.split(/[,/•|(]| - /)[0] ?? "";
-  return words(first)
-    .filter((word) => !/^\d+$/.test(word))
-    .join(" ");
+  const first = placeParts(place)[0] ?? "";
+  return isCity(first) ? first : "";
+}
+
+/**
+ * (Xperia fork) Whether two places may be the same one: they share a part
+ * that's a city, or one of them names none.
+ */
+export function compatiblePlaces(a: string, b: string): boolean {
+  // Two letters are a state ("San Francisco, CA"), which many cities share.
+  const [one, other] = [a, b].map((place) => placeParts(place).filter((part) => isCity(part) && part.length > 2));
+  return one.length === 0 || other.length === 0 || one.some((part) => other.includes(part));
 }
 
 /** Job boards and search engines: a link to one of these isn't the employer's own. */
@@ -86,7 +113,7 @@ export function isBoardLink(url: string): boolean {
 }
 
 /** The level words in a title. */
-function levelsOf(title: string): string {
+export function levelsOf(title: string): string {
   return words(title)
     .filter((word) => LEVEL_WORDS.has(word))
     .toSorted()
@@ -94,7 +121,7 @@ function levelsOf(title: string): string {
 }
 
 function matchKeys(posting: { url: string; company: string; title: string; place: string }): MatchKeys {
-  return { link: linkKey(posting.url), company: companyKey(posting.company), title: titleKey(posting.title), city: cityKey(posting.place) };
+  return { link: linkKey(posting.url), company: companyKey(posting.company), title: titleKey(posting.title), city: cityKey(posting.place), where: placeParts(posting.place)[0] ?? "" };
 }
 
 /** How much two texts share, from 0 to 1: the overlap of their three-word runs. */
@@ -114,7 +141,7 @@ export function textOverlap(a: string, b: string): number {
 }
 
 /** Whether every word of the shorter title is in the other: "senior frontend engineer" and "senior frontend engineer react", not "senior backend engineer". */
-function titleWithin(a: string, b: string): boolean {
+export function titleWithin(a: string, b: string): boolean {
   const [shorter, longer] = [a, b].map((title) => new Set(title.split(" ").filter(Boolean))).toSorted((x, y) => x.size - y.size);
   if (shorter.size === 0) return false;
   for (const word of shorter) if (!longer.has(word)) return false;
@@ -136,20 +163,36 @@ export function sameJob(a: Comparable, b: Comparable): 2 | 3 | 4 | null {
   if (levelsOf(a.title) !== levelsOf(b.title)) return null;
   // 2: the employer's own apply link, tracking parameters aside; with one title within the other, since some sites give every job one careers page.
   if (one.link && one.link === other.link && titleWithin(one.title, other.title)) return 2;
-  // 3: the same title in the same city (or both remote, with no city).
-  const sameCity = one.city ? one.city === other.city : !other.city && a.remote === true && b.remote === true;
+  // 3: the same title in the same city (or both remote, with no city; or both with the same words for where, such as "Spain").
+  const sameCity = one.city ? one.city === other.city : !other.city && ((a.remote === true && b.remote === true) || (one.where !== "" && one.where === other.where));
   if (one.title && one.title === other.title && sameCity) return 3;
   // 4: one title within the other and mostly the same description, in the same city.
   if (sameCity && titleWithin(one.title, other.title) && a.description.length >= 200 && b.description.length >= 200 && textOverlap(a.description, b.description) >= 0.8) return 4;
   return null;
 }
 
+/** Less text than this is the start of a posting, not enough to tell two jobs apart. */
+const MIN_COMPARABLE = 600;
+
 /**
  * (Xperia fork) Whether two postings may be the same job under different
  * companies' names, such as an agency's and the employer's. Never merges
- * them: it's said, and the second isn't scored.
+ * them: it's said, and the second isn't scored. Needs the same title, level
+ * and place, and mostly the same text; a little less when one's text names
+ * the other's company. Companies that share a name ("Allianz" and "Allianz
+ * Technology") post different jobs from one template, so there the name says
+ * nothing. The same company twice is sameJob's to say.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F2)
 export function maybeSameJob(a: Comparable, b: Comparable): boolean {
-  return false;
+  if (!titleKey(a.title) || titleKey(a.title) !== titleKey(b.title) || levelsOf(a.title) !== levelsOf(b.title)) return false;
+  const [one, other] = [companyKey(a.company), companyKey(b.company)];
+  if (one === other || !compatiblePlaces(a.place, b.place)) return false;
+  if (a.description.length < MIN_COMPARABLE || b.description.length < MIN_COMPARABLE) return false;
+  const overlap = textOverlap(a.description, b.description);
+  if (overlap >= 0.8) return true;
+  const shareName = one.split(" ").some((word) => other.split(" ").includes(word));
+  return overlap >= 0.7 && !shareName && (namesCompany(b.description, one) || namesCompany(a.description, other));
 }
+
+/** Whether a text names a company, as whole words; a name of one or two letters says nothing. */
+const namesCompany = (text: string, company: string) => company.length >= 3 && ` ${words(text).join(" ")} `.includes(` ${company} `);

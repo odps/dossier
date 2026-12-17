@@ -276,6 +276,26 @@ describe("a search for each board in a list", () => {
     expect(await problem(boards.test({ boards: "acme\nnope" }))).toEqual(["key", "Sample Boards couldn't read nope. Check it; the rest work."]);
   });
 
+  it("finds another title for the same job too, when the search names some (Xperia fork)", async () => {
+    stubFetch(route);
+    const titles = async (also?: string[]) => (await boards.search({ ...germany, keywords: "data scientist", ...(also ? { alsoKeywords: also } : {}) }, { boards: "globex-corp" }, null)).postings.map((posting) => posting.title);
+    expect(await titles()).toEqual([]);
+    expect(await titles(["Designer", "Data analyst", "  "])).toEqual(["Designer"]);
+    // Nothing to match isn't everything.
+    expect(await titles(["—"])).toEqual([]);
+  });
+
+  it("keeps nothing in memory when it's told not to (Xperia fork)", async () => {
+    const kept = portalAdapter(portalConfigSchema.parse({ ...boardsSample, search: { ...boardsSample.search, keepMinutes: 30 } }));
+    const requests = stubFetch(route);
+    await kept.search(germany, { boards: "acme" }, null, { noStore: true });
+    await kept.search(germany, { boards: "acme" }, null, { noStore: true });
+    expect(requests).toHaveLength(2);
+    await kept.search(germany, { boards: "acme" }, null);
+    await kept.search(germany, { boards: "acme" }, null);
+    expect(requests).toHaveLength(3);
+  });
+
   it("reads an answer up to its own size limit", async () => {
     const big = "x".repeat(6 * 1024 * 1024);
     stubFetch(() => jobs({ id: 9, title: "Engineer", text: big }));

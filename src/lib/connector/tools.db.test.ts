@@ -4,6 +4,7 @@ import { DocumentKind } from "@/generated/prisma/enums";
 import { trimmedSchema, unitsSchema } from "@/lib/application-data";
 import type { FoundPosting } from "@/lib/job-search/search";
 import { startJob } from "@/lib/jobs/runner";
+import { fetchPosting } from "@/lib/posting-fetch";
 import { keepFound } from "@/lib/library";
 import { copyProfile } from "@/lib/profiles";
 import { saveSettings } from "@/lib/settings-data";
@@ -166,6 +167,13 @@ describe("the Claude connector's tools (#221)", () => {
     expect((await tool("get_posting", { posting_url: "https://jobs.example/fetched" })).json).toMatchObject({ text: "Fetched posting text" });
     fake.fetched = { ok: false, error: "That page couldn't be reached." };
     expect((await tool("get_posting", { posting_url: "https://jobs.example/broken" })).text).toBe("That page couldn't be reached. Paste the posting's text as posting_text instead.");
+    // (Xperia fork) A site whose terms forbid automated access isn't opened, nor one a link redirects to.
+    const opened = vi.mocked(fetchPosting).mock.calls.length;
+    expect(await tool("get_posting", { posting_url: "https://www.linkedin.com/jobs/view/1" })).toMatchObject({ isError: true, text: expect.stringMatching(/paste the posting's text.*posting_text/) });
+    expect(vi.mocked(fetchPosting)).toHaveBeenCalledTimes(opened);
+    const { allow } = vi.mocked(fetchPosting).mock.calls.at(-1)![1]!;
+    expect(await allow!("https://es.linkedin.com/jobs/view/1")).not.toBeNull();
+    expect(await allow!("https://jobs.example/1")).toBeNull();
     expect(await tool("get_posting")).toMatchObject({ isError: true, text: "Give posting_id, paste_id, search_id and number, posting_url, or posting_text." });
   });
 
@@ -349,8 +357,36 @@ describe("the Claude connector's tools (#221)", () => {
 
     const row = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "p7", title: "Design Lead", company: "Acme" } });
     expect((await tool("save_job_scores", { scores: [{ posting_id: row.id, ...answers }] })).json).toMatchObject({
-      saved: [{ posting_id: row.id, covered: "1 of 1", fit: "Strong fit" }],
+      saved: [{ posting_id: row.id, covered: "1 of 1", fit: "Strong fit", odds: "9/10" }],
       link: "https://dossier.example/jobs?view=saved",
+    });
+
+    // (Xperia fork) A score from a chat says as much as Dossier's own: the years judged in code, what's shown in part, what to know.
+    const role = await prisma().experience.findFirstOrThrow({ where: { profileId: TEST_PROFILE_ID, volunteering: false } });
+    await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { targetRoles: [role.role], settings: { relevantRoles: "[]" } } });
+    expect((await tool("get_profile")).json).toMatchObject({ yearsOfRelevantWork: 0, yearsOfPaidWork: expect.any(Number) });
+    const hard = {
+      ...answers,
+      requirements: [...answers.requirements, { text: "5 years of design", must_have: true, covered: true, evidence: "All of it" }, { text: "Docker and Kubernetes", must_have: true, covered: false, partly: true, evidence: "Docker, in a personal project" }, { text: "Rust", must_have: true, covered: false, skill: "Rust" }],
+      seniority: { fit: "above", reason: "" },
+    };
+    await prisma().posting.update({ where: { id: row.id }, data: { description: "Our client is a bank." } });
+    expect((await tool("save_job_scores", { scores: [{ posting_id: row.id, ...hard }] })).json.saved).toEqual([
+      {
+        posting_id: row.id,
+        title: "Design Lead",
+        covered: "2 of 4",
+        fit: "Partial fit",
+        odds: "4/10",
+        years_asked: 5,
+        not_in_profile: ["Rust"],
+        warnings: ["Looks posted for another company, which it may not name."],
+      },
+    ]);
+    const { breakdown } = await prisma().postingScore.findFirstOrThrow({ where: { externalId: "p7" } });
+    expect(breakdown).toMatchObject({
+      context: { seniority: "above", relevantMonths: 0, relevantGuessed: false },
+      requirements: [{ covered: true }, { covered: false, evidence: "0 months of relevant work (asks for 5 years)" }, { covered: false, partial: true }, { covered: false }],
     });
     expect(await tool("save_job_scores", { search_id: "gone", scores: [{ number: 1, ...answers }] })).toMatchObject({ isError: true });
 

@@ -8,7 +8,9 @@ import { readLimitedText } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
 import { remoteFromText } from "@/lib/job-search/text";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
+import { automaticAccess } from "@/lib/job-search/automatic-access";
 import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
+import { STARTUPS_USER_AGENT } from "@/lib/startups/http";
 
 import { hostAllowed, type PortalConfig, type PostingSpec } from "./format";
 import { JOBPOSTING_SPEC, jobPostingsIn } from "./jobposting";
@@ -338,7 +340,9 @@ const normal = (value: string) =>
  */
 export function fitsLocally(posting: FoundPosting, query: SearchQuery, now: Date, { placeInTitle = false }: { placeInTitle?: boolean } = {}): boolean {
   const haystack = ` ${normal([posting.title, posting.company].join(" "))} `;
-  if (!normal(query.keywords).split(" ").filter(Boolean).every((word) => haystack.includes(` ${word}`))) return false;
+  const named = (keywords: string) => normal(keywords).split(" ").filter(Boolean).every((word) => haystack.includes(` ${word}`));
+  // Or another title for the same job (alsoKeywords, Xperia fork): "AI engineer" also finds "Ingeniero de IA".
+  if (!named(query.keywords) && !(query.alsoKeywords ?? []).some((also) => normal(also) !== "" && named(also))) return false;
   if (query.remoteOnly && posting.remote !== true) return false;
   const placed = (text: string) => normal(text).includes(normal(query.place));
   if (query.place && posting.remote !== true && !placed(posting.place) && !(placeInTitle && placed(posting.title))) return false;
@@ -513,8 +517,9 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
       if (!how.thenPage) return null;
     }
     // The posting's own page, read like Fetch reads a pasted link: guarded, and with nothing from the fields.
+    // (Xperia fork) Nobody asked to open it: only where the site allows it, after every redirect too.
     if (!posting.url) return null;
-    const page = await fetchPosting(posting.url);
+    const page = await fetchPosting(posting.url, { allow: automaticAccess, userAgent: STARTUPS_USER_AGENT });
     // Menus or links rather than a posting (#232): the portal's own snippet is better.
     return page.ok && !page.doubtful ? page.text : null;
   }

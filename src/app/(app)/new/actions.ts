@@ -16,6 +16,7 @@ import { startJob } from "@/lib/jobs/runner";
 import { writeApplicationJob, writeApplicationJobKey } from "@/lib/jobs/write-application";
 import { fetchPosting } from "@/lib/posting-fetch";
 import { companyKey } from "@/lib/dedupe";
+import { neverOpened } from "@/lib/job-search/automatic-access";
 import { PASTED_SOURCE } from "@/lib/job-search/sources";
 import { saveScore } from "@/lib/posting-scores";
 import { savePosting } from "@/lib/postings";
@@ -217,11 +218,15 @@ export const savePostingForLater = action(
 /**
  * "Fetch" (E7-8, NEW-9): the posting's text from its link, for the user to
  * check before it's read. The request goes to the job site from the server.
+ * (Xperia fork) Sites that don't allow it (LinkedIn, Indeed, InfoJobs…) are
+ * never opened, nor followed into: their text is pasted.
  */
 export const fetchPostingText = action(z.object({ link: z.string().max(2000) }), async ({ link }) => {
   const url = postingLink(link);
   if (!url) throw new ActionError("Enter the link to the posting first.");
-  const fetched = await fetchPosting(url);
+  const never = neverOpened(url);
+  if (never) throw new ActionError(never);
+  const fetched = await fetchPosting(url, { allow: async (address) => neverOpened(address) });
   if (!fetched.ok) throw new ActionError(fetched.error);
   // Shown with a warning when it looks like menus or links (#232): the user checks it either way.
   return { text: fetched.text, url: fetched.url, doubtful: fetched.doubtful };

@@ -1,15 +1,19 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { action, ActionError } from "@/lib/action";
+import { action } from "@/lib/action";
 
-import { resolveQuestion } from "./resolve";
+import { dismissQuestion, resolveQuestion } from "./resolve";
 import { ANSWER_LEVELS } from "./types";
 
 // (Xperia fork) Answering and dismissing the questions for the user.
 
 const id = z.string().min(1).max(64);
+
+/** The queue, the menu's count and the application's documents all show what an answer changes. */
+const refresh = () => revalidatePath("/", "layout");
 
 /** The user's answer; see resolveQuestion. */
 export const answerDoubt = action(
@@ -23,12 +27,14 @@ export const answerDoubt = action(
   }),
   async (input): Promise<null> => {
     await resolveQuestion(input);
+    refresh();
     return null;
   },
 );
 
 /** "Don't ask me this": its text is deleted, and its key stays, so it isn't asked again. */
-export const dismissDoubt = action(z.object({ id }), async (): Promise<null> => {
-  // TODO(F4)
-  throw new ActionError("That isn't available yet.");
+export const dismissDoubt = action(z.object({ id }), async ({ id }): Promise<null> => {
+  await dismissQuestion(id);
+  refresh();
+  return null;
 });

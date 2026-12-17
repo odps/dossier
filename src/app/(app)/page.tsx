@@ -7,6 +7,7 @@ import { loadDashboard } from "@/lib/dashboard-data";
 import { noteDay, noteState } from "@/lib/daily-note";
 import { longDate } from "@/lib/dates";
 import { dayPeriod, hourIn } from "@/lib/greeting";
+import { countQueue } from "@/lib/preparation/queue";
 import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
@@ -28,9 +29,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const now = new Date();
   const range = periodFromParam(param) ?? settings.dashboardPeriod;
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name] = await Promise.all([
+  const [figures, name, queue] = await Promise.all([
     loadDashboard({ period: range, quietDays: settings.quietDays, timeZone, replies }),
     loadProfileName(),
+    // (Xperia fork) Like the menu's count: the dashboard never fails for it.
+    countQueue().catch(() => undefined),
   ]);
   return (
     <Dashboard
@@ -43,6 +46,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       quietDays={settings.quietDays}
       autoClose={settings.autoCloseNoResponse}
       empty={figures.total === 0}
+      queue={queue}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>
           <DashboardCalendar date={date} now={now} />

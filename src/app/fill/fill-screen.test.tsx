@@ -11,7 +11,7 @@ import { FillScreen } from "./fill-screen";
 // (Xperia fork) The /fill window: it says hello to the page, shows what goes
 // where, and sends values to the page's origin only once Fill is clicked.
 
-const actions = vi.hoisted(() => ({ loadFill: vi.fn(), draftFormAnswers: vi.fn(), noteFormFilled: vi.fn() }));
+const actions = vi.hoisted(() => ({ loadFill: vi.fn(), draftFormAnswers: vi.fn(), noteFormFilled: vi.fn(), claimAutoFill: vi.fn(), keepFormAnswers: vi.fn() }));
 vi.mock("./actions", () => actions);
 vi.mock("@/hooks/use-job", () => ({ useJob: () => null }));
 
@@ -24,6 +24,7 @@ const context = (overrides: Partial<FillContext> = {}): FillContext => ({
   profileId: "p1",
   answers: ANSWERS,
   prepared: [],
+  approved: false,
   autoFill: "ask",
   ...overrides,
 });
@@ -55,6 +56,7 @@ const FORM = {
   page: { url: `${PAGE}/apply`, title: "Apply", lang: "en" },
   fields: [field("f0", { label: "First name" }), field("f1", { label: "Why us?", kind: "textarea" }), field("f2", { label: "Gender", kind: "select", options: ["Male", "Female"] })],
   frames: [],
+  build: 2,
 };
 
 let page: Window;
@@ -72,6 +74,9 @@ beforeEach(() => {
   Object.defineProperty(window, "opener", { value: page, configurable: true });
   actions.loadFill.mockResolvedValue({ ok: true, data: context() });
   actions.noteFormFilled.mockResolvedValue({ ok: true, data: null });
+  actions.claimAutoFill.mockResolvedValue({ ok: true, data: { claimed: true } });
+  actions.draftFormAnswers.mockResolvedValue({ ok: true, data: { jobId: null } });
+  actions.keepFormAnswers.mockResolvedValue({ ok: true, data: null });
 });
 afterEach(() => {
   Object.defineProperty(window, "opener", { value: null, configurable: true });
@@ -106,7 +111,7 @@ describe("FillScreen", () => {
     await fromPage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results: [{ id: "f0", ok: true }, { id: "f1", ok: false, why: "Refused." }] });
     expect(screen.getByText(/Filled 1 field\./)).toBeInTheDocument();
     expect(screen.getByText("Why us?: Refused.")).toBeInTheDocument();
-    await waitFor(() => expect(actions.noteFormFilled).toHaveBeenCalledWith({ applicationId: "acme", host: "jobs.example", filled: 1, review: 1, attached: [], answers: [] }));
+    await waitFor(() => expect(actions.noteFormFilled).toHaveBeenCalledWith({ applicationId: "acme", host: "jobs.example", filled: 1, review: 1, attached: [], answers: [], note: true }));
   });
 
   it("ignores messages from other windows and other sites", async () => {
@@ -132,5 +137,78 @@ describe("FillScreen", () => {
     expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
     expect(actions.loadFill).toHaveBeenCalledWith({ key: null, origin: null, page: null, applicationId: undefined, profileId: null });
     expect(sent).toEqual([]);
+  });
+
+  it("fills a form validated in the queue by itself, once the server gives it its one fill", async () => {
+    const why = { ...FORM.fields[1], name: "why", htmlId: "why" };
+    const form = { ...FORM, fields: [FORM.fields[0], why] };
+    const prepared = [{ ref: { name: "why", htmlId: "why", label: "why us", kind: "textarea", options: "" }, value: "The product.", by: "user" as const, review: false, required: false, evidence: "", missing: "", questionKey: null }];
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ approved: true, autoFill: "auto", prepared }) });
+    render(<FillScreen from={PAGE} />);
+    await fromPage(form);
+    await waitFor(() => expect(sent.at(-1)?.message.type).toBe("fill"));
+    expect(actions.claimAutoFill).toHaveBeenCalledWith({ applicationId: "acme" });
+    expect(sent.at(-1)).toMatchObject({ origin: PAGE, message: { values: [{ id: "f0", value: "Ada" }, { id: "f1", value: "The product.", review: false }] } });
+    expect(screen.getByText(/You validated this application in Ready to validate/)).toBeInTheDocument();
+    expect(actions.draftFormAnswers).not.toHaveBeenCalled();
+  });
+
+  it("waits for a click when the fill was taken already, the form isn't the one validated, or the bookmarklet is older", async () => {
+    actions.claimAutoFill.mockResolvedValue({ ok: true, data: { claimed: false } });
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ approved: true, autoFill: "auto" }) });
+    const { unmount } = render(<FillScreen from={PAGE} />);
+    await fromPage({ ...FORM, fields: [FORM.fields[0]] });
+    await waitFor(() => expect(actions.claimAutoFill).toHaveBeenCalled());
+    expect(sent.map((entry) => entry.message.type)).toEqual(["hello"]);
+    unmount();
+
+    // A required question with no answer: not the form that was validated.
+    actions.claimAutoFill.mockClear();
+    render(<FillScreen from={PAGE} />);
+    await fromPage({ ...FORM, fields: [FORM.fields[0], { ...FORM.fields[1], required: true }] });
+    expect(await screen.findByText(/isn’t quite the one you validated/)).toBeInTheDocument();
+    expect(actions.claimAutoFill).not.toHaveBeenCalled();
+  });
+
+  it("asks for the new bookmarklet when an older one sent the form, and never fills by itself for it", async () => {
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ approved: true, autoFill: "auto" }) });
+    render(<FillScreen from={PAGE} />);
+    const { build, ...old } = FORM;
+    void build;
+    await fromPage({ ...old, fields: [FORM.fields[0]] });
+    expect(await screen.findByText(/Get the new bookmarklet in Form filler/)).toBeInTheDocument();
+    expect(actions.claimAutoFill).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Fill the form on jobs.example" })).toBeEnabled();
+  });
+
+  it("drafts what's left by itself once, for an application validated and not prepared, keeping the page's fields with it", async () => {
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ approved: true }) });
+    render(<FillScreen from={PAGE} />);
+    await fromPage(FORM);
+    await waitFor(() => expect(actions.draftFormAnswers).toHaveBeenCalledTimes(1));
+    expect(actions.draftFormAnswers).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "acme", auto: true, form: FORM, questions: [{ id: "f1", label: "Why us?", description: "", options: [], maxLength: null }] }));
+    // Read again: not a second time.
+    await fromPage(FORM);
+    await waitFor(() => expect(actions.loadFill).toHaveBeenCalledTimes(2));
+    expect(actions.draftFormAnswers).toHaveBeenCalledTimes(1);
+  });
+
+  it("only offers the answers to copy on a site that forbids filling", async () => {
+    render(<FillScreen from="https://www.linkedin.com" />);
+    await fromPage(FORM, page, "https://www.linkedin.com");
+    expect(await screen.findByText(/doesn’t allow filling its forms automatically/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fill the form on www.linkedin.com" })).toBeDisabled();
+  });
+
+  it("offers to remember the answers the user wrote, once it's filled", async () => {
+    render(<FillScreen from={PAGE} />);
+    await fromPage(FORM);
+    await userEvent.type(await screen.findByRole("textbox", { name: "Why us?" }), "The product.");
+    await userEvent.click(screen.getByRole("button", { name: "Fill the form on jobs.example" }));
+    await fromPage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results: [{ id: "f0", ok: true }, { id: "f1", ok: true, why: "Check the list." }] });
+    expect(screen.getByText("Why us?: Check the list.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "For Acme" }));
+    expect(actions.keepFormAnswers).toHaveBeenCalledWith({ applicationId: "acme", scope: "company", answers: [{ question: "Why us?", options: [], answer: "The product." }] });
+    expect(screen.queryByRole("group", { name: "Remember these answers" })).not.toBeInTheDocument();
   });
 });

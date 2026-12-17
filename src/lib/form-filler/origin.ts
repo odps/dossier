@@ -20,13 +20,16 @@ export function pageOrigin(from: string | null | undefined): string | null {
   return null;
 }
 
+/** Sites with a domain in every country ("es.indeed.com", "glassdoor.co.uk"), and LinkedIn. */
+const FORBIDDEN = /(^|\.)((indeed|glassdoor|infojobs)\.[a-z]{2,3}(\.[a-z]{2})?|linkedin\.(com|cn))$/;
+
 /**
  * Sites the bookmarklet never fills, since their terms forbid automation
- * (LinkedIn and the like): there the answers can only be copied.
+ * (LinkedIn and the like): there the answers can only be copied. `host` may
+ * have a port.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F5): the list of sites.
 export function forbiddenFillHost(host: string): boolean {
-  return false;
+  return FORBIDDEN.test(host.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, ""));
 }
 
 /** "https://boards.greenhouse.io" → "boards.greenhouse.io". */

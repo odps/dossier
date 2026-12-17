@@ -4,13 +4,20 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { archiveApplication, DeleteApplicationDialog } from "@/components/application-lifecycle";
+import { toast } from "@/components/toast";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { prepareToSend } from "@/lib/preparation/actions";
 
-/** The application's "⋯" menu (E9-5): Notes on narrow windows (E30-3), Archive or Unarchive, and Delete. */
+/** The application's "⋯" menu (E9-5): Notes on narrow windows (E30-3), Prepare to send (Xperia fork), Archive or Unarchive, and Delete. */
 export function ApplicationMenu({ id, archived, onNotes }: { id: string; archived: boolean; onNotes?: () => void }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const prepare = async () => {
+    const result = await prepareToSend({ id });
+    if (!result.ok) return toast(result.error);
+    toast(result.toast ?? "Preparing it.", { action: { label: "Open", onClick: () => router.push("/queue") } });
+  };
   return (
     <>
       <DropdownMenu>
@@ -30,6 +37,8 @@ export function ApplicationMenu({ id, archived, onNotes }: { id: string; archive
               Notes
             </DropdownMenuItem>
           )}
+          {/* One already sent says so when it's chosen. */}
+          {!archived && <DropdownMenuItem onSelect={() => void prepare()}>Prepare to send</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => void archiveApplication(id, !archived)}>{archived ? "Unarchive" : "Archive"}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDeleting(true)} className="text-danger data-highlighted:text-error-strong">
             Delete…

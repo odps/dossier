@@ -83,4 +83,25 @@ describe("loadDemand (E33-3)", () => {
     await saveProfileSettings(TEST_PROFILE_ID, { gapsDismissed: ["kubernetes"] });
     expect((await loadDemand(TEST_PROFILE_ID, now)).hidden.toSorted()).toEqual(["kubernetes", "payments"]);
   });
+
+  it("counts postings with fair odds nobody saved too, when asked to (Xperia fork)", async () => {
+    const fair = { factors: [{ factor: "requirements", points: 90, max: 100, reason: "" }], cap: null };
+    const poor = { factors: [{ factor: "requirements", points: 30, max: 100, reason: "" }], cap: null };
+    const score = async (externalId: string, factors: object, posting: object = {}, days = 1) => {
+      await scored(externalId, externalId, [["Docker", false]], { saved: false, days });
+      await prisma().posting.updateMany({ where: { externalId }, data: posting });
+      await prisma().postingScore.updateMany({ where: { externalId }, data: { breakdown: { ...breakdown(["Docker", false]), ...factors }, updatedAt: daysAgo(days) } });
+    };
+    await scored("saved", "Saved", [["Docker", false]]);
+    await score("fair", fair);
+    await score("poor", poor);
+    await score("turned-down", fair, { dismissedAt: now });
+    await score("twin", fair, { mergedIntoId: (await prisma().posting.findFirstOrThrow({ where: { externalId: "fair" } })).id });
+    await score("old", fair, {}, 91);
+
+    // The Profile page stays as it is.
+    expect(await counts()).toEqual([["Docker", 1, 0, 1]]);
+    const { items } = await loadDemand(TEST_PROFILE_ID, now, { scoredToo: true });
+    expect(items.map(({ name, count, companies }) => [name, count, companies.toSorted()])).toEqual([["Docker", 2, ["Saved", "fair"]]]);
+  });
 });

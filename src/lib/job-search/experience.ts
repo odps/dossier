@@ -1,3 +1,5 @@
+import { yearsAskedInText } from "@/lib/scoring/years";
+
 import { experienceRangeAskedFor, type ExperienceLevel, type SearchQuery } from "./search";
 
 // The experience level a posting is for (public issue 59), read from its
@@ -25,23 +27,13 @@ const TITLE: [RegExp, Level][] = [
 
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "");
 
-/** "3+ years", "5-7 years of experience", "mindestens 3 Jahre": the least years asked for, or null. */
-const YEARS = /\b(\d{1,2})(?:\s*(?:\+|-|–|to|bis|à)\s*(\d{1,2}))?\s*\+?\s*(?:years?|yrs?|jahren?|jaar|ans|años)\b/gi;
-// No boundary in front: German and Dutch compound it ("Berufserfahrung", "werkervaring").
-const AROUND_EXPERIENCE = /(experience|erfahrung|ervaring|expérience|experiencia|track record|background)/i;
-
-/** The fewest years of experience a posting asks for, or null when it names none. */
+/**
+ * The years of experience a posting asks for, or null when it names none.
+ * (Xperia fork) The most it asks for, the least of a range, and not what
+ * would only be nice or what it says of the company (scoring/years.ts).
+ */
 export function yearsAskedFor(description: string): number | null {
-  let least: number | null = null;
-  for (const match of description.matchAll(YEARS)) {
-    // Only years near the word "experience": "3 years ago" or "2 years of warranty" don't count.
-    const around = description.slice(Math.max(0, match.index - 60), match.index + match[0].length + 60);
-    if (!AROUND_EXPERIENCE.test(around)) continue;
-    const years = Number(match[1]);
-    if (years > 30) continue;
-    least = least === null ? years : Math.min(least, years);
-  }
-  return least;
+  return yearsAskedInText(description);
 }
 
 /** The level a posting is for: by its title first, else by the years it asks for; null when it doesn't say. */

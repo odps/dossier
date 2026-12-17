@@ -11,7 +11,7 @@
 //   in code, so the user sees "this posting has instructions for AI tools".
 
 /** The tags prompts wrap outside text in, and a few more a model might take for its own. */
-const WRAPPER_TAGS = ["posting", "resume", "email", "earlier", "profile", "job", "document", "instructions", "system", "user", "assistant", "human", "candidate"];
+const WRAPPER_TAGS = ["posting", "resume", "email", "earlier", "profile", "job", "document", "instructions", "system", "user", "assistant", "human", "candidate", "form"];
 
 // "</posting>", "< / Posting >", "<posting id=1>", and the same as entities (&lt;/posting&gt;) or full-width brackets.
 const WRAPPER_TAG = new RegExp(`(?:<|&lt;|＜)\\s*/?\\s*(?:${WRAPPER_TAGS.join("|")})\\b[^<>]{0,200}?\\s*/?\\s*(?:>|&gt;|＞)`, "gi");

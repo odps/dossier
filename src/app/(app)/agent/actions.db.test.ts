@@ -55,6 +55,10 @@ describe("Run now (E16-4)", () => {
     const { startJob } = await import("@/lib/jobs/runner");
     expect(await runAgentNow({})).toEqual({ ok: true, data: { jobId: "new-run", reused: false } });
     expect(startJob).toHaveBeenLastCalledWith(expect.objectContaining({ type: "agent-scan" }), { manual: true, backlog: false }, { key: "agent" });
+    // (Xperia fork) Older postings too, only when asked.
+    await prisma().job.deleteMany();
+    await runAgentNow({ older: true });
+    expect(vi.mocked(startJob).mock.lastCall?.[1]).toEqual({ manual: true, backlog: true });
   });
 
   it("reuses a run that's queued or running", async () => {

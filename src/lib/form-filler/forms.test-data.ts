@@ -76,6 +76,41 @@ export const GREENHOUSE = `
   <input type="submit" value="Submit Application">
 </form>`;
 
+/** A dropdown of Greenhouse's job boards: react-select, whose only input is the one typed in, and a second invisible one that makes it required. */
+export const reactSelect = (id: string, label: string, { required = false, chosen = "", multi = false }: { required?: boolean; chosen?: string; multi?: boolean } = {}) => `
+  <div class="field-wrapper"><div class="select"><div class="select__container">
+    <label id="${id}-label" for="${id}" class="label select__label">${label}${required ? `<span aria-hidden="true">*</span>` : ""}</label>
+    <div class="select-shell remix-css-b62m3t-container"><span class="remix-css-a11yText"></span><div>
+      <div class="select__control remix-css-13cymwt-control">
+        <div class="select__value-container${multi ? " select__value-container--is-multi" : ""} remix-css-hlgwow">
+          ${chosen ? `<div class="select__single-value remix-css-1dimb5e-singleValue">${chosen}</div>` : `<div class="select__placeholder remix-css-1jqq78o-placeholder" id="react-select-${id}-placeholder">Select...</div>`}
+          <div class="select__input-container remix-css-19bb58m" data-value=""><input class="select__input" autocapitalize="none" autocomplete="off" autocorrect="off" id="${id}" spellcheck="false" tabindex="0" type="text" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" role="combobox" aria-labelledby="${id}-label" value=""></div>
+        </div>
+        <div class="select__indicators remix-css-1wy0on6"><button type="button" class="icon-button" aria-label="Toggle flyout" tabindex="-1"></button></div>
+      </div></div>
+      ${required ? `<input required tabindex="-1" aria-hidden="true" class="remix-css-1a0ro4n-requiredInput" value="">` : ""}
+    </div>
+  </div></div></div>`;
+
+/** Greenhouse's job boards as they are now (job-boards.greenhouse.io). */
+export const GREENHOUSE_REACT = `
+<form id="application-form" class="application--form">
+  <div class="text-input-wrapper"><div class="input-wrapper"><label id="first_name-label" for="first_name" class="label">First Name<span class="required">*</span></label><input id="first_name" class="input input__single-line" aria-label="First Name" aria-required="true" type="text" autocomplete="given-name" maxlength="255"></div></div>
+  <div class="text-input-wrapper"><div class="input-wrapper"><label for="last_name" class="label">Last Name<span class="required">*</span></label><input id="last_name" class="input" aria-required="true" type="text" autocomplete="family-name"></div></div>
+  <div class="text-input-wrapper"><div class="input-wrapper"><label for="email" class="label">Email<span class="required">*</span></label><input id="email" class="input" aria-required="true" type="text" autocomplete="email"></div></div>
+  <fieldset class="phone-input"><legend class="visually-hidden">Phone</legend>
+    ${reactSelect("country", "Country")}
+    <div class="text-input-wrapper"><label for="phone" class="label">Phone</label><input id="phone" class="input" type="tel"></div>
+  </fieldset>
+  ${reactSelect("candidate-location", "Location (City)", { required: true })}
+  <div class="file-upload" role="group" aria-labelledby="upload-label-resume" aria-required="true"><div id="upload-label-resume" class="label upload-label">Resume/CV<span class="required">*</span></div><div class="file-upload__wrapper"><button type="button" class="btn btn--pill">Attach</button><label class="visually-hidden" for="resume">Attach</label><input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf"><button type="button" class="btn btn--pill">Enter manually</button></div></div>
+  ${reactSelect("question_1", "Are you open to relocation for this role?", { required: true })}
+  ${reactSelect("question_2", "How many years of experience do you have with Kubernetes?", { required: true })}
+  ${reactSelect("question_3", "Will you now or in the future require visa sponsorship?", { required: true, chosen: "No" })}
+  <div class="text-input-wrapper"><label for="question_4" class="label">What is the address from which you plan on working? If you would need to relocate, please type "relocating to ____".<span class="required">*</span></label><input id="question_4" class="input" aria-required="true" type="text"></div>
+  <button type="submit" class="btn btn--rounded">Submit application</button>
+</form>`;
+
 export const LEVER = `
 <form class="application-form">
   <ul>
@@ -102,6 +137,25 @@ export const ASHBY = `
   <div><label for="d4e5f6">LinkedIn</label><input id="d4e5f6" type="text"></div>
   <div><label for="g7h8i9">What's your notice period?</label><input id="g7h8i9" type="text"></div>
 </form>`;
+
+/** Ashby's as they are: no form around it, buttons without a type for yes and no, boxes each with its own name, and a first file that fills the page in. */
+export const ASHBY_REAL = `
+<div class="ashby-application-form-container">
+  <div class="ashby-application-form-autofill-input-root"><div class="ashby-application-form-autofill-input-title">Autofill from resume</div><p>Upload your resume here to autofill key application fields.</p><div><button><span>Upload file</span></button><input type="file" tabindex="-1" style="display: none"></div></div>
+  <div class="_fieldEntry ashby-application-form-field-entry" data-field-path="_systemfield_name"><label class="_heading _required_101oc ashby-application-form-question-title" for="_systemfield_name">Name</label><input placeholder="Type here..." name="_systemfield_name" id="_systemfield_name" type="text" required></div>
+  <div class="_fieldEntry ashby-application-form-field-entry"><label class="_heading _required_101oc ashby-application-form-question-title" for="_systemfield_resume">Resume</label><div><button><span>Upload File</span></button><span>or drag and drop here</span><input id="_systemfield_resume" type="file" tabindex="-1" style="display: none"></div></div>
+  <div class="_fieldEntry ashby-application-form-field-entry" data-field-path="q1"><label class="_heading _required_101oc ashby-application-form-question-title" for="q1">Are you willing to relocate?</label><div class="_container _yesno ashby-application-form-input-yesno"><button class="_option" data-option="yes" aria-pressed="false">Yes</button><button class="_option" data-option="no" aria-pressed="false">No</button><input type="checkbox" tabindex="-1" name="q1" style="display: none"></div></div>
+  <fieldset class="_fieldEntry ashby-application-form-field-entry"><label class="_heading ashby-application-form-question-title" for="q2">Which languages do you speak?</label>
+    <div class="_option"><span><input type="checkbox" id="q2-0" name="English"></span><label for="q2-0">English</label></div>
+    <div class="_option"><span><input type="checkbox" id="q2-1" name="Spanish"></span><label for="q2-1">Spanish</label></div>
+    <div class="_option"><span><input type="checkbox" id="q2-2" name="French"></span><label for="q2-2">French</label></div>
+  </fieldset>
+  <fieldset class="_fieldEntry ashby-application-form-field-entry"><label class="_heading ashby-application-form-question-title" for="q3">Which of the following communities do you belong to?</label>
+    <div class="_option"><span><input type="checkbox" id="q3-0" name="Veteran"></span><label for="q3-0">Veteran</label></div>
+    <div class="_option"><span><input type="checkbox" id="q3-1" name="Parent"></span><label for="q3-1">Parent</label></div>
+  </fieldset>
+  <div class="ashby-application-form-section-container"><button class="ashby-application-form-submit-button"><span>Submit Application</span></button></div>
+</div>`;
 
 export const WORKABLE = `
 <form data-ui="application-form">

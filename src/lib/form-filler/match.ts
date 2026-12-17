@@ -86,7 +86,12 @@ export type Answers = {
 };
 
 export type Classification =
-  | { type: "answer"; key: AnswerKey; language?: string }
+  /**
+   * `negated`: the question is the answer's opposite ("… without a visa?").
+   * `open`: it's about this, but a saved yes or no doesn't answer it ("What
+   * type of visa do you have?"), so it's the user's, never an AI draft's.
+   */
+  | { type: "answer"; key: AnswerKey; language?: string; negated?: true; open?: true }
   | { type: "eeo"; key: EeoKey }
   /** Years with one thing ("How many years with Kubernetes?"), which the total never answers. */
   | { type: "skillYears"; subject: string }
@@ -115,7 +120,7 @@ export function normalize(text: string): string {
  * keeps the signs that change what they ask, so "C#" isn't "C" nor "< 3
  * years" "> 3 years".
  */
-export const normalizeExact = (text: string): string => normalize(text.replace(/#/g, " sharp ").replace(/[<≤]/g, " under ").replace(/[>≥]/g, " over "));
+export const normalizeExact = (text: string): string => normalize(text.replace(/#/g, " sharp ").replace(/[<\u2264]/g, " under ").replace(/[>\u2265]/g, " over "));
 
 /** A name or id attribute as words: "job_application[first_name]" → "job application first name". */
 export function identWords(ident: string): string {
@@ -125,45 +130,47 @@ export function identWords(ident: string): string {
 type Rule = { key: AnswerKey | null; pattern: RegExp; anyLength?: true; kinds?: readonly FieldKind[] };
 
 const TEXT_KINDS: readonly FieldKind[] = ["text", "email", "tel", "url", "number", "date", "textarea", "combobox"];
+/** Controls where the user picks from a few answers. */
+const CHOICE_KINDS: readonly FieldKind[] = ["select", "radio", "buttons", "checkbox", "checkboxes", "combobox"];
 
 /**
  * In order: the more specific first. Rules without `anyLength` only match
  * short labels ("First name", "Ciudad"), so a long question that happens to
  * mention a company or a website stays a question. `key: null` marks things
- * Dossier never knows (a current salary, a second address line).
+ * Dossier never knows (a current salary, a second address line, anyone
+ * else's name or phone). Work permits and years are read before these
+ * (permitQuestion, answerAsked), since their wording turns them around.
  */
 const RULES: readonly Rule[] = [
   { key: null, pattern: /\b(current|present|actual|last) (base )?(salary|compensation|pay|salario|sueldo|retribucion)\b|\b(salario|sueldo|retribucion) actual\b/, anyLength: true },
   { key: null, pattern: /\b(address line 2|line 2|direccion 2|middle name|segundo nombre|referred by|referral name|who referred|referido por|recommended by|password|contrasena)\b/, anyLength: true },
-  { key: "sponsorship", pattern: /\b(sponsor\w*|patrocini\w*|visa)\b/, anyLength: true },
-  {
-    key: "workAuthorization",
-    pattern:
-      /\b(authori[sz]\w* to work|work authori[sz]ation|right to work|eligible to work|legally (able|allowed|entitled|permitted|eligible|authori[sz]ed)|permiso de trabajo|autorizacion (para|de) trabajo|autorizad\w* (para|a) trabajar|derecho a trabajar|work permit|residence permit|permiso de residencia)\b/,
-    anyLength: true,
-  },
   { key: "relocate", pattern: /\b(relocat\w*|reubica\w*|traslad\w*|mudarte|mudarse|cambiar de (residencia|ciudad)|cambio de residencia)\b/, anyLength: true },
   { key: "drivingLicence", pattern: /\b(driv\w*(?: s)? licen[cs]e|driving permit|carne de conducir|carnet de conducir|permiso de conducir|licencia de conducir|carne b|carnet b)\b/, anyLength: true },
   {
     key: "howDidYouHear",
     pattern:
-      /\b(how did you (hear|find|learn|come across)|where did you (hear|find|see|learn)|how (did|have) you (heard|found)|como (nos )?(conociste|has conocido|conoces|te enteraste|supiste|llegaste|encontraste|has encontrado)|donde (viste|encontraste|conociste)|referral source|source of (application|referral)|por que medio)\b|^(source|fuente)$/,
+      /\b(how (did|have) you (first |originally )?(hear|heard)|(how|where) (did|have) you (first )?(find|found|learn|learned|see|seen|come across) (out |about |of )*(us|this|our|the (job|role|position|vacancy|opening|opportunity|company|offer|ad))|where did you hear|como nos (conociste|has conocido|conoces|encontraste|has encontrado)|como (te enteraste|te has enterado|supiste|has sabido)|como (conociste|has conocido|llegaste|has llegado|encontraste|has encontrado) (a |hasta )?(la |el |esta |este |nuestr[oa] )?(nosotros|oferta|vacante|empresa|puesto|posicion|proceso|web)|donde (viste|has visto|encontraste|has encontrado|conociste) (la |el |esta |este |nuestr[oa] )?(oferta|vacante|empresa|puesto|posicion|anuncio)|referral source|source of (application|referral)|por que medio)\b|^(source|fuente)$/,
     anyLength: true,
   },
+  // Someone else's, or not the current one: never the user's own.
+  { key: null, pattern: /\b(emergency|emergencia|referees?|references?|referencias?|manager|supervisor|recruiter|responsable)\b.*\b(name|e ?mail|phone|contact|number|company|nombre|correo|telefono|contacto|empresa)\b|\b(name|e ?mail|phone|contact|nombre|correo|telefono|contacto)( \w+){0,2} (of|for|de|del) .*\b(manager|supervisor|referees?|references?|referencias?|responsable|emergency|emergencia)\b/, anyLength: true },
+  { key: null, pattern: /\b(previous|former|past|last|anterior|ultim[oa]) (job )?(company|employer|role|title|position|empresa|puesto|cargo)\b|\b(empresa|puesto|cargo) anterior\b/ },
+  { key: null, pattern: /\b(preferred|desired|preferid[oa]|desead[oa]|work|job|office|birth|issuing) (location|city|country|place)\b|\b(ubicacion|ciudad|pais|lugar) (preferid[oa]|desead[oa]|de (nacimiento|trabajo|origen|expedicion))\b|\b(city|country|place) of (birth|origin|issue)\b/ },
   {
     key: "salary",
     pattern:
       /\b(salary|salario|compensation|remuneraci\w*|retribuci\w*|sueldo|pay expectations?|desired pay|expected pay|banda salarial|pretensi\w* (salarial\w*|economic\w*)|expectativas? (salarial\w*|economic\w*)|rate expectations?|desired (rate|salary))\b/,
     anyLength: true,
   },
-  { key: "noticePeriod", pattern: /\b(notice period|notice|preaviso|periodo de (preaviso|aviso))\b/, anyLength: true },
+  { key: "noticePeriod", pattern: /\b(notice period|how much notice|notice (do|would|must) you|preaviso|periodo de (preaviso|aviso))\b|^notice$/, anyLength: true },
   {
     key: "startDate",
     pattern:
       /\b(start date|earliest (start|date)|available (from|to start|start)|availability|when (can|could) you (start|join)|fecha (de )?(incorporacion|inicio|disponibilidad)|disponibilidad|incorporacion|cuando (podrias|puedes|podria) (empezar|incorporarte|comenzar)|date available)\b/,
     anyLength: true,
   },
-  { key: "yearsExperience", pattern: /\b(years? of (professional |relevant |work |total )?experience|anos de experiencia|experiencia en anos|how many years)\b/, anyLength: true },
+  // Only in a field's name or id: a label is read by answerAsked.
+  { key: "yearsExperience", pattern: /\b(years? (of )?(professional |relevant |work |total )?experience|anos (de )?experiencia|experience years|experiencia anos)\b/, anyLength: true },
   { key: "coverLetterText", pattern: /\b(cover letter|carta de (presentacion|motivacion)|motivation(al)? letter|letter of motivation|anschreiben|lettre de motivation)\b/, anyLength: true },
   { key: "linkedin", pattern: /\blinked ?in\b/, anyLength: true },
   { key: "github", pattern: /\bgit ?hub\b/, anyLength: true },
@@ -198,6 +205,13 @@ const RULES: readonly Rule[] = [
   { key: "languages", pattern: /^(languages?|idiomas?)$|\b(languages you speak|idiomas que hablas|que idiomas|which languages)\b/, anyLength: true },
 ];
 
+/** An option of a list or a box that gives consent. */
+const CONSENT_OPTION = /\b(i (agree|accept|consent|have read)|acepto|consiento|autorizo|he leido|doy mi consentimiento)\b/;
+/** A question about the user's work that only mentions one of CONSENT's words ("Years of marketing experience"). */
+const ABOUT_WORK = /\b(experience|experiencia|how many|cuantos)\b/;
+const EXPLICIT_CONSENT = /\b(agree|accept\w*|consent\w*|acept\w*|autorizo|consiento|privacy|privacidad|terms|gdpr|rgpd|confirm\w*|certify|declaro)\b/;
+/** A box to sign in, or to agree in writing. */
+const SIGNS = /^(signature|firma)\b|\bi (hereby )?(agree|accept|certify|consent)\b/;
 /** Consent, privacy and terms: the user's to tick, always. */
 const CONSENT =
   /\b(consent|agree|accept|privacy|terms|gdpr|rgpd|lopd|acepto|aceptar|politica de privacidad|consiento|consentimiento|he leido|i have read|autorizo|tratamiento de (mis )?datos|data (processing|protection|retention)|proteccion de datos|talent (pool|community|network)|future (opportunities|positions|roles|vacancies)|newsletter|marketing|comunicaciones|i confirm|i certify|declaro|confirmo)\b/;
@@ -211,7 +225,13 @@ const EEO: readonly { key: EeoKey; pattern: RegExp }[] = [
 
 /** Never answered by Dossier, whatever the user saved. */
 const SENSITIVE =
-  /\b(sexual orientation|orientacion sexual|lgbt\w*|transgender|pronouns?|pronombres?|religio\w*|marital|estado civil|pregnan\w*|embaraz\w*|union member\w*|sindicat\w*|criminal|convict\w*|antecedentes penales|health condition|condicion de salud|medical condition)\b/;
+  /\b(sexual orientation|orientacion sexual|lgbt\w*|transgender|pronouns?|pronombres?|religio\w*|marital|estado civil|pregnan\w*|embaraz\w*|union member\w*|sindicat\w*|criminal|convict\w*|antecedentes penales|health condition|condicion de salud|medical condition|age|edad|how old|years old|nationalit\w*|nacionalidad|citizen\w*|ciudadan[oia]\w*)\b/;
+/** "Which of these communities do you belong to?", not "developer communities" nor a "comunidad autónoma". */
+const IDENTIFYING = /\b(identify|belong\w*|under ?represented|minorit\w*|perteneces|te identificas)\b/;
+const BELONGING = /\b(identify|belong\w*|part of|member of|following|under ?represented|minorit\w*|perteneces|te identificas|formas parte|siguientes)\b/;
+const WORK_COMMUNITIES = /\b(open source|developers?|tech|software|data|online|user groups?|talent|autonomas?|desarrollador\w*|tecnolog\w*)\b/;
+/** Options that give away what a list with a vague label asks ("Select all that apply"). */
+const SENSITIVE_OPTION = /\b(lgbt\w*|transgender|non binary|no binari[oa]|veterans?|disab(led|ility|ilities)|discapacidad|hispanic|latin[oa]x?|pregnan\w*)\b/;
 
 /** autocomplete values (WHATWG) that say exactly what a field is. */
 const AUTOCOMPLETE: Record<string, AnswerKey> = {
@@ -282,6 +302,145 @@ function matchRules(text: string, kind: FieldKind, short: boolean): AnswerKey | 
   return undefined;
 }
 
+// Asking for a thing rather than for a yes or a no.
+const OPEN_QUESTION = /^(what|which|when|how|why|where|who|cual|cuales|que|cuando|como|donde|por que|quien)\b/;
+
+// Work permits. Every pattern reads normalize()d text.
+const VISA = /\b(visas?|visados?)\b/;
+const SPONSOR = /\b(sponsor\w*|patrocin\w*|esponsor\w*)\b/;
+const PERMIT =
+  /\b((work|residence|employment) permits?|permits? to work|permisos? (de|para) (trabajo|trabajar|residencia|residir)|(work|employment) authori[sz]ations?|authori[sz]ations? (to|for) (work|employment)|autorizacion (de|para) (trabajo|trabajar|residencia)|right to work|derecho a trabajar)\b/;
+const MAY_WORK = /\b(authori[sz]\w* to work|eligible to work|(allowed|entitled|permitted) to work|legally (able|allowed|entitled|permitted|eligible|authori[sz]ed|work)|autorizad\w* (para|a) trabajar|trabajar legalmente)\b/;
+const NEEDS = /\b(require|requires|requiring|need|needs|needing|necesit\w*|requier\w*|precis\w*)\b/;
+/** "… without a visa", "… sin patrocinio": whoever needs neither answers yes. */
+const WITHOUT = /\b(without|sin)\b(?=.*\b(visas?|visados?|sponsor\w*|patrocin\w*|esponsor\w*|permits?|permisos?|support|apoyo)\b)/;
+const CANNOT = /\b(unable|cannot|can t|not able|not be able|no (puedes|podrias|podras)|incapaz|imposible)\b/;
+const NOT_NEEDED = /\b(not|don t|doesn t|won t|no) (\w+ ){0,3}(require|need|necesit\w*|requier\w*|precis\w*)\b/;
+/** About a permit, but for its kind, its number or an explanation. */
+const WHICH_PERMIT = /\b(what|which|que|cual|cuales) (is |are |es |son |of )?(the |your |el |la |tu |su )?(type|kind|status|tipo|clase|estado|visas?|visados?|permits?|permisos?)\b/;
+const PERMIT_DETAIL = /\b(type|status|tipo|estado|number|numero|expir\w*|caduc\w*|vence|issued)\b/;
+const EXPLAIN = /\b(explain|describe|specify|details?|explica\w*|especifica\w*|detalla\w*)\b/;
+
+/**
+ * Which of the two saved answers a question about work permits asks for, and
+ * which way round. Wordings that ask for both, or for something a yes or a
+ * no doesn't say, are `open`.
+ */
+function permitQuestion(text: string, choice: boolean): Extract<Classification, { type: "answer" }> | null {
+  const visa = VISA.test(text);
+  const permit = PERMIT.test(text);
+  const mayWork = MAY_WORK.test(text);
+  const sponsor = SPONSOR.test(text);
+  if ((!visa && !permit && !mayWork && !sponsor) || ABOUT_WORK.test(text)) return null;
+  const open = { type: "answer", key: "workAuthorization", open: true } as const;
+  const needs = NEEDS.test(text);
+  if (OPEN_QUESTION.test(text) || WHICH_PERMIT.test(text) || (PERMIT_DETAIL.test(text) && !needs && !sponsor) || (!choice && EXPLAIN.test(text))) return open;
+
+  const without = WITHOUT.exec(text);
+  if (without) {
+    const before = text.slice(0, without.index);
+    const turned = NEEDS.test(before) || CANNOT.test(before) || VISA.test(before) || SPONSOR.test(before) || /\b(or|o)\b.*\b(require|need|necesit\w*|requier\w*)\b/.test(text.slice(without.index));
+    return turned ? open : { type: "answer", key: "sponsorship", negated: true };
+  }
+  if (NOT_NEEDED.test(text)) return /^(i |no (necesito|requiero|preciso))/.test(text) ? { type: "answer", key: "sponsorship", negated: true } : open;
+
+  if (sponsor || ((visa || permit) && (needs || /\brequired\b/.test(text)))) {
+    // "Are you authorized to work here, or do you need sponsorship?": yes means nothing.
+    const both = (mayWork && /\b(are you|estas|eres)\b/.test(text)) || (permit && /\b(you( \w+)? (have|hold|possess)|tienes|dispones|posees|cuentas con)\b/.test(text));
+    return both ? open : { type: "answer", key: "sponsorship" };
+  }
+  // "Do you have a visa?" says little of someone who needs none.
+  if ((!permit && !mayWork) || CANNOT.test(text) || /\bnot\b/.test(text)) return open;
+  return { type: "answer", key: "workAuthorization" };
+}
+
+// Years of experience.
+const ASKS_YEARS =
+  /\b(how many years|cuantos anos|number of years|numero de anos|(years|anos)( \S+){0,6} (experience|experiencia)|(experience|experiencia)( \S+){0,8} (years|anos)|years (of )?(working|using|coding|programming|doing|in|with|as)|anos (de )?(llevas|trabajando|programando|usando|utilizando|desarrollando|en|con|como))\b/;
+const OF_WORK = /\b(experience|experiencia|work\w*|trabaj\w*|professional\w*|profesional\w*|laboral|career|carrera|using|usando|llevas)\b/;
+/** "Do you have at least 3 years …?": a yes or a no, not a number. */
+const YEARS_THRESHOLD = /^(do|does|have|has|did|are|is|can|could|tienes|cuentas|dispones|posees|eres)\b|\b(at least|minimum|al menos|minimo)\b|\d\+? (or more |o mas )?(years|anos)\b/;
+const RELEVANT = /\b(relevant|related|similar(es)?|relevantes?|relacionad[oa]s?|comparable|this (role|field|position|area)|(este|esta) (puesto|campo|area|rol|posicion))\b/;
+
+/** The words of a question about years that don't say what they're years of. */
+const YEARS_WORDS =
+  /^(how|many|years?|number|of|experiences?|do|does|you|have|had|ve|been|i|with|in|on|at|for|to|as|an?|the|your|using|used|working|worked|work|professional(ly)?|total|overall|full|time|paid|hands|commercial|practical|relevant|related|similar|comparable|this|that|roles?|positions?|jobs?|field|area|please|indicate|enter|specify|tell|us|currently|what|is|s|are|and|or|cuant[oa]s|anos?|numero|del?|experiencias?|tienes?|tengo|tus?|su|en|con|como|para|el|las?|los|una?|que|llevas?|trabajando|trabajado|trabajo|has|usando|utilizando|laboral|profesional|relevantes?|relacionad[oa]|similares|est[ea]|puestos?|rol|posicion|campo|indica(nos)?|indique|por|favor|[yoe])$/;
+
+/** What's left of a question about years once its stock words are gone: "Kubernetes"; "" when nothing is. */
+function yearsSubject(label: string): string {
+  const words = label.split(/\s+/).filter(Boolean);
+  const says = words.map((word) => {
+    const read = normalize(word);
+    return read !== "" && !read.split(" ").every((part) => YEARS_WORDS.test(part));
+  });
+  const first = says.indexOf(true);
+  if (first < 0) return "";
+  return words
+    .slice(first, says.lastIndexOf(true) + 1)
+    .join(" ")
+    .replace(/^[^\p{L}\p{N}.]+/u, "")
+    .replace(/[^\p{L}\p{N}+#]+$/u, "")
+    .slice(0, 120);
+}
+
+// Questions that only mention a rule's words.
+/** Moving isn't all they ask, or it isn't whether the user would. */
+const NOT_JUST_RELOCATE =
+  /\b(or|o|based|located|live|living|reside\w*|vives|address|direccion|support|assistance|package|help|ayuda|budget|reimburse\w*|paquete|need|needs|necesit\w*|have to|tendrias|not|unable|already|travel|viajar|commut\w*)\b/;
+/** "relocate to Berlin": whether the user would move there isn't what the profile says. */
+const RELOCATE_WHERE = /\b(relocat\w*|reubica\w*|traslad\w*|mudar\w*|residencia|ciudad) (\w+ ){0,2}(to|a|al|in|en|within)\b/;
+/** Availability for something other than starting. */
+const NOT_A_START =
+  /\b(viaj\w*|travel\w*|guardias?|on call|turnos?|shifts?|fines? de semana|weekends?|festivos?|holidays?|noches?|nights?|nocturn\w*|horari\w*|hours?|overtime|schedule|jornada|presencial\w*|on ?site|offices?|oficinas?|hibrid\w*|hybrid|remot\w*|full time|part time|tiempo completo|interviews?|entrevistas?|llamadas?|calls?|movilidad|desplaz\w*|time ?zones?|relocat\w*|traslad\w*)\b/;
+/** Contact details and links, which a question about something else often names. */
+const OWN_DETAILS: ReadonlySet<AnswerKey> = new Set(["email", "phone", "linkedin", "github", "portfolio", "headline"]);
+const ABOUT_ELSE = /\b(describe|explain|tell|why|how|many|which|favou?rite|proud|use[ds]?|using|buil[dt]|develop\w*|desarroll\w*|contribut\w*|cuentanos|explica\w*|por que|como|cuantos|think|opinion|opinas|like|gusta)\b/;
+const A_PHONE = /\b(phone|telephone|telefono|(mobile|cell) number|(numero de|tu|su) (movil|celular))\b/;
+const MOBILE_WORK = /\b(mobile|movil) (dev\w*|apps?|platforms?|testing|frameworks?|stack|first)\b|\b(app|apps|desarrollo|aplicacion(es)?) movil(es)?\b/;
+const WANTS_WHY = /\b(why|explain|describe|motivat\w*|motiva\w*)\b|\bpor que (?!medio)/;
+const INSTEAD = /\b(instead|lieu|en lugar|en vez|rather than)\b/;
+const SALARY_ELSE = /\b(importan\w*|comfortable|agree|acuerdo|within|encaja\w*|range for this|rango para|benefits?|beneficios)\b/;
+/** What a long question in a text box can still be answered with. */
+const LONG_TEXT_KEYS: ReadonlySet<AnswerKey> = new Set(["coverLetterText", "salary", "noticePeriod", "startDate", "howDidYouHear", "languages"]);
+
+/** Whether a rule's answer really answers the field, given its control and its whole label. */
+function answersIt(key: AnswerKey, field: ScannedField, label: string, short: boolean): boolean {
+  const textBox = field.kind === "textarea";
+  if (key === "relocate") return CHOICE_KINDS.includes(field.kind) && !NOT_JUST_RELOCATE.test(label) && !OPEN_QUESTION.test(label);
+  if (key === "startDate" && NOT_A_START.test(label)) return false;
+  if (key === "drivingLicence") return !textBox && !/\b(vehicles?|cars?|coches?|vehiculos?|motos?)\b/.test(label);
+  if (OWN_DETAILS.has(key) && (ABOUT_WORK.test(label) || MOBILE_WORK.test(label))) return false;
+  if (short) return true;
+  if (key === "summary" || (textBox && !LONG_TEXT_KEYS.has(key))) return false;
+  if (OWN_DETAILS.has(key)) return !ABOUT_ELSE.test(label) && (key !== "phone" || A_PHONE.test(label));
+  if (key === "salary") return !SALARY_ELSE.test(label) && !WANTS_WHY.test(label);
+  if (key === "coverLetterText" && INSTEAD.test(label)) return false;
+  return !WANTS_WHY.test(label);
+}
+
+/** A file the page reads to fill itself in: Dossier fills the fields instead. */
+const AUTOFILL_FILE = /\b(auto ?fill\w*|auto ?complet\w*|autorrellen\w*|pre ?fill\w*|parse|parsing|import\w*)\b/;
+const RESUME_WORDS = /\b(resume|resumes|cv|curriculum|curriculo|vitae|lebenslauf|hoja de vida)\b/;
+const ANY_FILE = /\b(attachments?|adjuntos?|archivos?|files?|ficheros?|documents?|documentos?)\b/;
+
+const fileWords = (field: ScannedField) => `${normalize(field.label)} ${identWords(`${field.name} ${field.htmlId}`)} ${normalize(field.placeholder)}`;
+const isAutofillFile = (field: ScannedField) => field.kind === "file" && AUTOFILL_FILE.test(fileWords(field));
+
+/** Whether it asks which communities or groups the user belongs to. */
+function asksCommunities(label: string): boolean {
+  if (WORK_COMMUNITIES.test(label)) return false;
+  if (/^(communities|comunidades|colectivos)$/.test(label)) return true;
+  return (/\b(communit(y|ies)|comunidad(es)?|colectivos?)\b/.test(label) && BELONGING.test(label)) || (/\b(groups?|grupos?)\b/.test(label) && IDENTIFYING.test(label));
+}
+
+/** Whether it asks for a consent or a signature, which is always the user's to give. */
+function asksConsent(field: ScannedField, label: string, ident: string): boolean {
+  if (field.kind === "checkbox" && CONSENT.test(ident)) return true;
+  if (!CHOICE_KINDS.includes(field.kind)) return SIGNS.test(label);
+  if (field.kind === "checkboxes" ? field.options.some((option) => CONSENT.test(normalize(option))) : field.options.some((option) => CONSENT_OPTION.test(normalize(option)))) return true;
+  return CONSENT.test(label) && (field.kind === "checkbox" || !ABOUT_WORK.test(label) || EXPLICIT_CONSENT.test(label));
+}
+
 /** What a field asks. */
 export function classifyField(field: ScannedField): Classification {
   const label = normalize(field.label);
@@ -290,7 +449,8 @@ export function classifyField(field: ScannedField): Classification {
   const both = `${label} ${ident}`;
 
   if (field.kind === "file") {
-    const words = `${both} ${placeholder}`;
+    const words = fileWords(field);
+    if (isAutofillFile(field)) return { type: "unknown" };
     if (/\b(cover|carta|motivation|motivacion|anschreiben|lettre)\b/.test(words)) return { type: "answer", key: "coverLetterFile" };
     if (/\b(photo|foto|picture|image|imagen|avatar|portfolio|other|otros?|additional|adicional|certificate|certificado|transcript|work sample)\b/.test(words)) return { type: "unknown" };
     return { type: "answer", key: "resumeFile" };
@@ -299,11 +459,10 @@ export function classifyField(field: ScannedField): Classification {
   const auto = AUTOCOMPLETE[field.autocomplete.split(/\s+/).find((token) => token in AUTOCOMPLETE) ?? ""];
   if (auto) return { type: "answer", key: auto };
 
-  if (SENSITIVE.test(both)) return { type: "sensitive" };
+  if (SENSITIVE.test(both) || asksCommunities(label)) return { type: "sensitive" };
   const eeo = EEO.find((entry) => entry.pattern.test(label) || entry.pattern.test(ident));
   if (eeo) return { type: "eeo", key: eeo.key };
-  if (field.kind !== "textarea" && !TEXT_KINDS.includes(field.kind) && CONSENT.test(label)) return { type: "consent" };
-  if (field.kind === "checkbox" && CONSENT.test(ident)) return { type: "consent" };
+  if (asksConsent(field, label, ident)) return { type: "consent" };
 
   // "English level", "Nivel de inglés", or a select labelled only "English".
   const language = languageIn(field.label);
@@ -311,16 +470,43 @@ export function classifyField(field: ScannedField): Classification {
     return { type: "answer", key: "languageLevel", language };
   }
 
+  const found = answerAsked(field, label, ident, placeholder);
+  if (found) return found;
+  if (CHOICE_KINDS.includes(field.kind) && field.options.some((option) => SENSITIVE_OPTION.test(normalize(option)))) return { type: "sensitive" };
+  if (field.kind === "textarea" || ((field.kind === "text" || field.kind === "combobox") && !isShort(field.label))) return { type: "question" };
+  return { type: "unknown" };
+}
+
+/** The answer, or the years, a field asks for; null when it's none of them. */
+function answerAsked(field: ScannedField, label: string, ident: string, placeholder: string): Classification | null {
   const short = isShort(field.label);
+  const choice = CHOICE_KINDS.includes(field.kind);
+
+  if (ASKS_YEARS.test(label)) {
+    const howMany = /\b(how many|cuantos|number of|numero de)\b/.test(label);
+    if (!howMany && YEARS_THRESHOLD.test(label)) return null;
+    const subject = yearsSubject(field.label);
+    if (subject) return { type: "skillYears", subject };
+    if (OF_WORK.test(label)) return { type: "answer", key: "yearsExperience" };
+  }
+
+  // A name or an id says what a label leaves out, but never turns a question around.
+  const permit = permitQuestion(label, choice) ?? (short ? permitQuestion(ident, choice) : null);
+  if (permit) return permit;
+
   for (const text of [label, ident, placeholder]) {
     const key = matchRules(text, field.kind, text === label ? short : true);
     if (key === null) return { type: "unknown" };
-    if (key) return { type: "answer", key };
+    if (!key) continue;
+    if (key === "yearsExperience") {
+      const subject = yearsSubject(field.label);
+      return subject ? { type: "skillYears", subject } : { type: "answer", key };
+    }
+    return answersIt(key, field, label, short) ? { type: "answer", key } : null;
   }
   if (field.kind === "email") return { type: "answer", key: "email" };
   if (field.kind === "tel") return { type: "answer", key: "phone" };
-  if (field.kind === "textarea" || ((field.kind === "text" || field.kind === "combobox") && !short)) return { type: "question" };
-  return { type: "unknown" };
+  return null;
 }
 
 // ─── Choosing options ────────────────────────────────────────────────────────
@@ -340,40 +526,81 @@ const LEVEL_SYNONYMS: Record<string, string[]> = {
 };
 
 /**
- * The option that says `candidates` (best first): the same words, else one
- * that starts with them, else the shortest that holds them as whole words.
- * Null when none does: Dossier then leaves the choice to the user.
+ * The option that says `candidates` (best first): the same words, else the
+ * shortest that starts with them, else the shortest that holds them as whole
+ * words. Null when none does: Dossier then leaves the choice to the user.
  */
 export function matchOption(options: readonly string[], candidates: readonly string[]): string | null {
-  const normalized = options.map(normalize);
+  const read = options.map((option, index) => ({ option: normalize(option), index }));
   const wanted = candidates.map(normalize).filter(Boolean);
+  const shortest = (is: (option: string) => boolean): string | null => {
+    const found = read.filter(({ option }) => is(option)).sort((a, b) => a.option.length - b.option.length);
+    return found.length > 0 ? options[found[0].index] : null;
+  };
   for (const candidate of wanted) {
-    const index = normalized.indexOf(candidate);
-    if (index >= 0) return options[index];
+    const option = shortest((text) => text === candidate);
+    if (option !== null) return option;
   }
   for (const candidate of wanted) {
-    const index = normalized.findIndex((option) => option.startsWith(`${candidate} `));
-    if (index >= 0) return options[index];
+    const option = shortest((text) => text.startsWith(`${candidate} `));
+    if (option !== null) return option;
   }
   for (const candidate of wanted) {
-    if (candidate.length < 3) continue;
-    const holding = normalized
-      .map((option, index) => ({ option, index }))
-      .filter(({ option }) => ` ${option} `.includes(` ${candidate} `))
-      .sort((a, b) => a.option.length - b.option.length);
-    if (holding.length > 0) return options[holding[0].index];
+    const option = candidate.length < 3 ? null : shortest((text) => ` ${text} `.includes(` ${candidate} `));
+    if (option !== null) return option;
   }
   return null;
 }
 
-/** The option for yes or no; null when the options aren't a plain yes and no. */
+/** The only item `is` holds for; null when none or several do. */
+function only<T>(items: readonly T[], is: (item: T) => boolean): T | null {
+  const found = items.filter(is);
+  return found.length === 1 ? found[0] : null;
+}
+
+/** The option for yes or no; null when the options aren't a plain yes and no, or say it in more than one way ("Yes, with a visa", "Yes, without one"). */
 export function yesNoOption(options: readonly string[], yes: boolean): string | null {
-  return matchOption(options, yes ? YES : NO);
+  const words = yes ? YES : NO;
+  const same = words.map((word) => options.find((option) => normalize(option) === word)).find((option) => option !== undefined);
+  return same ?? only(options, (option) => words.some((word) => normalize(option).startsWith(`${word} `)));
 }
 
 /** The options for a language's level, from the stored level (NATIVE, C1…). */
 export function levelOption(options: readonly string[], level: string): string | null {
   return matchOption(options, LEVEL_SYNONYMS[level] ?? []);
+}
+
+/** The years an option covers, "3-5 years" or "Más de 10", both ends in it; null when it isn't about a number. */
+function yearsCovered(option: string): [number, number] | null {
+  const text = option.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+  const range = /(\d+)\s*(?:-|\u2013|\u2014|to|and|a|y|hasta)\s*(\d+)/.exec(text);
+  if (range) return [Number(range[1]), Number(range[2])];
+  const numbers = text.match(/\d+/g);
+  if (!numbers) return /^\W*(none|no|ninguna?o?|sin experiencia|no experience)\b/.test(text) ? [0, 0] : null;
+  if (numbers.length > 1) return null;
+  const years = Number(numbers[0]);
+  if (/\b(less than|under|fewer than|menos de)\b|</.test(text)) return [0, years - 1];
+  if (/\b(up to|hasta)\b/.test(text)) return [0, years];
+  if (/\b(more than|over|mas de)\b|>/.test(text)) return [years + 1, Infinity];
+  if (/\+|\b(or more|and above|at least|o mas|y mas|al menos|minimo)\b/.test(text)) return [years, Infinity];
+  return [years, years];
+}
+
+/** The one option a number of years falls in; null when it's none or on the edge of two. */
+export function yearsOption(options: readonly string[], years: number): string | null {
+  return only(options, (option) => {
+    const covered = yearsCovered(option);
+    return covered !== null && years >= covered[0] && years <= covered[1];
+  });
+}
+
+/** A phone's country code in a list: the one of the user's own country when several share it ("+1", "+44"). */
+function phoneCodeOption(options: readonly string[], code: string, country: string): string | null {
+  const digits = code.replace(/\D/g, "");
+  const holding = options.filter((option) => ` ${normalize(option).replace(/\+/g, " ")} `.replace(/\s+/g, " ").includes(` ${digits} `));
+  if (holding.length === 1) return holding[0];
+  const names = countryNames(country);
+  return holding.length > 1 ? matchOption(holding, names) : matchOption(options, names);
 }
 
 const COUNTRY_LOCALES = ["en", "es", "de", "fr", "pt", "it", "nl", "ca"];
@@ -405,6 +632,52 @@ export function countryNames(country: string): string[] {
     }
   }
   return regionNames.get(normalize(country)) ?? [country];
+}
+
+/** A place's parts: "Valencia, Comunidad Valenciana, Spain". */
+const placeParts = (text: string) => text.split(",").map(normalize).filter(Boolean);
+
+/** The one suggestion for "Valencia, Spain": the same town first, and the same country in it. */
+function placeOption(options: readonly string[], place: string): string | null {
+  const [town, ...rest] = placeParts(place);
+  if (!town || rest.length === 0) return null;
+  const countries = countryNames(rest[rest.length - 1]).map(normalize);
+  return only(options, (option) => {
+    const parts = placeParts(option);
+    return parts[0] === town && parts.slice(1).some((part) => countries.includes(part));
+  });
+}
+
+/**
+ * The option of a list on the page that says `value`, where nobody looks
+ * before it's clicked: the same words, or the only one that can mean them
+ * (`sure` false: for the user to look at). Null whenever two could.
+ */
+export function pickOption(options: readonly string[], value: string): { option: string; sure: boolean } | null {
+  const read = normalizeExact(value);
+  if (!read) return null;
+  const same = options.find((option) => option === value) ?? options.find((option) => normalizeExact(option) === read);
+  if (same !== undefined) return { option: same, sure: true };
+
+  const loose = (option: string | null) => (option === null ? null : { option, sure: false });
+  for (const yes of [true, false]) {
+    if (!(yes ? YES : NO).includes(read)) continue;
+    const option = yesNoOption(options, yes);
+    return option === null ? null : { option, sure: normalize(option) === "yes" || normalize(option) === "no" || normalize(option) === "si" };
+  }
+  if (/^\+\d{1,4}$/.test(value.trim())) return loose(only(options, (option) => ` ${normalize(option)} `.includes(` ${value.trim()} `)));
+  const level = LEVEL_SYNONYMS[read.toUpperCase()];
+  if (level) return loose(matchOption(options, level));
+
+  // A country's name in another language is the same answer.
+  const names = countryNames(value).map(normalizeExact);
+  if (names.length > 1) {
+    const country = options.find((option) => names.includes(normalizeExact(option)));
+    if (country !== undefined) return { option: country, sure: true };
+    const starts = only(options, (option) => names.some((name) => normalizeExact(option).startsWith(`${name} `)));
+    if (starts !== null) return loose(starts);
+  }
+  return loose(placeOption(options, value) ?? only(options, (option) => read.length >= 3 && ` ${normalizeExact(option)} `.includes(` ${read} `)));
 }
 
 // ─── The plan ────────────────────────────────────────────────────────────────
@@ -512,13 +785,40 @@ function dateText(iso: string, lang: string): string {
 /** The digits of a number in text, for number inputs: "45.000 EUR" → "45000". */
 const digits = (text: string) => /\d[\d.,\s]*/.exec(text)?.[0].replace(/[.,\s]/g, "") ?? "";
 
-const isChoice = (kind: FieldKind) => kind === "select" || kind === "radio";
+/** Whether it's a list whose options the scan read: a dropdown of the site's own shows them only once it's opened. */
+const isChoice = (field: ScannedField) => field.kind === "select" || field.kind === "radio" || field.kind === "buttons" || (field.kind === "combobox" && field.options.length > 0);
+
+/** Words around a skill's name that don't change what it is. */
+const SKILL_WORDS = /\b(programming|programacion|development|desarrollo|language|lenguaje|framework|the|el|la)\b/g;
+const skillName = (text: string) => normalizeExact(text).replace(SKILL_WORDS, " ").replace(/\s+/g, " ").trim();
+
+/** The years the profile says for exactly that skill: "Python and Django" isn't Python's. */
+function yearsWith(subject: string, skills: Answers["skillYears"]): { name: string; years: number } | null {
+  const wanted = skillName(subject);
+  return (wanted && skills?.find((skill) => skillName(skill.name) === wanted)) || null;
+}
+
+/** A number of years in a field: always to check, since only the user knows how the employer counts them. */
+function yearsDraft(field: ScannedField, years: number, why: string): Draft {
+  if (isChoice(field)) {
+    const option = yearsOption(field.options, years);
+    return option ? { status: "review", why, value: option, source: "profile" } : empty(`None of the options is clearly yours: your profile says ${years}.`);
+  }
+  return TEXT_KINDS.includes(field.kind) && field.kind !== "date" ? { status: "review", why, value: String(years), source: "profile" } : empty();
+}
 
 type Draft = Pick<PlannedField, "status" | "why" | "value" | "values" | "source">;
 
 const EMPTY_WHY = "Dossier doesn't know this. Fill it in on the page.";
 const empty = (why = EMPTY_WHY): Draft => ({ status: "empty", why, value: "", source: null });
 const skip = (why: string): Draft => ({ status: "skip", why, value: "", source: null });
+
+/** The saved yes or no as the question puts it: "Can you work here without a visa?" is yes for whoever needs none and may work. */
+function yesOrNo(key: YesNoKey, negated: boolean, { yesNo }: Answers): boolean | undefined {
+  if (!negated) return yesNo[key];
+  if (yesNo.sponsorship === true || yesNo.workAuthorization === false) return false;
+  return yesNo.sponsorship === false ? true : undefined;
+}
 
 /** The answer for one field of a known kind. */
 function answerFor(field: ScannedField, classification: Classification, answers: Answers, lang: string, context: { splitPhone: boolean }): Draft {
@@ -527,14 +827,20 @@ function answerFor(field: ScannedField, classification: Classification, answers:
   if (classification.type === "eeo") {
     const saved = answers.eeo[classification.key];
     if (!saved) return skip("Left alone: save an answer in Form filler to have it filled.");
-    if (isChoice(field.kind)) {
+    if (isChoice(field)) {
       const option = matchOption(field.options, [saved]);
       return option ? { status: "review", why: "From the answer you saved.", value: option, source: "saved" } : empty(`None of the options matches your saved answer “${saved}”.`);
     }
     if (TEXT_KINDS.includes(field.kind)) return { status: "review", why: "From the answer you saved.", value: saved, source: "saved" };
     return skip("Left alone.");
   }
+  if (classification.type === "skillYears") {
+    const skill = yearsWith(classification.subject, answers.skillYears);
+    if (!skill) return empty(`Your profile doesn’t say how many years you have with ${classification.subject}.`);
+    return yearsDraft(field, skill.years, `The years your profile says for ${skill.name}: check them.`);
+  }
   if (classification.type !== "answer") return empty();
+  if (classification.open) return empty(answers.notes.workAuthorization ? `About your work permit: answer it yourself. ${answers.notes.workAuthorization}` : "About your work permit: answer it yourself.");
 
   const key = classification.key;
   const note = answers.notes[key];
@@ -542,6 +848,9 @@ function answerFor(field: ScannedField, classification: Classification, answers:
   const reviewed = answers.review.includes(key);
   const found = (value: string, source: "profile" | "saved" = "profile"): Draft =>
     reviewed ? { status: "review", why: why("Check it."), value, source } : { status: "fill", why: "", value, source };
+  /** A list's option: the answer itself, or the closest there is, to check. */
+  const chosenOption = (option: string, candidates: readonly string[], source: "profile" | "saved" = "profile"): Draft =>
+    candidates.some((candidate) => normalizeExact(candidate) === normalizeExact(option)) ? found(option, source) : { status: "review", why: why("The closest of the options: check it."), value: option, source };
 
   if (key === "resumeFile" || key === "coverLetterFile") {
     const has = key === "resumeFile" ? answers.files.resume : answers.files.coverLetter;
@@ -551,27 +860,32 @@ function answerFor(field: ScannedField, classification: Classification, answers:
   if (key === "languageLevel") {
     const language = classification.language && answers.languages.find((known) => languageIn(known.name) === classification.language);
     if (!language) return empty("That language isn't in your profile.");
-    if (isChoice(field.kind)) {
+    if (isChoice(field)) {
       const option = levelOption(field.options, language.level);
       return option ? { status: "review", why: "Check the level.", value: option, source: "profile" } : empty("None of the options matches your level.");
     }
+    // The list of a dropdown is read on the page, which knows a level by its code.
+    if (field.kind === "combobox") return { status: "review", why: "Check the level.", value: language.level === "NATIVE" ? "Native" : language.level, source: "profile" };
     return TEXT_KINDS.includes(field.kind) ? { status: "review", why: "Check the level.", value: answers.text.languages?.split(", ").find((entry) => languageIn(entry) === classification.language) ?? "", source: "profile" } : empty();
   }
 
   if ((YES_NO_KEYS as readonly string[]).includes(key)) {
-    const yes = answers.yesNo[key as YesNoKey];
+    const yes = yesOrNo(key as YesNoKey, classification.negated === true, answers);
     if (yes === undefined) return empty(why(key === "sponsorship" || key === "workAuthorization" ? "Save your answer in Form filler, or choose it on the page." : EMPTY_WHY));
     // Work permits depend on the job's country: the user saved one answer for all, so they check it each time.
     const perCountry = key === "sponsorship" || key === "workAuthorization";
     const source = perCountry ? "saved" : "profile";
-    const chosen = (value: string): Draft => (perCountry ? { status: "review", why: why("Check it holds for this job's country."), value, source } : found(value, source));
+    const there = key === "relocate" && RELOCATE_WHERE.test(normalize(field.label));
+    const chosen = (value: string): Draft => (there ? { status: "review", why: why("Check it holds for that place."), value, source } : perCountry ? { status: "review", why: why("Check it holds for this job's country."), value, source } : found(value, source));
     if (field.kind === "checkbox") return chosen(String(yes));
-    if (isChoice(field.kind)) {
-      const option = yesNoOption(field.options, yes);
+    if (isChoice(field)) {
+      const licence = key === "drivingLicence" && yes ? answers.text.drivingLicence : undefined;
+      const option = yesNoOption(field.options, yes) ?? (licence ? (field.options.find((entry) => normalize(entry) === normalize(licence)) ?? null) : null);
       return option ? chosen(option) : empty(why("The options aren't a plain yes or no."));
     }
     if (TEXT_KINDS.includes(field.kind)) {
-      // A licence's type ("B") says more than "Yes".
+      // A licence's type ("B") says more than "Yes", and it's all that answers "What licence do you have?".
+      if (key === "drivingLicence" && !answers.text.drivingLicence && OPEN_QUESTION.test(normalize(field.label))) return empty();
       return chosen(key === "drivingLicence" && answers.text.drivingLicence ? answers.text.drivingLicence : yesNoText(yes, lang));
     }
     return empty();
@@ -582,14 +896,21 @@ function answerFor(field: ScannedField, classification: Classification, answers:
     return values.length > 0 ? { status: "review", why: "Check the languages.", value: values.join(", "), values, source: "profile" } : empty();
   }
 
+  if (key === "yearsExperience") {
+    // All paid work, whatever it was, so it's never sure. What the user asked the profile to count answers "relevant" years.
+    const total = answers.text.yearsExperience;
+    if (RELEVANT.test(normalize(field.label))) return typeof answers.relevantYears === "number" ? yearsDraft(field, answers.relevantYears, why("Years of the work your profile looks for: check them.")) : empty(total ? `Your profile says ${total} years of work in all, not how many are like this job.` : EMPTY_WHY);
+    return total ? yearsDraft(field, Number(total), why("All your paid work, whatever it was: check it.")) : empty();
+  }
+
   let text = answers.text[key === "phone" && context.splitPhone ? "phoneNational" : (key as TextKey)] ?? "";
   if (key === "startDate" && !text) text = answers.text.noticePeriod ?? "";
   if (!text) return empty(why(EMPTY_WHY));
 
-  if (isChoice(field.kind)) {
-    const candidates = key === "country" ? countryNames(text) : key === "phoneCountryCode" ? [text, text.replace("+", ""), ...countryNames(answers.text.country ?? "")] : [text];
-    const option = matchOption(field.options, candidates);
-    return option ? found(option, key === "howDidYouHear" ? "saved" : "profile") : empty(`None of the options matches “${text}”.`);
+  if (isChoice(field)) {
+    const candidates = key === "country" ? countryNames(text) : [text];
+    const option = key === "phoneCountryCode" ? phoneCodeOption(field.options, text, answers.text.country ?? "") : matchOption(field.options, candidates);
+    return option ? chosenOption(option, candidates, key === "howDidYouHear" ? "saved" : "profile") : empty(`None of the options matches “${text}”.`);
   }
   if (field.kind === "checkbox" || field.kind === "checkboxes" || field.kind === "file") return empty();
   if (field.kind === "number") {
@@ -604,10 +925,33 @@ function answerFor(field: ScannedField, classification: Classification, answers:
     const value = dateText(text, lang);
     return { status: "review", why: "Check the date's format.", value, source: "profile" };
   }
-  if (field.kind === "combobox") return { status: "review", why: "Pick the matching suggestion on the page.", value: text, source: "profile" };
+  // A list of places needs the country to tell one town from another.
+  if (field.kind === "combobox") return { status: "review", why: why("Dossier picks it in the page’s list: check it."), value: key === "city" ? answers.text.location || text : text, source: "profile" };
   if (field.maxLength && text.length > field.maxLength) return { status: "review", why: `Cut to the field's ${field.maxLength} characters.`, value: text.slice(0, field.maxLength), source: "profile" };
   return found(text, key === "howDidYouHear" ? "saved" : "profile");
 }
+
+const AUTOFILL_WHY = "The page reads a resume here to fill itself in, which Dossier does instead.";
+
+/**
+ * File fields that aren't the resume's after all: the one the page fills
+ * itself from, and a plain "Attachment" beside others.
+ */
+function fileOf(field: ScannedField, files: readonly ScannedField[]): Classification {
+  const found = classifyField(field);
+  if (found.type !== "answer" || found.key !== "resumeFile" || RESUME_WORDS.test(fileWords(field))) return found;
+  const others = files.filter((other) => other !== field && !isAutofillFile(other));
+  if (others.some((other) => RESUME_WORDS.test(fileWords(other)))) return { type: "unknown" };
+  if (field.required && !others.some((other) => other.required)) return found;
+  const another = others.some((other) => {
+    const its = classifyField(other);
+    return its.type === "answer" && its.key === "resumeFile";
+  });
+  return another || ANY_FILE.test(normalize(field.label)) ? { type: "unknown" } : found;
+}
+
+/** Text boxes and lists an AI draft can answer. */
+const DRAFTABLE_KINDS: readonly FieldKind[] = ["text", "textarea", "number", "select", "radio", "buttons", "combobox"];
 
 /**
  * What to do with each field: the answer, and whether it's for the user to
@@ -615,7 +959,8 @@ function answerFor(field: ScannedField, classification: Classification, answers:
  * alone; the user can still give it one in the window.
  */
 export function planFill(fields: readonly ScannedField[], answers: Answers, lang = ""): PlannedField[] {
-  const classified = fields.map((field) => ({ field, classification: classifyField(field) }));
+  const files = fields.filter((field) => field.kind === "file");
+  const classified = fields.map((field) => ({ field, classification: field.kind === "file" ? fileOf(field, files) : classifyField(field) }));
   const keys = new Set(classified.flatMap(({ classification }) => (classification.type === "answer" ? [classification.key] : [])));
   // "Name" beside "Surname" is the first name, as Spanish forms have it.
   const nameIsFirst = keys.has("lastName") || keys.has("firstSurname");
@@ -630,7 +975,11 @@ export function planFill(fields: readonly ScannedField[], answers: Answers, lang
     if (classification.type === "question") {
       return { id: field.id, classification, status: "empty", why: "A question for you, or for an AI draft you check.", value: "", source: null, draftable };
     }
+    if (isAutofillFile(field) && !field.required) return { id: field.id, classification, ...skip(AUTOFILL_WHY), draftable: false };
     const draft = answerFor(field, classification, answers, lang, context);
-    return { id: field.id, classification, ...draft, draftable };
+    // Nothing is sure in a list nobody has seen open.
+    if (draft.status === "fill" && field.kind === "combobox" && !isChoice(field)) return { id: field.id, classification, ...draft, status: "review", why: "Dossier picks it in the page’s list: check it.", draftable };
+    const years = classification.type === "skillYears" && draft.status === "empty" && DRAFTABLE_KINDS.includes(field.kind);
+    return { id: field.id, classification, ...draft, draftable: draftable || years };
   });
 }

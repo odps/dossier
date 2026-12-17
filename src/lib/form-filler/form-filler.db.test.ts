@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AiError } from "@/lib/ai/errors";
 import { MockProvider } from "@/lib/ai/providers/mock";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
@@ -117,6 +118,24 @@ describe("what the /fill window loads", () => {
     expect(context.answers.files).toEqual({ resume: true, coverLetter: true });
   });
 
+  it("fills by itself only a form validated in the queue, on its own site as the browser says, and only once", async () => {
+    const page = { url: "https://jobs.lever.co/acme/0a1b2c3d-1111-2222-3333-444455556666/apply", title: "Acme - Platform Engineer" };
+    const load = async (origin: string, url = page.url) => loadFillContext({ key: await currentBookmarkletKey(), origin, page: { ...page, url }, profileId: null });
+    expect(await load("https://jobs.lever.co")).toMatchObject({ applicationId: "acme", approved: false, autoFill: "ask" });
+
+    await prisma().preparation.create({ data: { applicationId: "acme", stage: "ready", approvedAt: new Date() } });
+    expect(await load("https://jobs.lever.co")).toMatchObject({ applicationId: "acme", approved: true, autoFill: "auto" });
+    // The page saying it's the form is not enough: the message came from elsewhere.
+    expect(await load("https://evil.example")).toMatchObject({ autoFill: "ask" });
+    expect(await load("https://evil.example", "https://evil.example/acme/0a1b2c3d-1111-2222-3333-444455556666/apply")).toMatchObject({ autoFill: "ask" });
+
+    await prisma().preparation.update({ where: { applicationId: "acme" }, data: { filledAt: new Date() } });
+    expect(await load("https://jobs.lever.co")).toMatchObject({ autoFill: "ask" });
+    await prisma().preparation.update({ where: { applicationId: "acme" }, data: { filledAt: null } });
+    await prisma().application.update({ where: { id: "acme" }, data: { status: "SENT", sentAt: new Date() } });
+    expect(await load("https://jobs.lever.co")).toMatchObject({ autoFill: "ask" });
+  });
+
   it("uses the profile alone when asked, and doesn't trust a stale key", async () => {
     const context = await loadFillContext({ key: "old-key", origin: null, page: { url: "https://jobs.lever.co/acme/x/apply", title: "" }, applicationId: null, profileId: null });
     expect(context).toMatchObject({ linked: false, applicationId: null, profileId: TEST_PROFILE_ID });
@@ -137,26 +156,60 @@ describe("what the /fill window loads", () => {
 });
 
 describe("AI drafts for the form's questions", () => {
-  const run = (questions: { id: string; label: string }[], applicationId: string | null = null) =>
+  const run = (questions: { id: string; label: string; options?: string[] }[], applicationId: string | null = null, keep = false) =>
     formAnswersJob.run(
-      { applicationId, profileId: null, lang: "es-ES", questions: questions.map((question) => ({ ...question, description: "", maxLength: 40 })) },
+      { applicationId, profileId: null, lang: "es-ES", keep, questions: questions.map((question) => ({ options: [], ...question, description: "", maxLength: 40 })) },
       { id: "job", step: async () => {}, signal: new AbortController().signal },
     );
 
-  it("asks the Ask task each question, in the form's language, and keeps what it can't answer empty", async () => {
-    const mock = new MockProvider({ reply: (call) => (String(call.messages.at(-1)?.content).includes("salary") ? "NEED_INFO: your salary expectation" : "Porque construyo sistemas de pago y quiero hacerlo en Acme.") });
+  it("answers them together, in the form's language, and keeps what the profile can't answer empty", async () => {
+    const mock = new MockProvider({
+      reply: () => ({
+        answers: [
+          { id: "f1", value: "Porque construyo sistemas de pago y quiero hacerlo en Acme.", evidence: "Builds payment systems", missing: "" },
+          { id: "f2", value: "", evidence: "", missing: "Tu expectativa salarial." },
+        ],
+      }),
+    });
     provider.current = mock;
     const { answers } = await run([
       { id: "f1", label: "¿Por qué Acme?" },
-      { id: "f2", label: "What salary do you expect?" },
+      { id: "f2", label: "¿Cuántas personas has dirigido?" },
     ]);
     expect(answers).toEqual([
-      // Cut to the field's 40 characters.
-      { id: "f1", text: "Porque construyo sistemas de pago y quie", missing: "" },
-      { id: "f2", text: "", missing: "your salary expectation" },
+      // Cut to the field's 40 characters, at a word.
+      { id: "f1", text: "Porque construyo sistemas de pago y", missing: "" },
+      { id: "f2", text: "", missing: "Tu expectativa salarial." },
     ]);
-    expect(mock.calls).toHaveLength(2);
+    expect(mock.calls).toHaveLength(1);
     expect(mock.calls[0].system).toContain("Write everything in Spanish.");
-    expect(String(mock.calls[0].messages.at(-1)?.content)).toContain("«¿Por qué Acme?»");
+    expect(String(mock.calls[0].messages[0].content)).toContain("¿Por qué Acme?");
+  });
+
+  it("with `keep`, answers the whole form the page gave and keeps it with the application, never asking about it in the queue", async () => {
+    await prisma().application.create({ data: { id: "acme", profileId: TEST_PROFILE_ID, company: "Acme", role: "Engineer" } });
+    const field = (id: string, label: string, name: string, required = true) => ({ id, kind: id === "f0" ? "text" : "textarea", label, name, htmlId: name, placeholder: "", autocomplete: "", description: "", section: "", options: [], required, multiple: false, hasValue: false, maxLength: null, accept: "" });
+    await prisma().preparation.create({ data: { applicationId: "acme", formSource: "BROWSER", formFields: [field("f0", "Email", "email"), field("f1", "¿Por qué Acme?", "why"), field("f2", "¿Algo más?", "more")] } });
+    provider.current = new MockProvider({ reply: () => ({ answers: [{ id: "f1", value: "Porque hago pagos.", evidence: "Builds payment systems", missing: "" }, { id: "f2", value: "", evidence: "", missing: "Nada." }] }) });
+    const { answers } = await run([{ id: "f1", label: "¿Por qué Acme?" }], "acme", true);
+    expect(answers).toEqual([{ id: "f1", text: "Porque hago pagos.", missing: "" }]);
+    const row = await prisma().preparation.findUniqueOrThrow({ where: { applicationId: "acme" } });
+    expect(row.answersEnc).toMatch(/^v1\./);
+    expect(row.stage).toBe("needs-you");
+    expect(await prisma().question.count()).toBe(0);
+  });
+
+  it("with `keep`, says where the application stands even when the AI fails, never leaving it next in line with no job", async () => {
+    await prisma().application.create({ data: { id: "acme", profileId: TEST_PROFILE_ID, company: "Acme", role: "Engineer" } });
+    const why = { id: "f1", kind: "textarea", label: "¿Por qué Acme?", name: "why", htmlId: "why", placeholder: "", autocomplete: "", description: "", section: "", options: [], required: true, multiple: false, hasValue: false, maxLength: null, accept: "" };
+    // As keepFormFields() leaves it before the job.
+    await prisma().preparation.create({ data: { applicationId: "acme", formSource: "BROWSER", formFields: [why] } });
+    provider.current = new MockProvider({
+      reply: () => {
+        throw AiError.of("provider");
+      },
+    });
+    await expect(run([{ id: "f1", label: "¿Por qué Acme?" }], "acme", true)).rejects.toBeInstanceOf(AiError);
+    expect(await prisma().preparation.findUniqueOrThrow({ where: { applicationId: "acme" } })).toMatchObject({ stage: "needs-you" });
   });
 });

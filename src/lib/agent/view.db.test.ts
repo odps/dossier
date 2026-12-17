@@ -126,6 +126,23 @@ describe("the Agent screen's data (E16-6)", () => {
     expect(await countAgentQueue()).toBe(1);
   });
 
+  it("offers neither a closed posting nor one with poor odds, saying why, and orders by the odds (Xperia fork)", async () => {
+    const full = { covered: 3, requirements: 3 };
+    await candidate("fair", 90, { ...full, odds: 6 });
+    await candidate("best", 70, { ...full, covered: 2, odds: 8 });
+    await candidate("poor", 95, { ...full, odds: 3 });
+    const gone = await candidate("gone", 95, { ...full, odds: 9 });
+    await prisma().posting.create({ data: { source: gone.source, externalId: gone.externalId, openState: "closed" } });
+    const view = await loadAgentView(now);
+    expect(view.finds.map((entry) => [entry.title, entry.odds])).toEqual([["Posting best", 8], ["Posting fair", 6]]);
+    expect(view.skipped.map((entry) => [entry.title, entry.why, entry.closed])).toEqual(
+      expect.arrayContaining([
+        ["Posting poor", "Odds 3/10: under your minimum (5)", false],
+        ["Posting gone", "No longer open on the employer's site", true],
+      ]),
+    );
+  });
+
   it("says what's missing, and when the day's runs are used up", async () => {
     await prisma().agentSearch.deleteMany();
     await saveSettings({

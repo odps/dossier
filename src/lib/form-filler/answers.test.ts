@@ -37,6 +37,10 @@ const sources = (overrides: Partial<AnswerSources> = {}): AnswerSources => ({
       { id: "l1", name: "Spanish", level: "NATIVE" },
       { id: "l2", name: "English", level: "C1" },
     ],
+    skills: [
+      { id: "s1", name: "Python", group: "", level: null, years: 3 },
+      { id: "s2", name: "Docker", group: "", level: "ADVANCED", years: null },
+    ],
   },
   extras: NO_EXTRAS,
   saved: NO_SAVED_ANSWERS,
@@ -103,6 +107,28 @@ describe("the answers", () => {
     expect(answers.eeo).toEqual({ gender: "Prefer not to say" });
     expect(answers.files).toEqual({ resume: true, coverLetter: false });
     expect(answers.notes.workAuthorization).toContain("EU citizen");
+  });
+
+  it("gives years with a skill only where the profile says them", () => {
+    expect(buildAnswers(sources()).skillYears).toEqual([{ name: "Python", years: 3 }]);
+  });
+
+  it("tells the work that counts for this profile's jobs from all of it", () => {
+    const support = { id: "e0", role: "Phone Support Agent", company: "Example Telecom", location: "", descriptor: "", volunteering: false, bullets: "", skillIds: [], startYear: 2012, startMonth: 1, endYear: 2016, endMonth: 12, current: false };
+    const { profile } = sources();
+    const both = { ...profile, experience: [...profile.experience, support] };
+
+    // Nothing says which roles count.
+    expect(buildAnswers(sources({ profile: both }))).toMatchObject({ text: { yearsExperience: "13" }, relevantYears: null, notes: {} });
+    // The user said which.
+    const chosen = buildAnswers(sources({ profile: both, relevantRoles: ["e1"] }));
+    expect(chosen.relevantYears).toBe(8);
+    expect(chosen.notes.yearsExperience).toBe("In the work this profile looks for: 8 years.");
+    // Told by the titles of the jobs it looks for.
+    const guessed = buildAnswers(sources({ profile: { ...both, preferences: { ...EMPTY_PREFERENCES, targetRoles: ["Backend Engineer"] } } }));
+    expect(guessed.relevantYears).toBe(8);
+    expect(guessed.notes.yearsExperience).toContain("going by your job titles");
+    expect(buildAnswers(sources({ profile: both, relevantRoles: [] }))).toMatchObject({ relevantYears: 0, notes: { yearsExperience: "In the work this profile looks for: 0 months." } });
   });
 
   it("reads a licence field that says there's none as no", () => {

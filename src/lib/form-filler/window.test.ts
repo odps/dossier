@@ -8,7 +8,7 @@ import { BOOKMARKLET_CODE } from "./bookmarklet-code.generated";
 import { ANSWERS } from "./forms.test-data";
 import { planFill } from "./match";
 import { fillNote, HOST } from "./note";
-import { originHost, pageOrigin } from "./origin";
+import { forbiddenFillHost, originHost, pageOrigin } from "./origin";
 import { BOOKMARKLET_BUILD, PROTOCOL, PROTOCOL_VERSION, type ScannedField } from "./types";
 import { buildFill, fileNameFrom, readPageMessage, rowValue } from "./window";
 
@@ -45,6 +45,14 @@ describe("the site a window talks to", () => {
     expect(pageOrigin("*")).toBeNull();
     expect(pageOrigin(null)).toBeNull();
     expect(originHost("https://jobs.lever.co")).toBe("jobs.lever.co");
+  });
+});
+
+describe("sites it never fills", () => {
+  it("are LinkedIn, Indeed, InfoJobs and Glassdoor, in every country and subdomain", () => {
+    for (const host of ["linkedin.com", "www.linkedin.com", "es.linkedin.com", "indeed.com", "es.indeed.com", "smartapply.indeed.com", "indeed.co.uk", "www.infojobs.net", "infojobs.it", "glassdoor.com", "www.glassdoor.co.uk", "WWW.LINKEDIN.COM", "www.linkedin.com:443", "www.linkedin.com."])
+      expect(forbiddenFillHost(host), host).toBe(true);
+    for (const host of ["boards.greenhouse.io", "jobs.lever.co", "linkedin.example.com", "notindeed.com", "indeedjobs.com", "glassdoor-careers.example", "careers.infojobs-group.example", "localhost:3000"]) expect(forbiddenFillHost(host), host).toBe(false);
   });
 });
 
@@ -153,8 +161,16 @@ describe("the bookmarklet", () => {
   }, 30_000);
 
   it("stays a reasonable size, and ASCII", () => {
-    expect(BOOKMARKLET_CODE.length).toBeLessThan(24_000);
+    // Browsers keep bookmarks of 64 KB, as written in them.
+    expect(BOOKMARKLET_CODE.length).toBeLessThan(36_000);
+    expect(bookmarkletHref("https://dossier.example:8443", "k").length).toBeLessThan(60_000);
     expect(/^[\x20-\x7e]*$/.test(BOOKMARKLET_CODE)).toBe(true);
+  });
+
+  it("has nothing in it that sends a form", () => {
+    // A form's submit() appears only to be held while it fills (fill.ts, withSubmitGuard).
+    expect(BOOKMARKLET_CODE).not.toMatch(/submit\(|requestSubmit|\.submit\b(?!=)/);
+    expect(BOOKMARKLET_CODE).not.toMatch(/["']Enter["']|keyCode:13|\bkey:"Enter"/);
   });
 
   it("is a javascript: link with the address and key, escaped so the browser decodes it back", () => {

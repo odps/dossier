@@ -137,7 +137,7 @@ function FieldRow({
     );
   } else if (locked) {
     editor = null;
-  } else if (field.kind === "select" || field.kind === "radio") {
+  } else if (field.kind === "select" || field.kind === "radio" || field.kind === "buttons" || (field.kind === "combobox" && field.options.length > 0)) {
     editor = (
       <SelectControl id={controlId} compact className="h-8 w-full rounded-control border border-line-input bg-input text-control" value={shown} onChange={(event) => set(event.target.value)}>
         <option value="">Leave it empty</option>

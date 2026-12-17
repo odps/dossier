@@ -3,7 +3,9 @@ import type { Breakdown } from "@/lib/scoring/factors";
 // Coverage for postings (E32-2, U1, decided 16 and 17 November 2026): how
 // many of a posting's requirements the profile covers, from its score's
 // breakdown. It's what rings show, lists sort by and cut-offs ask for; the
-// 0–100 score no longer decides anything for postings.
+// 0–100 score no longer decides anything for postings. (Xperia fork) Where a
+// posting has odds (scoring/options.ts), lists sort by them first and the
+// words come from them.
 
 /** Requirements covered (partly covered ones too, as How you match counts them), in all, and must-haves not covered at all. */
 export type Coverage = { hit: number; total: number; mustMissing: number };
@@ -26,9 +28,11 @@ const share = ({ hit, total }: Coverage) => (total > 0 ? hit / total : -1);
 /**
  * "Best fit": the larger share covered first; at the same share, fewer
  * missing must-haves, then the most recently found (decided 17 November).
+ * (Xperia fork) The better odds go before all of that, and a posting with
+ * odds before one without.
  */
 export function byBestFit<T extends { coverage: Coverage; at: number; odds?: number | null }>(a: T, b: T): number {
-  return share(b.coverage) - share(a.coverage) || a.coverage.mustMissing - b.coverage.mustMissing || b.at - a.at;
+  return (b.odds ?? 0) - (a.odds ?? 0) || share(b.coverage) - share(a.coverage) || a.coverage.mustMissing - b.coverage.mustMissing || b.at - a.at;
 }
 
 /** The better of two coverages, as Best fit orders them. */
@@ -58,8 +62,8 @@ export const coversLine = (covers: Covers): string | null =>
   covers === "any" ? null : covers === "all" ? "covers every requirement" : `covers at least ${covers === "half" ? "half" : "two thirds"} of the requirements`;
 
 /** Words for a coverage, as the application's Fit column says them: "Strong fit"; (Xperia fork) from the odds, when there are any. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F1): words from the odds.
 export function fitWords({ hit, total, mustMissing }: Coverage, odds?: number | null): string {
+  if (odds) return odds >= 8 ? "Strong fit" : odds >= 6 ? "Good fit" : odds >= 4 ? "Partial fit" : "Long shot";
   if (total === 0) return "No requirements to check";
   const share = hit / total;
   if (share >= 0.7 && mustMissing === 0) return "Strong fit";

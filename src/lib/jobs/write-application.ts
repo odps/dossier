@@ -16,7 +16,8 @@ import { saveVersion } from "@/lib/document-versions";
 import { newFrame, withFrame } from "@/lib/letter-frame";
 import { emit } from "@/lib/notifications/notify";
 import { prisma } from "@/lib/prisma";
-import { loadFactTexts, loadProfile } from "@/lib/profile-data";
+import { startPreparingAfter } from "@/lib/preparation/job";
+import { GAP_FACT_PREFIX, loadFactTexts, loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings } from "@/lib/profiles";
 import { withoutSectionsOff } from "@/lib/resume-sections";
 import { DOCUMENTS_TO_WRITE } from "@/lib/settings";
@@ -142,13 +143,16 @@ export const writeApplicationJob = defineJob({
       resume,
       letter,
       tone: application.tone,
-      note: facts[0] ?? "",
+      // What they don't have isn't a note of theirs (Xperia fork).
+      note: facts.find((fact) => !fact.startsWith(GAP_FACT_PREFIX)) ?? "",
       references: !settings.includeRefs ? "setting-off" : extracted.asksForReferences ? "included" : "not-asked",
       strict: settings.strict,
       showChanges: settings.showDiff,
     });
     if (resume.length > 0 || letter.length > 0) await prisma.chatMessage.create({ data: { applicationId, role: "AI", text: summaryText(summary) } });
     await emit("documents.written", { applicationId, title: application.role.trim() || application.title, company: application.company, resume: resume.length > 0, letter: letter.length > 0 });
+    // (Xperia fork) On to the review and the form, when Settings say so.
+    await startPreparingAfter(applicationId);
     return { applicationId };
   },
 });

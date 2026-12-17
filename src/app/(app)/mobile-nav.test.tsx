@@ -41,17 +41,18 @@ describe("MobileNav", () => {
 
   it("opens More with every other section, their badges, the theme and signing out", async () => {
     pathname = "/settings";
-    nav({ counts: { "/inbox": 2 } });
+    nav({ counts: { "/inbox": 2, "/queue": 3 } });
     const more = screen.getByRole("button", { name: /^More/ });
     // The bar says something is waiting under More, and the page is one of its sections.
-    expect(more).toHaveAccessibleName("More, 2 waiting");
+    expect(more).toHaveAccessibleName("More, 5 waiting");
     expect(more).toHaveAttribute("aria-current", "page");
 
     await userEvent.click(more);
     const sheet = screen.getByRole("dialog", { name: "More" });
     const links = within(sheet).getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/inbox", "/contacts", "/tools/form-filler", "/startups", "/agent", "/profile", "/resume", "/usage", "/settings"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/queue", "/inbox", "/contacts", "/tools/form-filler", "/startups", "/agent", "/profile", "/resume", "/usage", "/settings"]);
     expect(within(sheet).getByRole("link", { name: /^Inbox/ })).toHaveTextContent(/2\s*waiting/);
+    expect(within(sheet).getByRole("link", { name: /^Ready to validate/ })).toHaveTextContent(/3\s*waiting/);
     expect(within(sheet).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
     expect(within(sheet).getByRole("button", { name: /Jump to/ })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Sign out" })).toBeInTheDocument();

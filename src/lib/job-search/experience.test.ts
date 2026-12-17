@@ -33,6 +33,11 @@ describe("the experience level of a posting (public issue 59)", () => {
     expect(yearsAskedFor("3-5 years' experience with React; 10 years ago we started")).toBe(3);
     expect(yearsAskedFor("Mindestens 2 Jahre Berufserfahrung")).toBe(2);
     expect(yearsAskedFor("A 2-year warranty on every product. Founded 12 years ago.")).toBeNull();
+    // Xperia fork: the most it asks for, whatever the words, and only what it asks for.
+    expect(yearsAskedFor("- 5 años de experiencia en software\n- 2 años con Python")).toBe(5);
+    expect(yearsAskedFor("Entre 3 y 6 años de experiencia")).toBe(3);
+    expect(yearsAskedFor("- 5+ years in data engineering")).toBe(5);
+    expect(yearsAskedFor("Contamos con más de 10 años de experiencia. Valorable: 8 años de experiencia en banca.")).toBeNull();
     expect(experienceLevelOf(posting("Designer", "at least 1 year of experience"))).toBe("junior");
     expect(experienceLevelOf(posting("Designer", "3+ years of experience"))).toBe("mid");
     expect(experienceLevelOf(posting("Designer", "7 years experience required"))).toBe("senior");

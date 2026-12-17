@@ -7,6 +7,7 @@ vi.mock("@/lib/profiles", () => ({
   loadProfileSettings: async () => settings,
   listProfiles: async () => [{ id: "first", name: "My profile" }],
   profileNamed: async () => ({ id: "first", name: "My profile" }),
+  profileIdOr: async () => "first",
   levelsProblem: async () => null,
   loadProfileLevels: async () => ({ from: "mid", to: "senior" }),
   loadProfileWorkplace: async () => ({ workplace: (await import("@/lib/profile-workplace")).DEFAULT_WORKPLACE, seen: true }),
@@ -178,9 +179,11 @@ describe("the Claude connector at /api/mcp (#221)", () => {
       location: { fit: "fits", reason: "" },
     };
     const { text } = await tool("save_job_scores", { search_id: "s1", scores: [{ number: 1, ...answers }, { number: 9, ...answers }] });
-    expect(JSON.parse(text)).toMatchObject({ saved: [{ number: 1, covered: "1 of 2", fit: "Good fit" }], not_found: [9] });
+    expect(JSON.parse(text)).toMatchObject({ saved: [{ number: 1, covered: "1 of 2", fit: "Good fit", odds: "7/10" }], not_found: [9] });
     const { create } = db.postingScore.upsert.mock.calls.at(-1)![0];
     expect(create).toMatchObject({ externalId: "j1", scoredWith: "claude-chat" });
+    // (Xperia fork) With what the odds need, as any score has.
+    expect(create.breakdown).toMatchObject({ context: { seniority: "fits", location: "fits", thin: false, relevantMonths: null }, warnings: [] });
     expect(create.breakdown.requirements).toEqual([
       { text: "3+ years with Figma", mustHave: true, covered: true, evidence: "Designer at Acme", skill: "Figma" },
       { text: "Experience with design tokens", mustHave: false, covered: false, evidence: null, skill: null },

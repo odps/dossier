@@ -4,7 +4,7 @@ import { demoProfile } from "@/lib/demo-profile";
 
 import sample from "../../../prisma/seed/prototype-sample.json";
 
-import { askedTerms, checkFacts, factSources, guardSources, guardUnits, sourcesFor, unverifiedFacts, withContext } from "./fact-guard";
+import { askedTerms, checkFacts, factSources, guardSources, guardUnits, lostFacts, mentions, sourcesFor, unverifiedFacts, withContext } from "./fact-guard";
 
 const profile = demoProfile();
 const extracted = {
@@ -187,6 +187,77 @@ describe("the fact guard in Spanish", () => {
     expect(unverifiedFacts("Colegiado en el COIT.", sources)).toEqual(["COIT", "Colegiado"]);
     const accented = sourcesFor({ ...profile, facts: [{ id: "f1", text: "Trabajé con Gestión Ágil en Logística Norte." }] }, extracted, "", 11);
     expect(unverifiedFacts("Experta en gestion agil, en Logistica Norte.", accented)).toEqual([]);
+  });
+});
+
+describe("the facts that limit what's said (Xperia fork)", () => {
+  const today = new Date(2026, 8, 28);
+  const job = (extra: Partial<typeof profile.experience[number]> = {}) => ({ ...profile.experience[0], id: "j1", role: "Data analyst", company: "ODEC", location: "", descriptor: "", bullets: "Built reports with Python", startYear: 2022, startMonth: 9, endYear: null, endMonth: null, current: true, skillIds: [], ...extra });
+  /** Four years of paid work with Python, and these facts. */
+  const base = { ...profile, basics: { ...profile.basics, headline: "Data analyst", summary: "" }, languages: [], projects: [], education: [], certifications: [], publications: [], customSections: [], references: [] };
+  const withFacts = (facts: string[], skills: string[] = ["Python"], experience = [job()]) =>
+    guardSources({ ...base, experience, skills: skills.map((name) => ({ id: name, name, group: "" })), facts: facts.map((text, index) => ({ id: `f${index}`, text })) }, { ...extracted, requirements: [requirement("Kubernetes in production", "Kubernetes")] }, "Kubernetes in production", [], today);
+
+  it("doesn't take what the candidate says they lack as backing, however they say it", () => {
+    for (const fact of ["No Kubernetes experience", "I don't have this: Kubernetes", "Never say I know Kubernetes.", "Sin experiencia en Kubernetes"]) {
+      expect(checkFacts("Ran Kubernetes clusters.", withFacts([fact])), fact).toEqual({ unverified: ["Kubernetes"], unsupported: ["Kubernetes"] });
+      expect(checkFacts("I haven't run Kubernetes yet.", withFacts([fact])), fact).toEqual({ unverified: [], unsupported: [] });
+    }
+    // What's lacking for the application counts the same, whether or not the posting asks for it.
+    const told = guardSources({ ...base, experience: [job()], skills: [], facts: [] }, extracted, "", ["I don't have this: Terraform"], today);
+    expect(checkFacts("Deployed with Terraform.", told).unsupported).toEqual(["Terraform"]);
+  });
+
+  it("asks for a fact's nuance wherever the text leaves it out, and only there", () => {
+    const sources = withFacts(["FastAPI: only in a proof of concept, not in a job."], ["Python", "FastAPI"]);
+    expect(checkFacts("Built services with FastAPI at ODEC.", sources)).toEqual({ unverified: [], unsupported: [], qualified: ["FastAPI"] });
+    expect(checkFacts("Built a proof of concept with FastAPI.", sources)).toEqual({ unverified: [], unsupported: [] });
+    expect(checkFacts("I built a chatbot on my own. It runs on FastAPI.", sources)).not.toHaveProperty("qualified");
+    expect(checkFacts("Built reports with Python.", sources)).not.toHaveProperty("qualified");
+    // A project's part says it by itself; a role's doesn't.
+    const [role, project] = guardUnits([{ id: "experience:j1", label: "ODEC role", text: "Built services with FastAPI" }, { id: "project:p1", label: "Chatbot project", text: "Built its API with FastAPI" }], sources);
+    expect(role.unverified).toEqual(["FastAPI"]);
+    expect(role).not.toHaveProperty("unsupported");
+    expect(project).not.toHaveProperty("unverified");
+  });
+
+  it("limits a tool to its personal project only when no job shows it", () => {
+    const fact = "Built a home dashboard as a personal project with Jenkins and Python.";
+    expect(checkFacts("Automated the builds with Jenkins.", withFacts([fact])).qualified).toEqual(["Jenkins"]);
+    expect(checkFacts("Automated reports with Python.", withFacts([fact]))).not.toHaveProperty("qualified");
+  });
+
+  it("leaves what the profile shows alone when a fact only lacks part of it, unless it's not to be named", () => {
+    const sources = withFacts(["I don't have production experience with Python."]);
+    expect(checkFacts("Built reports with Python.", sources)).toEqual({ unverified: [], unsupported: [] });
+    expect(checkFacts("Built reports with Python.", withFacts(["Don't mention Python."])).unsupported).toEqual(["Python"]);
+    // An employer's name is never what a limit is about.
+    expect(checkFacts("Analyst at ODEC.", withFacts(["Don't mention why I left ODEC."]))).toEqual({ unverified: [], unsupported: [] });
+  });
+
+  it("backs years of work in general with the profile's, never years of something", () => {
+    const sources = withFacts([]);
+    expect(sources.years).toBe(4);
+    expect(checkFacts("Four years of experience in data.", sources).unverified).toEqual([]);
+    expect(checkFacts("4 years of work, the last at ODEC.", sources).unverified).toEqual([]);
+    expect(checkFacts("4 years of AI experience.", sources).unverified).toEqual(["AI", "4"]);
+    expect(checkFacts("4 years of Python.", sources).unverified).toEqual(["4"]);
+    expect(checkFacts("4 años con Kubernetes.", sources).unverified).toEqual(["4", "Kubernetes"]);
+    expect(checkFacts("Led 4 teams.", sources).unverified).toEqual(["4"]);
+  });
+
+  it("tells what a new version of a text no longer says", () => {
+    const sources = withFacts([], ["Python", "SQL"]);
+    expect(lostFacts("Cut costs by 30% at ODEC with Python and Airflow.", "At ODEC I cut costs 30% using python and Airflow.", sources)).toEqual([]);
+    expect(lostFacts("Cut costs by 30% at ODEC with Python and Airflow.", "Cut costs with SQL.", sources)).toEqual(["ODEC", "Python", "Airflow", "30%"]);
+    expect(lostFacts("Ran kubernetes for two teams.", "Ran two teams.", sources)).toEqual(["Kubernetes"]);
+    expect(lostFacts("Certified analyst.", "Analyst.", sources)).toEqual(["Certified"]);
+  });
+
+  it("finds a name whatever its case or short form", () => {
+    expect(mentions("Worked with k8s", "Kubernetes")).toBe(true);
+    expect(mentions("It goes well", "Go")).toBe(false);
+    expect(mentions("Deployed on GCP", "Google Cloud Platform")).toBe(true);
   });
 });
 

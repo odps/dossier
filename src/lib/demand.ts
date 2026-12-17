@@ -5,12 +5,15 @@ import { breakdownOf } from "@/lib/fit";
 import { prisma } from "@/lib/prisma";
 import { inBatches } from "@/lib/query-batches";
 import { firstProfileId, loadProfileSettings } from "@/lib/profiles";
+import { oddsOf } from "@/lib/scoring/options";
 
 import { countDemand, skillKey, type Ask, type Demand, type DemandSource } from "./demand-count";
 
 /** How far back "What employers ask for" looks (E33-3). */
 const DEMAND_DAYS = 90;
 const DAY = 86_400_000;
+/** (Xperia fork) The odds (1 to 10) from which a posting nobody saved still says what the jobs in reach ask for. */
+const FAIR_ODDS = 4;
 
 /** What employers ask for, the skills this profile said it doesn't have (E33-3), and "Not here" on its roles' gap prompts (E33-4). */
 export type DemandData = Demand & { hidden: string[]; notHere: string[] };
@@ -24,11 +27,10 @@ export type DemandData = Demand & { hidden: string[]; notHere: string[] };
  * Hidden: "I don't have this" here, or on one of its applications' gaps.
  * (Xperia fork) `scoredToo` also counts postings with fair odds nobody saved.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F4): scoredToo.
-export async function loadDemand(profileId: string, now = new Date(), options: { scoredToo?: boolean } = {}): Promise<DemandData> {
+export async function loadDemand(profileId: string, now = new Date(), { scoredToo = false }: { scoredToo?: boolean } = {}): Promise<DemandData> {
   const since = new Date(now.getTime() - DEMAND_DAYS * DAY);
   const first = (await firstProfileId()) === profileId;
-  const [postings, applications, settings] = await Promise.all([
+  const [kept, applications, settings] = await Promise.all([
     prisma.posting.findMany({
       where: { OR: [{ savedAt: { not: null } }, { applicationId: { not: null } }] },
       select: { source: true, externalId: true, company: true, applicationId: true },
@@ -40,6 +42,7 @@ export async function loadDemand(profileId: string, now = new Date(), options: {
     }),
     loadProfileSettings(profileId),
   ]);
+  const postings = scoredToo ? [...kept, ...(await fairPostings(profileId, since, kept))] : kept;
   const scores =
     postings.length === 0
       ? []
@@ -89,4 +92,20 @@ export async function loadDemand(profileId: string, now = new Date(), options: {
 
   sources.sort((a, b) => b.at.getTime() - a.at.getTime());
   return { ...countDemand(sources), hidden: [...hidden], notHere: settings.gapsNotHere };
+}
+
+type Seen = { source: string; externalId: string; company: string; applicationId: string | null };
+
+/** (Xperia fork) The other postings scored for the profile since then with fair odds, each job once and none the user turned down. */
+async function fairPostings(profileId: string, since: Date, kept: readonly Seen[]): Promise<Seen[]> {
+  const known = new Set(kept.map((posting) => `${posting.source}:${posting.externalId}`));
+  const scores = await prisma.postingScore.findMany({ where: { profileId, updatedAt: { gte: since } }, select: { source: true, externalId: true, breakdown: true } });
+  const fair = scores.filter((score) => !known.has(`${score.source}:${score.externalId}`) && (oddsOf(breakdownOf(score.breakdown))?.score ?? 0) >= FAIR_ODDS);
+  if (fair.length === 0) return [];
+  return inBatches(fair, (batch) =>
+    prisma.posting.findMany({
+      where: { savedAt: null, applicationId: null, dismissedAt: null, removedAt: null, mergedIntoId: null, OR: batch.map(({ source, externalId }) => ({ source, externalId })) },
+      select: { source: true, externalId: true, company: true, applicationId: true },
+    }),
+  );
 }

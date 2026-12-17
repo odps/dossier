@@ -12,6 +12,9 @@ const freehire = builtInAdapter("FREEHIRE");
 const fetchPosting = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/posting-fetch", () => ({ fetchPosting }));
 
+/** Its first page of many: 50 at a time (Xperia fork). */
+const firstPage = { ...freehirePage, meta: { total: 120, limit: 50, offset: 0 } };
+
 const query = { ...EMPTY_QUERY, keywords: "product designer", place: "Hamburg", country: "de", radiusKm: 50 as const, postedWithin: "week" as const };
 
 afterEach(() => {
@@ -28,7 +31,7 @@ describe("FreeHire search", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       q: "product designer in Hamburg",
       description_format: "text",
-      limit: "20",
+      limit: "50",
       offset: "0",
       countries: "DE",
       posted_within_days: "7",
@@ -52,9 +55,9 @@ describe("FreeHire search", () => {
   });
 
   it("maps results to the shared shape, with full descriptions marked complete", async () => {
-    stubFetch(() => json(freehirePage));
+    stubFetch(() => json(firstPage));
     const page = await freehire.search(query, {}, null);
-    expect(page.next).toBe("offset:20");
+    expect(page.next).toBe("offset:50");
     expect(page.postings).toEqual([
       {
         source: "FREEHIRE",
@@ -95,9 +98,9 @@ describe("FreeHire search", () => {
   });
 
   it("stops at its first 10,000 results, past which it answers nothing", async () => {
-    stubFetch(() => json({ ...freehirePage, meta: { total: 50_000, limit: 20, offset: 9960 } }));
-    expect((await freehire.search(query, {}, "offset:9960")).next).toBe("offset:9980");
-    expect((await freehire.search(query, {}, "offset:9980")).next).toBeNull();
+    stubFetch(() => json({ ...freehirePage, meta: { total: 50_000, limit: 50, offset: 9900 } }));
+    expect((await freehire.search(query, {}, "offset:9900")).next).toBe("offset:9950");
+    expect((await freehire.search(query, {}, "offset:9950")).next).toBeNull();
   });
 
   it("writes a salary without a range as one amount", async () => {
@@ -122,16 +125,21 @@ describe("FreeHire search", () => {
 });
 
 describe("FreeHire details and test", () => {
-  it("reads the page of a posting that came without its text", async () => {
-    stubFetch(() => json(freehirePage));
-    const [posting] = (await freehire.search(query, {}, null)).postings;
-    const bare = { ...posting, description: "", complete: false };
-    fetchPosting.mockResolvedValueOnce({ ok: true, text: "The whole posting.", source: "page", url: posting.url });
-    expect(await freehire.details(bare, {})).toBe("The whole posting.");
-    expect(fetchPosting).toHaveBeenCalledWith(posting.url);
-    fetchPosting.mockResolvedValueOnce({ ok: false, error: "unreadable" });
+  it("asks its API for a posting that came without its text, and never opens a page for it (Xperia fork)", async () => {
+    const requests = stubFetch(() => json({ data: { public_slug: "senior-go-engineer-acme-1a2b", description: "<p>The whole posting.</p><ul><li>Go</li></ul>", closed_at: null } }));
+    const bare = { source: "FREEHIRE", externalId: "senior-go-engineer-acme-1a2b", title: "Senior Go Engineer", company: "Acme", place: "", remote: null, salary: "", postedAt: null, url: "https://freehire.me/api/v1/go/senior-go-engineer-acme-1a2b?src=web", via: "greenhouse", description: "", complete: false };
+    expect(await freehire.details(bare, {})).toBe("The whole posting.\nGo");
+    expect(requests.map(({ url }) => url.href)).toEqual(["https://freehire.me/api/v1/jobs/senior-go-engineer-acme-1a2b"]);
+    stubFetch(() => json({ error: "not found" }, { status: 404 }));
     expect(await freehire.details(bare, {})).toBeNull();
-    expect(await freehire.details({ ...bare, url: "" }, {})).toBeNull();
+    expect(fetchPosting).not.toHaveBeenCalled();
+  });
+
+  it("links to the employer's page through FreeHire when that's all it gives, for the user to open (Xperia fork)", async () => {
+    const [first] = freehirePage.data;
+    const apply_url = "https://freehire.me/api/v1/go/senior-go-engineer-acme-1a2b?src=web";
+    stubFetch(() => json({ data: [{ ...first, url: "", apply_url }], meta: { total: 1 } }));
+    expect((await freehire.search(query, {}, null)).postings[0].url).toBe(apply_url);
   });
 
   it("tests with one small search", async () => {

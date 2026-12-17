@@ -9,6 +9,7 @@ import { ScoreMenu } from "@/components/score-menu";
 import { listingList, listingPreview, ListingRow, listingSplit, PreviewBody, PreviewCard, PreviewFacts, PreviewHeader, RowTag } from "@/components/listing";
 import { ScoreRing } from "@/components/score-ring";
 import { coverageOf } from "@/lib/posting-coverage";
+import { oddsOf } from "@/lib/scoring/options";
 import { linksAttribution, SourceAttribution } from "@/components/source-attribution";
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -62,14 +63,21 @@ export type PostingResultsProps = {
   boards?: readonly KnownBoard[];
 };
 
-/** What a score job gives: the posting's best score and all its scores (E25-5). */
-type Scored = { score: ProfileFit | null; scores: ProfileFit[] };
+/** What a score job gives: the posting's best score and all its scores (E25-5), and (Xperia fork) whether it's still open. */
+type Scored = { score: ProfileFit | null; scores: ProfileFit[]; open?: PostingState["open"] };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** "Found by the agent · Frontend Berlin" (E22-8), or "" when the agent didn't find it. */
 const foundByAgent = ({ agentSearches }: PostingState) =>
   agentSearches.length === 0 ? "" : ["Found by the agent", agentSearches.filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+
+/** (Xperia fork) "Still open, checked today", or "" when the last check couldn't tell or there was none. */
+const stillOpen = ({ open }: PostingState, now: Date): string => {
+  if (open?.state !== "open") return "";
+  const ago = postedAgo(open.checkedAt, now);
+  return `Still open, checked ${ago === "Today" || ago === "Yesterday" ? ago.toLowerCase() : ago}`;
+};
 
 /** The posting's link, or the employer's own when it's on a job board and a portal that found the same job has that (E22-6). */
 const bestLink = (posting: ShownPosting) =>
@@ -357,6 +365,7 @@ export function PostingResults(props: PostingResultsProps) {
           onScore={(profiles) => void score(selected, profiles)}
           profiles={props.profiles ?? []}
           boards={props.boards ?? []}
+          sameAs={postings.find((posting) => postingKey(posting) === selected.state.sameAs) ?? null}
           onSplit={() => void split(selected)}
           onMoveBack={() => void moveBackFromArchive([selected])}
           onRemove={() => void removeFromArchive([selected])}
@@ -471,6 +480,8 @@ function PostingList({
                 posting.state.foundOn.length > 1 ? portalNames(posting.state.foundOn.map((entry) => entry.portal)) : posting.via || portalNames([posting.source]),
                 posting.salary,
                 foundByAgent(posting.state),
+                // (Xperia fork) The real chances, when they can be judged.
+                oddsOf(fit?.breakdown) ? `odds ${oddsOf(fit?.breakdown)!.score}/10` : "",
                 fit ? (fit.profileName ? `fits ${fit.profileName} best` : "") : scoring[key] ? "scoring…" : "not scored yet",
               ]
                 .filter(Boolean)
@@ -491,6 +502,8 @@ function PostingList({
 
 function StateBadges({ state, now }: { state: PostingState; now: Date }) {
   const badges = [
+    // (Xperia fork) The employer no longer lists it: shown only where it was saved, applied for or dismissed.
+    state.open?.state === "closed" && "Closed",
     // In the Archive, nothing is new; one a search found again there is "Still listed" (E22-7).
     state.archived ? state.stillListedAt && `Still listed · ${postedAgo(state.stillListedAt, now)}` : state.new && "New",
     state.applicationId && "Applied",
@@ -522,6 +535,7 @@ function PostingDetail({
   onScore,
   profiles,
   boards,
+  sameAs,
   onSplit,
   onMoveBack,
   onRemove,
@@ -539,6 +553,8 @@ function PostingDetail({
   onScore: (profiles?: string) => void;
   profiles: { id: string; name: string }[];
   boards: readonly KnownBoard[];
+  /** (Xperia fork) The posting that looks like the same job, when it's in the list. */
+  sameAs: ShownPosting | null;
   /** "Not the same job", for one found on more than one portal (E22-6). */
   onSplit: () => void;
   /** In the Archive (E22-7): Move back and Remove, in place of Save and Dismiss. */
@@ -586,6 +602,7 @@ function PostingDetail({
   // Only what the portal gave (U2): nothing is read into the posting for these.
   const facts = [
     { label: "Posted", value: ago },
+    { label: "Open?", value: stillOpen(state, now) },
     { label: "Where", value: [posting.place, posting.remote ? "Remote" : posting.remote === false ? "On-site or hybrid" : ""].filter(Boolean).join(" · ") },
     { label: "Salary", value: posting.salary },
     { label: "Via", value: posting.via },
@@ -682,6 +699,20 @@ function PostingDetail({
           <Link href={`/applications/${state.applicationId}`} className="underline underline-offset-2">
             Open the application
           </Link>
+        </p>
+      )}
+      {state.open?.state === "closed" && (
+        <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
+          Closed: the employer no longer lists this job. Open the posting to make sure before you spend time on it.
+        </p>
+      )}
+      {state.sameAs && (
+        <p className="text-meta text-muted">
+          Looks like the same job as{" "}
+          <Link href={`/jobs?focus=${encodeURIComponent(state.sameAs)}`} className="underline underline-offset-2 hover:text-ink">
+            {sameAs ? [sameAs.title || "Untitled posting", sameAs.company].filter(Boolean).join(", ") : "another posting"}
+          </Link>
+          , under another company&apos;s name.
         </p>
       )}
       {state.foundOn.length > 1 && (

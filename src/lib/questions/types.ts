@@ -21,7 +21,12 @@ export const questionDataSchema = z.object({
   document: z.enum(["RESUME", "COVER_LETTER"]).optional(),
   unitId: z.string().optional(),
   quote: z.string().optional(),
+  /** Missing when nothing would be left of the part: the user edits it themselves. */
   safeText: z.string().optional(),
+  /** Of the part's text when it was asked (textHash), so a "no" never writes over a later edit. */
+  textHash: z.string().optional(),
+  /** The part as the review would write it, for a claim it would add: a yes puts it in, if the part is as it was. */
+  proposed: z.string().optional(),
   // form: its options, and the company when the question is about it.
   options: z.array(z.string()).max(300).optional(),
   required: z.boolean().optional(),
@@ -35,8 +40,20 @@ export const questionContentSchema = z.object({ text: z.string().max(1000), why:
 /** A question as screens show it. */
 export type QuestionView = { id: string; key: string; kind: QuestionKind; applicationId: string | null; text: string; why: string; data: QuestionData };
 
+/** Where each answer says a skill was used, in words fact-limits.ts reads as the limit it is. */
+const USED = {
+  job: (skill: string) => `${skill}: used in a job.`,
+  personal: (skill: string) => `${skill}: used in a personal project, not in a job.`,
+  poc: (skill: string) => `${skill}: only in a proof of concept, not in a job.`,
+  none: (skill: string) => `No experience with ${skill}.`,
+} as const;
+
+/** The longest a fact may be (src/lib/fact-actions.ts). */
+export const MAX_FACT = 1000;
+
 /** The fact a skill's answer becomes, with its limit in words fact-limits reads. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F4)
 export function skillFactText(skill: string, level: "job" | "personal" | "poc" | "none", detail: string): string {
-  return "";
+  const said = detail.trim().replace(/\s+/g, " ");
+  const text = [USED[level](skill.trim()), said && !/[.!?…]$/.test(said) ? `${said}.` : said].filter(Boolean).join(" ");
+  return text.slice(0, MAX_FACT).trim();
 }

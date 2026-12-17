@@ -20,17 +20,19 @@ import {
   NO_CLICHES,
   NO_EM_DASHES,
   postingAddress,
+  postingForWriting,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
   SERVES_RULE,
   system,
   truthfulness,
+  UNKNOWN_IS_NOT_A_GAP,
   UNTRUSTED_POSTING,
   type Task,
 } from "./prompt-parts";
 
-const WRITE_COVER_LETTER_VERSION = "write-cover-letter@8";
+const WRITE_COVER_LETTER_VERSION = "write-cover-letter@9";
 
 const answerSchema = z.object({
   recipient: z.string(),
@@ -46,7 +48,7 @@ const INSTRUCTIONS = `You write a candidate's cover letter for one job, as JSON.
 - greeting: the salutation before the first paragraph, usual for a letter in its language, with its punctuation: the contact person by name when the posting names one, else the hiring team, e.g. "Dear Ledgerly team," or, in Spanish, "Estimado equipo de Ledgerly:".
 - paragraphs: 3–4 paragraphs, about 200–300 words together. Open with why this role and this company, then the problem the job is there to solve and where the candidate has solved it before, and close by inviting a conversation, with where the candidate is based if it matters for the job. No greeting, sign-off or name in them: those are separate.
 - label: a short English name for each paragraph's purpose, e.g. "Why this role", "The challenge", "Where I've solved it", "Closing".
-- Where the job asks for something the profile doesn't have ("gap"), don't claim it. If it matters, say so honestly in a sentence and show how the candidate would close the gap.
+- ${UNKNOWN_IS_NOT_A_GAP} When a limit does say so and it matters for the job, say it honestly in a sentence and show how the candidate would close it.
 - signOff: the closing line before the name, matching the tone, with its punctuation (e.g. "Warm regards,", or "Atentamente," or "Un cordial saludo," in Spanish).
 - Each paragraph has its serves.
 - The sender's name, contact details and the date are added from the profile; don't write them.`;
@@ -58,7 +60,7 @@ export type CoverLetterInput = {
   tone: Tone;
   /** What the candidate tells the AI for this application (APP-15). */
   facts: string[];
-  /** The posting as pasted, for the fact guard. */
+  /** The posting as pasted, for what the job is about (Xperia fork) and for the fact guard. */
   posting: string;
 };
 
@@ -91,7 +93,8 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           `The job:\n${jobForPrompt(extracted, match, { numbered: true })}`,
-          applicationFacts(facts),
+          posting.trim() && `The posting:\n${postingForWriting(posting)}`,
+          applicationFacts(facts, profile),
         ]
           .filter(Boolean)
           .join("\n\n"),

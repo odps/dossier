@@ -2,7 +2,7 @@
   "format": 1,
   "id": "FREEHIRE",
   "name": "FreeHire",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Mostly tech postings, read straight from company career pages (Greenhouse, Lever, Workday and more), with full postings.",
   "tag": "Most countries · free, no key · no distance filter",
   "termsUrl": "https://freehire.me/terms",
@@ -67,7 +67,7 @@
     ],
     "paging": {
       "type": "offset",
-      "size": 20,
+      "size": 50,
       "total": "meta.total",
       "max": 10000
     },
@@ -101,8 +101,16 @@
         "as": "iso"
       },
       "url": {
-        "path": "url",
-        "link": true
+        "first": [
+          {
+            "path": "url",
+            "link": true
+          },
+          {
+            "path": "apply_url",
+            "link": true
+          }
+        ]
       },
       "via": "source",
       "description": "description",
@@ -110,7 +118,13 @@
     }
   },
   "details": {
-    "type": "page"
+    "type": "request",
+    "url": "{base}/api/v1/jobs/{id}",
+    "description": {
+      "path": "data.description",
+      "clean": "htmlText"
+    },
+    "thenPage": false
   },
   "test": {
     "keywords": "developer",

@@ -15,9 +15,12 @@ import {
   type ShownPosting,
 } from "@/lib/job-search/search";
 import { companyKey, sameJob } from "@/lib/dedupe";
+import { isAtsSystem } from "@/lib/job-search/ats";
+import { signalsOf } from "@/lib/job-search/signals";
 import { foundFromPosting, postingStates } from "@/lib/postings";
 import { byBestFit, coverageOf, passes } from "@/lib/posting-coverage";
 import { prisma } from "@/lib/prisma";
+import { oddsOf } from "@/lib/scoring/options";
 
 // The positions library (E22-5, #391): every posting a search finds, kept
 // once, whichever search and portal found it. A search keeps which postings
@@ -75,7 +78,7 @@ async function keep(
 ): Promise<void> {
   for (const posting of found) {
     const where = { source_externalId: { source: posting.source, externalId: posting.externalId } };
-    const existing = await db.posting.findUnique({ where, select: { id: true, complete: true, dismissedAt: true, removedAt: true, lastFoundAt: true, mergedIntoId: true } });
+    const existing = await db.posting.findUnique({ where, select: { id: true, complete: true, dismissedAt: true, removedAt: true, lastFoundAt: true, mergedIntoId: true, openState: true, signals: true } });
     const keys = { matchCompany: companyKey(posting.company) };
     let id: string;
     // The posting that shows: this one, or the one it's the same job as (E22-6).
@@ -94,8 +97,11 @@ async function keep(
       shown = existing.mergedIntoId ?? id;
       const later = existing.lastFoundAt < now ? { lastFoundAt: now } : {};
       const text = existing.complete && !posting.complete ? {} : { description: posting.description, complete: posting.complete };
+      // (Xperia fork) On the company's own board: open, whatever a check said, and a miss before doesn't count towards closing it.
+      const onBoard = isAtsSystem(posting.source) && (existing.openState === "closed" || signalsOf(existing.signals).misses > 0);
+      const reopened = onBoard ? { openState: "open", openCheckedAt: now, closedAt: null, signals: { ...signalsOf(existing.signals), misses: 0, how: "search", lastSeenAt: now.toISOString() } } : {};
       // Dismissed or removed from the Archive, it stays as it is; archived, it stays there, found again (E22-7).
-      await db.posting.update({ where: { id }, data: existing.dismissedAt || existing.removedAt ? later : { ...fieldsOf(posting), ...keys, ...text, ...later } });
+      await db.posting.update({ where: { id }, data: existing.dismissedAt || existing.removedAt ? later : { ...fieldsOf(posting), ...keys, ...text, ...later, ...reopened } });
     }
     if (shown !== id) await fillIn(shown, posting, now, db);
     await db.postingFind.upsert({
@@ -208,6 +214,9 @@ export async function withStates(postings: readonly FoundPosting[], db: Db = pri
   return postings.map((posting) => ({ ...posting, state: states.get(postingKey(posting))! }));
 }
 
+/** (Xperia fork) What All open and New leave out: postings the employer no longer lists, unless they're saved or applied for. Nothing else is done to them. */
+const STILL_OPEN = { OR: [{ openState: { not: "closed" } }, { savedAt: { not: null } }, { applicationId: { not: null } }] } satisfies Prisma.PostingWhereInput;
+
 /** What every list leaves out: one merged into another shows as that one (E22-6), and one removed from the Archive nowhere (E22-7). */
 const SHOWN = { mergedIntoId: null, removedAt: null } satisfies Prisma.PostingWhereInput;
 
@@ -224,7 +233,7 @@ function whereOf(filters: LibraryFilters, now: Date): Prisma.PostingWhereInput {
   return {
     ...SHOWN,
     // The Archive holds only untouched postings, so Show doesn't apply there (E22-7).
-    ...(filters.tab === "archive" ? { archivedAt: { not: null } } : { archivedAt: null, ...show }),
+    ...(filters.tab === "archive" ? { archivedAt: { not: null } } : { archivedAt: null, ...show, ...(filters.show === "open" || filters.show === "new" ? { AND: [STILL_OPEN] } : {}) }),
     ...(filters.portal ? { OR: [{ source: filters.portal }, { merged: { some: { source: filters.portal } } }] } : {}),
     ...(filters.found === FOUND_BY_AGENT
       ? { finds: { some: { search: { agentSearchName: { not: null } } } } }
@@ -269,12 +278,13 @@ async function readLibrary(filters: LibraryFilters, now: Date, db: Db): Promise<
   let shown = await withStates(rows.map(foundFromPosting), db);
   if (filters.tab === "positions" && filters.show === "applied") shown = shown.filter((posting) => posting.state.applicationId !== null);
   // Coverage (E32-2): "Fits Backend" goes by that profile's score, else each posting's best.
-  const coverageFor = (posting: ShownPosting) => coverageOf(filters.fits ? posting.state.scores.find((fit) => fit.profileId === filters.fits) : posting.state.score);
+  const fitFor = (posting: ShownPosting) => (filters.fits ? posting.state.scores.find((fit) => fit.profileId === filters.fits) : posting.state.score);
+  const coverageFor = (posting: ShownPosting) => coverageOf(fitFor(posting));
   if (filters.covers !== "any") shown = shown.filter((posting) => passes(coverageFor(posting), filters.covers));
   // Best fit (E32-2): the order read so far breaks ties, so the newest found (or saved, or a search's own order) comes first.
   if (filters.sort === "fit") {
     shown = shown
-      .map((posting, index) => ({ posting, coverage: coverageFor(posting), at: -index }))
+      .map((posting, index) => ({ posting, coverage: coverageFor(posting), odds: oddsOf(fitFor(posting)?.breakdown)?.score ?? null, at: -index }))
       .sort(byBestFit)
       .map(({ posting }) => posting);
   }
@@ -290,8 +300,8 @@ export async function libraryIds(filters: LibraryFilters, { now = new Date(), db
 export async function countLibrary(db: Db = prisma): Promise<{ open: number; new: number; saved: number; applied: number; dismissed: number; archived: number }> {
   const inPositions = { ...SHOWN, archivedAt: null };
   const [open, fresh, saved, dismissed, archived, applied] = await Promise.all([
-    db.posting.count({ where: { ...inPositions, dismissedAt: null } }),
-    db.posting.count({ where: { ...inPositions, dismissedAt: null, seenAt: null } }),
+    db.posting.count({ where: { ...inPositions, dismissedAt: null, AND: [STILL_OPEN] } }),
+    db.posting.count({ where: { ...inPositions, dismissedAt: null, seenAt: null, AND: [STILL_OPEN] } }),
     db.posting.count({ where: { ...inPositions, savedAt: { not: null } } }),
     db.posting.count({ where: { ...inPositions, dismissedAt: { not: null } } }),
     db.posting.count({ where: { ...SHOWN, archivedAt: { not: null } } }),
@@ -366,7 +376,7 @@ const AGENT_FINDS_DAYS = 7;
  * newest first.
  */
 export async function startingPoints({ limit = 5, now = new Date(), db = prisma }: { limit?: number; now?: Date; db?: Db } = {}): Promise<StartingPoint[]> {
-  const open = { ...SHOWN, archivedAt: null, dismissedAt: null, applicationId: null } satisfies Prisma.PostingWhereInput;
+  const open = { ...SHOWN, archivedAt: null, dismissedAt: null, applicationId: null, AND: [STILL_OPEN] } satisfies Prisma.PostingWhereInput;
   const [saved, found] = await Promise.all([
     db.posting.findMany({ where: { ...open, savedAt: { not: null } }, orderBy: [{ savedAt: "desc" }, { id: "asc" }], take: limit }),
     db.posting.findMany({

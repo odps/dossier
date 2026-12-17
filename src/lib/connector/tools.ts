@@ -9,8 +9,8 @@ import { isAiUsable } from "@/lib/ai/config";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
 import { factorsFrom } from "@/lib/ai/tasks/score-posting";
 import { unitsSchema } from "@/lib/application-data";
-import { fitFromAnswers } from "@/lib/fit";
 import { countryCodeFor, countryName } from "@/lib/job-search/countries";
+import { neverOpened } from "@/lib/job-search/automatic-access";
 import { fullText } from "@/lib/job-search/find";
 import {
   DEFAULT_RADIUS_KM,
@@ -36,8 +36,11 @@ import { foundFromPosting, storePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { withoutSectionsOff } from "@/lib/resume-sections";
+import { relevantMonths, relevantRolesOf } from "@/lib/profile";
 import { levelsProblem, listProfiles, loadProfileLevels, loadProfileSettings, loadProfileWorkplace, profileNamed } from "@/lib/profiles";
+import { fitOf, loadScoringProfile } from "@/lib/scoring";
 import { LOCATION_FITS, SENIORITY_FITS } from "@/lib/scoring/factors";
+import { oddsOf } from "@/lib/scoring/options";
 import { MAX_LINES } from "@/lib/scoring/posting-lines";
 import { EDUCATION_LEVELS, EXTRA_LEVELS, LOCATION_OPTIONS, REQUIREMENT_KINDS, SENIORITY_OPTIONS, seniorityAndLocation, WORK_LEVELS } from "@/lib/scoring/questions";
 import { statusInfo } from "@/lib/status";
@@ -158,7 +161,10 @@ async function resolvePosting(source: PostingSource): Promise<ResolvedPosting | 
   // Pasted text is used as it is, with its link kept: a page Dossier can't read, such as one behind a sign-in, mustn't fail it.
   if (source.posting_text?.trim()) return { text: source.posting_text.trim(), url: source.posting_url ?? "", postingId: null };
   if (source.posting_url) {
-    const fetched = await fetchPosting(source.posting_url);
+    // (Xperia fork) Sites whose terms forbid automated access aren't opened, a redirect to one neither.
+    const refused = neverOpened(source.posting_url);
+    if (refused) return { error: `${refused} Give it as posting_text.` };
+    const fetched = await fetchPosting(source.posting_url, { allow: async (url) => neverOpened(url) });
     if (!fetched.ok) return { error: `${fetched.error} Paste the posting's text as posting_text instead.` };
     // Menus or links rather than a posting (#232): nothing to write from.
     if (fetched.doubtful) return { error: `${FETCH_MESSAGES.doubtful} Paste the posting's text as posting_text instead.` };
@@ -185,8 +191,14 @@ const answersSchema = z.object({
       z.object({
         text: z.string().trim().min(1).max(300).describe("One thing the posting asks of applicants, copied word for word from the posting"),
         must_have: z.boolean().describe(`true for ${REQUIREMENT_KINDS.must.means} false for ${REQUIREMENT_KINDS.nice.means}`),
-        covered: z.boolean().describe("Whether the profile shows it, anywhere in it, directly or clearly, never a stretch"),
-        evidence: z.string().max(120).optional().describe("When covered: the part of the profile that shows it, in a few words, such as \"Senior Designer at Acme\" or \"Figma (skill)\""),
+        covered: z.boolean().describe(
+          "Whether the profile shows it, anywhere in it, directly or clearly, never a stretch. When it asks for several things together, only if the profile shows every one; when they're alternatives or examples, one is enough",
+        ),
+        partly: z
+          .boolean()
+          .optional()
+          .describe("When not covered: true if the profile shows part of it, such as some of several things, fewer years (by yearsOfRelevantWork from get_profile, when given) or a lower level of the same skill"),
+        evidence: z.string().max(120).optional().describe("When covered or partly: the part of the profile that shows it, in a few words, such as \"Senior Designer at Acme\" or \"Figma (skill)\"; say so when it's a personal project or a proof of concept"),
         skill: z.string().max(60).optional().describe("The one skill, tool or language it's about, as the user would list it, such as \"Kubernetes\"; left out when it's about something else, such as years or a degree"),
       }),
     )
@@ -249,7 +261,7 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
       title: "Read the profile",
       description:
         "The user's profile in Dossier: headline, summary, facts about them, skills, languages, experience, projects, education, certifications, publications and sections they made, with the ids save_application uses. Contact details and links are left out. " +
-        "Once the user has chosen the levels it's for, it also has those levels, the years of paid work and where it wants to work, which save_job_scores judges against. " +
+        "Once the user has chosen the levels it's for, it also has those levels, the years of paid work, the years of it in that kind of work when they're known, and where it wants to work, which save_job_scores judges against. " +
         "The user can have several profiles, one per kind of job; the answer names them all. Without profile it's the first.",
       inputSchema: z.object({ profile: profileInput }),
       annotations: { readOnlyHint: true },
@@ -265,13 +277,16 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
         loadProfileWorkplace(chosen.id),
       ]);
       // What save_job_scores judges seniority and location against, as Dossier's scoring models read it.
-      const target = levels ? seniorityAndLocation({ data: profile, levels, workplace }) : null;
+      const { ids: roleIds, guessed } = relevantRolesOf(profile, own.relevantRoles);
+      const target = levels ? seniorityAndLocation({ data: profile, levels, workplace, relevant: { roleIds, guessed, months: relevantMonths(profile, roleIds, new Date()) } }) : null;
       return text({
         profile: chosen.name,
         ...(all.length > 1 ? { profiles: all.map((entry) => entry.name) } : {}),
         // Xperia fork: with the job preferences, for answering application forms.
         ...JSON.parse(profileForPrompt(withoutSectionsOff(profile, own.resumeSections), { includePreferences: true })),
-        ...(target ? { jobsItsFor: target.seniority.levels, yearsOfPaidWork: target.seniority.yearsOfPaidWork, whereItWantsToWork: target.location } : {}),
+        ...(target
+          ? { jobsItsFor: target.seniority.levels, yearsOfPaidWork: target.seniority.yearsOfPaidWork, yearsOfRelevantWork: target.seniority.yearsOfRelevantWork, whereItWantsToWork: target.location }
+          : {}),
         link: linkTo(`/profile?profile=${chosen.id}`),
       });
     },
@@ -361,6 +376,7 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
         "Saves how well postings fit a profile (from a search_jobs search by number, or handed over by posting_id), so Positions shows how many of each posting's requirements the profile covers, with the reasons. " +
         "Read the profile with get_profile first, and the whole posting with get_posting when the snippet is too short to judge. " +
         "For each posting, answer the questions Dossier's scoring models answer: each requirement, whether it's a must-have and whether the profile shows it; then work, extra activities, education, seniority and location. Dossier adds the answers up. " +
+        "Each saved posting comes back with its odds, the user's real chances from 1 to 10, what holds them down and what to know about the posting. A skill the profile doesn't mention isn't one the user lacks: say it's not in the profile, and ask. " +
         "Never invent experience, and never use age, gender, nationality or any other protected characteristic.",
       inputSchema: z.object({
         search_id: z.string().max(100).optional().describe("The search the numbered postings are from"),
@@ -387,7 +403,8 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
       const search = search_id ? await prisma.postingSearch.findUnique({ where: { id: search_id }, select: { id: true } }) : null;
       if (search_id && !search) return failure("That search is no longer kept. Search again.");
       const kept = search ? await postingsOfSearch(search.id) : [];
-      const saved: { number?: number; posting_id?: string; title: string; covered: string; fit: string }[] = [];
+      const scoringProfile = await loadScoringProfile(chosen.id);
+      const saved: { number?: number; posting_id?: string; title: string; covered: string; fit: string; odds?: string; held_down_by?: string; years_asked?: number; not_in_profile?: string[]; warnings?: string[] }[] = [];
       const missing: (number | string)[] = [];
       for (const entry of scores) {
         const row = entry.posting_id ? await prisma.posting.findUnique({ where: { id: entry.posting_id } }) : null;
@@ -401,13 +418,27 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
           line,
           kind: requirement.must_have ? ("must" as const) : ("nice" as const),
           covered: requirement.covered,
+          partly: requirement.partly,
           evidence: requirement.evidence ?? "",
           skill: requirement.skill ?? "",
         }));
-        const fit = fitFromAnswers(factorsFrom({ ...entry, requirements }, entry.requirements.map((requirement) => requirement.text)));
+        const { fit } = fitOf(factorsFrom({ ...entry, requirements }, entry.requirements.map((requirement) => requirement.text)), posting, scoringProfile);
         await saveScore(posting, fit, WRITTEN_IN_CLAUDE, chosen.id);
         const coverage = coverageOf(fit);
-        saved.push({ number: entry.number, posting_id: entry.posting_id, title: posting.title, covered: `${coverage.hit} of ${coverage.total}`, fit: fitWords(coverage) });
+        const odds = oddsOf(fit.breakdown);
+        const warnings = fit.breakdown?.warnings ?? [];
+        saved.push({
+          number: entry.number,
+          posting_id: entry.posting_id,
+          title: posting.title,
+          covered: `${coverage.hit} of ${coverage.total}`,
+          fit: fitWords(coverage, odds?.score),
+          ...(odds ? { odds: `${odds.score}/10` } : {}),
+          ...(odds?.ceiling ? { held_down_by: odds.ceiling.reason } : {}),
+          ...(odds?.askedYears ? { years_asked: odds.askedYears } : {}),
+          ...(odds && odds.gaps.length > 0 ? { not_in_profile: odds.gaps } : {}),
+          ...(warnings.length > 0 ? { warnings: warnings.map((warning) => warning.text) } : {}),
+        });
       }
       return text({ saved, not_found: missing.length > 0 ? missing : undefined, link: linkTo(search_id ? `/jobs?search=${search_id}` : "/jobs?view=saved") });
     },

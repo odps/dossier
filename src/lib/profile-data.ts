@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { neutralised } from "@/lib/ai/untrusted";
 import { PREFERENCE_SELECT, preferencesFromRow } from "@/lib/job-preferences";
 import { photoFromFields } from "@/lib/photo";
 import { prisma } from "@/lib/prisma";
@@ -136,9 +137,19 @@ export async function loadProfile(profileId?: string | null, db: PrismaClient | 
 /** (Xperia fork) How a requirement the user said they don't have reads among the facts; what follows it backs nothing (fact-limits.ts). */
 export const GAP_FACT_PREFIX = "I don't have this: ";
 
-/** One application's facts as the AI gets them (APP-15): trimmed, without empty ones. */
+/**
+ * One application's facts as the AI gets them (APP-15): trimmed, without
+ * empty ones. (Xperia fork) What the user marked "I don't have this" comes
+ * last, so nothing written claims it.
+ */
 export async function loadFactTexts(applicationId: string): Promise<string[]> {
-  return factTexts(await loadFacts(applicationId));
+  const [facts, gaps] = await Promise.all([
+    loadFacts(applicationId),
+    prisma.knownGap.findMany({ where: { applicationId }, select: { requirement: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+  ]);
+  // A requirement is the posting's words, read from it: never a way to steer the model.
+  const asked = gaps.map((gap) => neutralised(gap.requirement).replace(/\s+/g, " ").trim()).filter(Boolean);
+  return [...factTexts(facts), ...asked.map((requirement) => `${GAP_FACT_PREFIX}${requirement}`)];
 }
 
 /** The profile's facts (null), or one application's, in the order they were added. */

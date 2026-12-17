@@ -17,6 +17,7 @@ import { logServerError } from "@/lib/log";
 import { dismissPosting, storePosting, unmarkPosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { emit } from "@/lib/notifications/notify";
+import { startPreparingAfter } from "@/lib/preparation/job";
 import { profileIdOr } from "@/lib/profiles";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -142,7 +143,9 @@ export const agentDraftJob = defineJob({
   result: z.object({ applicationId: z.string().min(1) }),
   run: async ({ candidateId, auto }, context) => {
     const applicationId = await draftCandidate(candidateId, context);
-    if (auto) {
+    // (Xperia fork) On to the queue, when Settings say so: "Applications ready to validate" is its notice then.
+    const preparing = await startPreparingAfter(applicationId);
+    if (auto && !preparing) {
       const candidate = await prisma.agentCandidate.findUnique({ where: { id: candidateId }, select: { title: true, company: true, covered: true, requirements: true } });
       if (candidate) {
         await emit("draft.ready", { applicationId, title: candidate.title, company: candidate.company, coverage: candidate.requirements > 0 ? { hit: candidate.covered, total: candidate.requirements } : null });

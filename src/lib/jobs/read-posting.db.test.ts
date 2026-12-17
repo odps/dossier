@@ -46,6 +46,8 @@ beforeEach(async () => {
     reply: (call) => {
       provider.calls.push(call.json?.name ?? "");
       if (call.json?.name === "extracted_posting") return extracted;
+      // The second look at a posting worth it (Xperia fork).
+      if (call.json?.name === "fit_check") return { checks: [{ line: 0, verdict: "holds", quote: "Figma", why: "" }], verdict: "Encajas por Figma." };
       return { ...factorsAnswer(call, "high"), requirements: [{ line: 0, kind: "must", covered: true, evidence: "Figma (skill)", skill: "Figma" }, { line: 1, kind: "nice", covered: false, evidence: "", skill: "Dutch" }] };
     },
   });
@@ -57,7 +59,7 @@ describe("readPostingJob (E7-2, E25-7)", () => {
     const steps: string[] = [];
     const result = await readPostingJob.run({ posting: "- Strong prototyping skills in Figma\n- Dutch is a plus" }, context(steps));
     expect(steps).toEqual([...READ_POSTING_STEPS]);
-    expect(provider.calls).toEqual(["extracted_posting", "posting_factors"]);
+    expect(provider.calls).toEqual(["extracted_posting", "posting_factors", "fit_check"]);
     expect(result).toMatchObject({
       extracted: { company: "Ledgerly", title: "Senior Product Designer · Ledgerly" },
       extractedWith: "extract-posting@4",
@@ -67,8 +69,8 @@ describe("readPostingJob (E7-2, E25-7)", () => {
           { requirement: "Dutch is a plus", result: "gap", note: null, mustHave: false, addable: "Dutch" },
         ],
       },
-      matchedWith: "score-posting@4",
-      fit: { score: expect.any(Number), breakdown: { requirements: expect.any(Array) } },
+      matchedWith: "score-posting@5 + verify-fit@1",
+      fit: { score: expect.any(Number), breakdown: { requirements: expect.any(Array), verified: true, verdict: "Encajas por Figma." } },
     });
   });
 

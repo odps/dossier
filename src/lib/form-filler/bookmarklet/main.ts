@@ -1,7 +1,9 @@
-import { attachFile, clearHighlights, fillField, highlight, type Highlight } from "../fill";
-import { scanDocument, type ScanResult } from "../scan";
-import { FILL_WINDOW_NAME, PROTOCOL, PROTOCOL_VERSION, type DossierMessage, type FillResult, type PageMessage } from "../types";
-import { createPanel, type NeedsYou } from "./panel";
+import { clearHighlights } from "../fill";
+import { forbiddenFillHost } from "../origin";
+import { scanDocument } from "../scan";
+import { BOOKMARKLET_BUILD, FILL_WINDOW_NAME, PROTOCOL, PROTOCOL_VERSION, type DossierMessage, type PageMessage } from "../types";
+import { applyFill } from "./apply";
+import { createPanel } from "./panel";
 
 // (Xperia fork) The "Fill with Dossier" bookmarklet, built into one
 // self-contained script by scripts/build-bookmarklet.ts. The link Dossier
@@ -11,7 +13,8 @@ import { createPanel, type NeedsYou } from "./panel";
 //
 // It reads the form, opens Dossier's /fill window and talks to it with
 // postMessage, only ever with the Dossier address it was made with. It
-// fills nothing until the user clicks Fill there, and never submits.
+// fills nothing until that window says so, and never submits. On the sites
+// whose terms forbid automation (origin.ts) it does nothing at all.
 
 declare const DOSSIER_FILL: { origin: string; key: string };
 
@@ -31,55 +34,6 @@ function readMessage(data: unknown): DossierMessage | null {
   return null;
 }
 
-/** Fills what the user approved, outlines every field it touched, and says what needs them. */
-async function applyFill(scan: ScanResult, message: Extract<DossierMessage, { type: "fill" }>): Promise<{ results: FillResult[]; needsYou: NeedsYou[]; filled: number }> {
-  const index = new Map(scan.fields.map((field, position) => [field.id, position]));
-  const results: FillResult[] = [];
-  const needsYou: NeedsYou[] = [];
-  let filled = 0;
-
-  const mark = (id: string, state: Highlight, why: string) => {
-    const position = index.get(id);
-    if (position === undefined) return;
-    const field = scan.fields[position];
-    const controls = scan.controls[position];
-    highlight(field.kind, controls, state);
-    if (state === "filled") {
-      filled++;
-      return;
-    }
-    needsYou.push({
-      label: field.label,
-      why,
-      focus: () => {
-        controls[0].scrollIntoView({ block: "center", behavior: "smooth" });
-        (controls[0] as HTMLElement).focus({ preventScroll: true });
-      },
-    });
-  };
-
-  for (const value of message.values) {
-    const position = index.get(value.id);
-    if (position === undefined || typeof value.value !== "string") continue;
-    const result = await fillField(scan.fields[position].kind, scan.controls[position], value);
-    results.push(result);
-    if (!result.ok) mark(value.id, "empty", result.why ?? "Fill this in yourself.");
-    else if (value.review) mark(value.id, "review", "Filled: check it.");
-    else mark(value.id, "filled", "");
-  }
-  for (const file of message.files) {
-    const position = index.get(file.id);
-    if (position === undefined || !(file.data instanceof ArrayBuffer)) continue;
-    const result = attachFile(scan.controls[position], file);
-    results.push(result);
-    if (!result.ok) mark(file.id, "empty", result.why ?? "Attach it yourself.");
-    else if (file.review) mark(file.id, "review", "Attached: check it's the right file.");
-    else mark(file.id, "filled", "");
-  }
-  for (const { id } of message.unanswered) mark(id, "empty", "Dossier had no answer: fill it in yourself.");
-  return { results, needsYou, filled };
-}
-
 function run() {
   const { origin, key } = DOSSIER_FILL;
   const slots = window as unknown as Record<string, (() => void) | undefined>;
@@ -87,9 +41,18 @@ function run() {
   slots[SLOT]?.();
 
   const panel = createPanel(document);
+  if (forbiddenFillHost(location.hostname)) {
+    slots[SLOT] = () => panel.remove();
+    panel.status(`Dossier doesn't fill forms on ${location.hostname}: its terms forbid it. You can copy your answers instead, or apply on the company's own site.`, true);
+    panel.link("Open your answers to copy", `${origin}/fill`);
+    return;
+  }
+
   let scan = scanDocument(document);
   let popup: Window | null = null;
   let answered = false;
+  let filling = false;
+  let stopped = false;
 
   const send = (message: PageMessage) => popup?.postMessage(message, origin);
 
@@ -99,8 +62,22 @@ function run() {
     const message = readMessage(event.data);
     if (!message) return;
     answered = true;
+    if (message.type !== "hello" && filling) {
+      panel.status("Still filling: wait until it's done, then try again.");
+      return;
+    }
     if (message.type === "fill") {
-      const { results, needsYou, filled } = await applyFill(scan, message);
+      filling = true;
+      panel.status("Filling\u2026");
+      const done = await applyFill(scan, message, document, () => stopped).catch(() => null);
+      filling = false;
+      if (stopped) return;
+      if (!done) {
+        send({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results: [] });
+        panel.status("Something on this page got in the way: check every field, and fill in the rest yourself.", true);
+        return;
+      }
+      const { results, needsYou, filled } = done;
       send({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results });
       panel.status(
         needsYou.length > 0
@@ -122,6 +99,7 @@ function run() {
       page: { url: location.href, title: document.title, lang: document.documentElement.lang || navigator.language || "" },
       fields: scan.fields,
       frames: scan.frames,
+      build: BOOKMARKLET_BUILD,
     });
     panel.status(
       scan.fields.length > 0
@@ -135,6 +113,7 @@ function run() {
   window.addEventListener("message", onMessage);
   panel.onClear(() => clearHighlights(document));
   slots[SLOT] = () => {
+    stopped = true;
     window.removeEventListener("message", onMessage);
     panel.remove();
     clearHighlights(document);

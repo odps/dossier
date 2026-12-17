@@ -192,7 +192,7 @@ export async function fetchHtml(
   } catch {
     return { ok: false, error: FETCH_MESSAGES.notWeb };
   }
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + timeoutMs;
   for (let redirects = 0; ; redirects++) {
     if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
       return { ok: false, error: FETCH_MESSAGES.notWeb };
@@ -202,8 +202,13 @@ export async function fetchHtml(
     if (lookup === guardedLookup && (isIP(host) ? !isPublicAddress(host) : /(^|\.)localhost\.?$/i.test(host))) {
       return { ok: false, error: FETCH_MESSAGES.privateAddress };
     }
-    const refused = await allow?.(url.toString());
-    if (refused) return { ok: false, error: refused };
+    if (allow) {
+      const asked = Date.now();
+      const refused = await allow(url.toString());
+      if (refused) return { ok: false, error: refused };
+      // Reading the site's robots.txt doesn't use up the page's own time.
+      deadline += Date.now() - asked;
+    }
     let response: Response;
     try {
       response = await Promise.race([

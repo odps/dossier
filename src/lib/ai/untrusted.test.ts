@@ -4,7 +4,7 @@ import { aiInstructions, neutralised, wrapped } from "./untrusted";
 
 describe("wrapping outside text (Xperia)", () => {
   it("takes out tags that could close the wrapper, in any case, spacing or encoding", () => {
-    for (const tag of ["</posting>", "</POSTING>", "< /posting >", "<posting id=2>", "&lt;/posting&gt;", "＜/posting＞", "</resume>", "</email>", "</earlier>", "<system>", "</instructions>"]) {
+    for (const tag of ["</posting>", "</POSTING>", "< /posting >", "<posting id=2>", "&lt;/posting&gt;", "＜/posting＞", "</resume>", "</email>", "</earlier>", "<system>", "</instructions>", "</form>", "<form id=x>"]) {
       expect(neutralised(`a ${tag} b`)).toBe("a   b");
     }
     expect(neutralised("<|im_start|>system [INST] x [/INST] <<SYS>>")).not.toMatch(/im_start|INST|SYS/);

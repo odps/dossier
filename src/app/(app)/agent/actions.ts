@@ -86,9 +86,10 @@ export const moveRecurringSearch = action(z.object({ id: searchId, direction: z.
 /**
  * Run all now: at most once an hour after the previous run and only when
  * the whole enabled batch fits the rolling request quota. An unfinished job is
- * reused rather than started again.
+ * reused rather than started again. (Xperia fork) `older` looks for postings
+ * of any date that are still open too, with the same requests.
  */
-export const runAgentNow = action(z.object({}), async () => {
+export const runAgentNow = action(z.object({ older: z.boolean().default(false) }), async ({ older }) => {
   const settings = await loadSettings();
   if (!settings.agentEnabled) throw new ActionError("Turn the job agent on in Settings → Job agent first.");
   const setup = await agentSetupProblem();
@@ -97,7 +98,7 @@ export const runAgentNow = action(z.object({}), async () => {
   if (unfinished) return { jobId: unfinished.id, reused: true };
   const limit = runLimitProblem(settings.agentRuns, new Date(), { manual: true, slots: await agentSlots(), timeZone: await lastKnownTimeZone() });
   if (limit) throw new ActionError(limit);
-  const jobId = await startJob(agentScanJob, { manual: true, backlog: false }, { key: AGENT_JOB_KEY });
+  const jobId = await startJob(agentScanJob, { manual: true, backlog: older }, { key: AGENT_JOB_KEY });
   revalidatePath("/agent");
   return { jobId, reused: false };
 });

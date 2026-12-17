@@ -3,13 +3,22 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { formQuestionKey } from "./store";
+import { ask, countOpenQuestions, formQuestionKey, openQuestions, rememberAnswer, rememberedAnswer } from "./store";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "s".repeat(32) } }));
+const shared = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
+vi.mock("@/lib/prisma", async () => {
+  const { createTestClient } = await import("@/test/db");
+  shared.client = createTestClient();
+  return { prisma: shared.client };
+});
 
-const db = createTestClient();
+const db = new Proxy({} as NonNullable<typeof shared.client>, { get: (_, key) => Reflect.get(shared.client!, key) });
 beforeEach(() => resetDatabase(db));
 afterAll(() => db.$disconnect());
+
+/** The whole table, as a copy of the database would show it. */
+const dump = async () => JSON.stringify(await db.$queryRaw`SELECT * FROM "Question"`);
 
 // (Xperia fork) The questions for the user and the applications made ready,
 // as the database keeps them.
@@ -28,6 +37,85 @@ describe("the questions' table", () => {
     await db.application.delete({ where: { id: application.id } });
     expect(await db.preparation.count()).toBe(0);
     expect((await db.question.findMany()).map((question) => question.id)).toEqual([shared.id]);
+  });
+});
+
+describe("asking", () => {
+  it("shares a form's question between applications, so deleting one doesn't lose it", async () => {
+    const [first, second] = [await db.application.create({ data: {} }), await db.application.create({ data: {} })];
+    const key = formQuestionKey("¿Por qué quieres trabajar aquí?", []);
+    for (const application of [first, second]) await ask({ key, kind: "form", applicationId: application.id, text: "¿Por qué quieres trabajar aquí?", data: { required: true } });
+    expect(await db.question.count()).toBe(1);
+    await db.application.delete({ where: { id: first.id } });
+    expect(await openQuestions()).toEqual([{ id: expect.any(String), key, kind: "form", applicationId: null, text: "¿Por qué quieres trabajar aquí?", why: "", data: { required: true } }]);
+  });
+
+  it("never asks again what was answered or dismissed", async () => {
+    for (const status of ["answered", "dismissed"]) {
+      await db.question.create({ data: { key: `skill:${status}`, kind: "skill", status } });
+      await ask({ key: `skill:${status}`, kind: "skill", text: "Again?" });
+    }
+    expect(await openQuestions()).toEqual([]);
+    expect((await db.question.findMany()).every((question) => question.contentEnc === null)).toBe(true);
+  });
+
+  it("keeps nothing in the clear", async () => {
+    const application = await db.application.create({ data: { company: "Ledgerly" } });
+    await ask({ key: `confirm:${application.id}:1`, kind: "confirm", applicationId: application.id, text: "¿Lideraste ZETATEXT?", why: "ZETAWHY", data: { document: "RESUME", unitId: "summary", quote: "ZETAQUOTE", safeText: "ZETASAFE" } });
+    await ask({ key: "form:1", kind: "form", text: "ZETALABEL", data: { options: ["ZETAOPTION"], company: "ZETACOMPANY" } });
+    await rememberAnswer({ label: "ZETASALARY", options: [], company: "ZETACOMPANY", answer: "ZETA42000" });
+    expect(await db.question.count()).toBe(3);
+    expect(await dump()).not.toMatch(/ZETA/i);
+    // Still all there with the key.
+    expect(JSON.stringify(await openQuestions())).toMatch(/ZETATEXT.*ZETAWHY.*ZETAQUOTE.*ZETASAFE.*ZETALABEL.*ZETAOPTION.*ZETACOMPANY/);
+  });
+
+  it("counts what can't be read as not there, and asks it again", async () => {
+    await ask({ key: "skill:docker", kind: "skill", text: "¿Docker?" });
+    // As after DOSSIER_SECRET changed.
+    await db.question.updateMany({ data: { contentEnc: "v1.AAAA.BBBB" } });
+    expect(await openQuestions()).toEqual([]);
+    await ask({ key: "skill:docker", kind: "skill", text: "¿Docker?" });
+    expect((await openQuestions()).map((question) => question.text)).toEqual(["¿Docker?"]);
+  });
+
+  it("gives one application's own, or all, without those of one already sent", async () => {
+    const draft = await db.application.create({ data: {} });
+    const sent = await db.application.create({ data: { status: "SENT", sentAt: new Date() } });
+    for (const { id } of [draft, sent]) await ask({ key: `confirm:${id}:1`, kind: "confirm", applicationId: id, text: "Is it?" });
+    await ask({ key: "skill:docker", kind: "skill", text: "Docker?" });
+    expect((await openQuestions(draft.id)).map((question) => question.applicationId)).toEqual([draft.id]);
+    expect(await openQuestions(sent.id)).toEqual([]);
+    expect(await openQuestions()).toHaveLength(2);
+    expect(await countOpenQuestions()).toBe(2);
+  });
+
+  it("cuts what's too long to keep rather than losing the question", async () => {
+    await ask({ key: "form:long", kind: "form", text: "q".repeat(3000), why: "w".repeat(3000) });
+    const [question] = await openQuestions();
+    expect([question.text.length, question.why.length]).toEqual([1000, 500]);
+  });
+});
+
+describe("the answers remembered for forms", () => {
+  it("come back for the same question, for one company or for any", async () => {
+    await rememberAnswer({ label: "Notice period? *", options: [], company: null, answer: " 15 days " });
+    await rememberAnswer({ label: "Why us?", options: [], company: "Ledgerly", answer: "Their product." });
+    await rememberAnswer({ label: "Empty", options: [], company: null, answer: "  " });
+    expect(await rememberedAnswer(formQuestionKey("Notice period", []))).toEqual({ text: "15 days", at: expect.any(Date) });
+    expect((await rememberedAnswer(formQuestionKey("Why us", [], "ledgerly")))?.text).toBe("Their product.");
+    expect(await rememberedAnswer(formQuestionKey("Why us", []))).toBeNull();
+    expect(await db.question.count()).toBe(2);
+  });
+
+  it("take over a question that was waiting, and the last one stands", async () => {
+    const key = formQuestionKey("Notice period", []);
+    await ask({ key, kind: "form", text: "Notice period" });
+    expect(await rememberedAnswer(key)).toBeNull();
+    await rememberAnswer({ label: "Notice period", options: [], company: null, answer: "15 days" });
+    await rememberAnswer({ label: "Notice period", options: [], company: null, answer: "1 month" });
+    expect((await rememberedAnswer(key))?.text).toBe("1 month");
+    expect(await openQuestions()).toEqual([]);
   });
 });
 

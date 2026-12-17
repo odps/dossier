@@ -149,6 +149,35 @@ describe("the positions library (E22-5)", () => {
     expect(ids((await listLibrary(DEFAULT_FILTERS, { now })).postings)).toEqual([]);
   });
 
+  it("leaves out what the employer no longer lists, except saved and applied for, and shows it again once its board has it (Xperia fork)", async () => {
+    const { id } = await search();
+    await keepFound(id, "GREENHOUSE", [posting("a", { source: "GREENHOUSE" }), posting("b"), posting("c"), posting("d")], { now });
+    await savePosting(posting("c"));
+    const application = await prisma().application.create({ data: {} });
+    await prisma().posting.updateMany({ where: { externalId: "d" }, data: { applicationId: application.id } });
+    await prisma().posting.updateMany({ data: { openState: "closed", openCheckedAt: now, closedAt: now, signals: { misses: 2, how: "board", sameAs: "JSEARCH:z" } } });
+    expect(ids((await listLibrary(DEFAULT_FILTERS, { now })).postings).toSorted()).toEqual(["c", "d"]);
+    expect(ids((await listLibrary({ ...DEFAULT_FILTERS, show: "saved" }, { now })).postings)).toEqual(["c"]);
+    expect(ids((await listLibrary({ ...DEFAULT_FILTERS, show: "applied" }, { now })).postings)).toEqual(["d"]);
+    expect(await countLibrary()).toMatchObject({ open: 2, saved: 1, applied: 1 });
+    expect((await listLibrary(DEFAULT_FILTERS, { now })).postings[0].state).toMatchObject({ open: { state: "closed", checkedAt: now.toISOString() }, sameAs: "JSEARCH:z" });
+
+    // A job site that still has it proves nothing; the company's own board does.
+    const again = new Date("2026-11-16T10:00:00Z");
+    await keepFound(id, "JSEARCH", [posting("a", { source: "GREENHOUSE" }), posting("b")], { now: again });
+    expect(ids((await listLibrary(DEFAULT_FILTERS, { now: again })).postings).toSorted()).toEqual(["a", "c", "d"]);
+    expect(await prisma().posting.findFirstOrThrow({ where: { externalId: "a" } })).toMatchObject({ openState: "open", closedAt: null, signals: { misses: 0, sameAs: "JSEARCH:z" } });
+  });
+
+  it("forgets a board's miss once the board has it again, so two misses apart don't close it (Xperia fork)", async () => {
+    const { id } = await search();
+    await keepFound(id, "GREENHOUSE", [posting("a", { source: "GREENHOUSE" })], { now });
+    await prisma().posting.updateMany({ data: { openState: "unknown", openCheckedAt: now, signals: { misses: 1, how: "board" } } });
+    const again = new Date("2026-11-16T10:00:00Z");
+    await keepFound(id, "GREENHOUSE", [posting("a", { source: "GREENHOUSE" })], { now: again });
+    expect(await prisma().posting.findFirstOrThrow({ where: { externalId: "a" } })).toMatchObject({ openState: "open", signals: { misses: 0, lastSeenAt: again.toISOString() } });
+  });
+
   it("moves what searches before it kept as JSON, once", async () => {
     await prisma().postingSearch.create({ data: { id: "old", source: "ADZUNA", query: { keywords: "designer" }, postings: [posting("o1", { source: "ADZUNA" })], found: 1, next: "page:2", createdAt: now } });
     expect(await movePastSearches()).toBe(1);

@@ -1,3 +1,4 @@
+import { ArrowRight, ListChecks } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -39,7 +40,10 @@ export function Dashboard({
   empty,
   calendar,
   note,
+  queue,
 }: {
+  /** (Xperia fork) What waits in Ready to validate. */
+  queue?: { ready: number; questions: number };
   /** Xperia fork: the daily check closes as No response after the follow-ups. */
   autoClose?: boolean;
   figures: DashboardFigures;
@@ -79,6 +83,7 @@ export function Dashboard({
               {thisWeek > 0 ? `${plural(thisWeek, "thing needs", "things need")} you this week.` : empty ? "Your first application is only a paste away." : "Nothing needs you this week."}
             </strong>
           </p>
+          {queue && queue.ready + queue.questions > 0 && <QueueLink {...queue} />}
         </div>
       </header>
 
@@ -120,6 +125,22 @@ export function Dashboard({
         </div>
       </div>
     </>
+  );
+}
+
+/** (Xperia fork) Under the greeting, the day's first stop: "2 ready to validate · 3 questions for you". */
+function QueueLink({ ready, questions }: { ready: number; questions: number }) {
+  return (
+    <Link
+      href="/queue"
+      className="pressable mt-4 flex min-h-12 w-fit max-w-full items-center gap-3 rounded-card border border-line-card bg-card px-4 py-2.5 text-field no-underline shadow-card hover:text-ink hover:shadow-card-hover max-sm:w-full"
+    >
+      <ListChecks size={18} aria-hidden="true" className="shrink-0 text-accent-text" />
+      <span className="min-w-0 flex-1 font-medium text-ink">
+        {[ready > 0 ? `${ready} ready to validate` : "", questions > 0 ? plural(questions, "question for you", "questions for you") : ""].filter(Boolean).join(" · ")}
+      </span>
+      <ArrowRight size={16} aria-hidden="true" className="shrink-0 text-muted" />
+    </Link>
   );
 }
 

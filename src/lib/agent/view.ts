@@ -3,7 +3,8 @@ import "server-only";
 import { AgentCandidateStatus, JobStatus } from "@/generated/prisma/enums";
 import { formatDateTime } from "@/lib/dates";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
-import { postedAgo } from "@/lib/job-search/search";
+import { closedAmong } from "@/lib/job-search/open-check";
+import { postedAgo, postingKey } from "@/lib/job-search/search";
 import { sourceInfo } from "@/lib/job-search/sources";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
@@ -38,6 +39,10 @@ export type AgentCandidateView = {
   url: string;
   /** Its best profile's coverage (E32-2). */
   coverage: Coverage;
+  /** (Xperia fork) Real chances, 1 to 10; null when they can't be judged. */
+  odds: number | null;
+  /** (Xperia fork) The employer no longer lists it. */
+  closed: boolean;
   reasons: string[];
   redFlags: string[];
   /** Why the last try at a draft failed. */
@@ -127,6 +132,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
   if (!runJobs.length && settings.agentRuns.some((run) => run.message === null) && !await isAgentScanRunning()) {
     for (const run of settings.agentRuns) if (run.message === null) run.message = interruptedRunMessage(run);
   }
+  // (Xperia fork) What the last check found gone from the employer's site: never offered, but still shown under Skipped.
+  const closed = await closedAmong([...candidates, ...scored]);
   const draftJob = new Map(draftJobs.map((job) => [job.key?.replace(/^agent-candidate:/, ""), job.id]));
 
   const setupProblem = await agentSetupProblem();
@@ -146,6 +153,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     source: candidate.source,
     url: candidate.url,
     coverage: candidateCoverage(candidate),
+    odds: candidate.odds,
+    closed: closed.has(postingKey(candidate)),
     reasons: stringsOf(candidate.reasons),
     redFlags: stringsOf(candidate.redFlags),
     error: candidate.error,
@@ -158,14 +167,23 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
   // With nothing to run yet, whether a request to each portal would fit.
   const eligible = nextSourceBudgetAt(settings.agentRuns, now, slots.length > 0 ? slots : agentPortals(config));
   const covers = agentCoversOf(settings);
-  const bestFirst = (rows: typeof scored) => rows.map((candidate) => ({ candidate, coverage: candidateCoverage(candidate), at: candidate.createdAt.getTime() })).sort(byBestFit).map(({ candidate }) => candidate);
-  const finds = bestFirst(scored.filter((candidate) => passes(candidateCoverage(candidate), covers))).map(view);
-  const under = scored
-    .filter((candidate) => !passes(candidateCoverage(candidate), covers))
-    .map((candidate) => ({
-      at: candidate.createdAt.getTime(),
-      view: { ...view(candidate), why: candidate.requirements > 0 ? `Covers ${candidate.covered} of ${candidate.requirements}: under your cut-off (${COVERS_LABELS[covers].toLowerCase()})` : "Lists no requirements to check" },
-    }));
+  const bestFirst = (rows: typeof scored) => rows.map((candidate) => ({ candidate, coverage: candidateCoverage(candidate), odds: candidate.odds, at: candidate.createdAt.getTime() })).sort(byBestFit).map(({ candidate }) => candidate);
+  /** Why a scored one isn't a best find, or null when it is. (Xperia fork) Closed, or with odds under the minimum, too. */
+  const whyNot = (candidate: (typeof scored)[number]): string | null =>
+    closed.has(postingKey(candidate))
+      ? SKIP_WORDS.closed
+      : !passes(candidateCoverage(candidate), covers)
+        ? candidate.requirements > 0
+          ? `Covers ${candidate.covered} of ${candidate.requirements}: under your cut-off (${COVERS_LABELS[covers].toLowerCase()})`
+          : "Lists no requirements to check"
+        : candidate.odds !== null && candidate.odds < settings.agentMinOdds
+          ? `Odds ${candidate.odds}/10: under your minimum (${settings.agentMinOdds})`
+          : null;
+  const finds = bestFirst(scored.filter((candidate) => whyNot(candidate) === null)).map(view);
+  const under = scored.flatMap((candidate) => {
+    const why = whyNot(candidate);
+    return why === null ? [] : [{ at: candidate.createdAt.getTime(), view: { ...view(candidate), why } }];
+  });
   const skips = skippedRows.map((candidate) => ({ at: candidate.createdAt.getTime(), view: { ...view(candidate), why: SKIP_WORDS[candidate.skipReason as SkipReason] ?? "Not scored" } }));
   const skipped = [...under, ...skips].sort((a, b) => b.at - a.at).map((entry) => entry.view);
   const waiting = finds.length;

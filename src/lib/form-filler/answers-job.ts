@@ -4,35 +4,39 @@ import { z } from "zod";
 
 import { getAiProvider } from "@/lib/ai";
 import { loadTaskOptions } from "@/lib/ai/task-options";
-import { answerQuestion } from "@/lib/ai/tasks";
+import { answerForm } from "@/lib/ai/tasks";
 import { extractedOf, type Extracted } from "@/lib/application-data";
 import { profileOfApplication } from "@/lib/frozen-copy";
 import { defineJob } from "@/lib/jobs/runner";
+import { makeAnswers } from "@/lib/preparation/answers";
+import { storedFields } from "@/lib/preparation/job";
+import { restage } from "@/lib/preparation/store";
 import { prisma } from "@/lib/prisma";
 import { loadFactTexts, loadProfile } from "@/lib/profile-data";
 
-// (Xperia fork) "Draft answers with AI" in the /fill window: the free-text
-// questions of an application form, each answered by the existing Ask task
-// (answer-question) from the profile, the posting and the facts for the
-// application, never the notes. The drafts come back to the window for the
-// user to read and change; nothing is saved unless the user saves it to the
-// application. A question the profile can't answer comes back empty, with
-// what's missing, rather than made up.
+import { answerRef, sameRef } from "./prepared";
+
+// (Xperia fork) "Draft answers with AI" in the /fill window: the questions of
+// an application form, answered together by answer-form from the profile, the
+// posting and the facts for the application, never the notes. The drafts come
+// back to the window for the user to read and change. With `keep`, the form's
+// own fields are kept with the application, and every answer Dossier has for
+// them, so the next time they're there already. A question the profile can't
+// answer comes back empty, with what's missing, rather than made up.
 
 export const FORM_ANSWERS_JOB = "form-answers";
 /** The most questions one request drafts, and how long each may be. */
 export const MAX_DRAFT_QUESTIONS = 10;
 const MAX_ANSWER = 4000;
-const NEED_INFO = /^\s*NEED_INFO\b:?\s*/i;
 
 const questionSchema = z.object({
   id: z.string().min(1).max(20),
   label: z.string().trim().min(1).max(500),
   /** The field's help text on the page. */
   description: z.string().trim().max(500),
+  options: z.array(z.string().max(200)).max(300).default([]),
   maxLength: z.number().int().min(1).max(MAX_ANSWER).nullable(),
 });
-type DraftQuestion = z.infer<typeof questionSchema>;
 
 const draftSchema = z.object({
   id: z.string(),
@@ -42,26 +46,6 @@ const draftSchema = z.object({
   missing: z.string(),
 });
 export type DraftAnswer = z.infer<typeof draftSchema>;
-
-/** What the Ask task is asked: an answer to paste into the form, or NEED_INFO. */
-function draftPrompt(question: DraftQuestion): string {
-  const limit = question.maxLength ?? 1200;
-  return [
-    `This is a question on the application form for this job: «${question.label}»`,
-    question.description && `The form explains: «${question.description}»`,
-    `Write the answer I would type into the form: in the first person, ready to paste, without a greeting or a sign-off, at most ${limit} characters.`,
-    "Use only what my profile, the posting and what I told you for this application show. If they don't show enough to answer it truthfully, reply with only NEED_INFO: followed by what I should add to my profile.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-/** The Ask task's reply as a draft: the answer, or what's missing for one. */
-function readDraft(id: string, reply: string, maxLength: number | null): DraftAnswer {
-  if (NEED_INFO.test(reply)) return { id, text: "", missing: reply.replace(NEED_INFO, "").trim().slice(0, 500) };
-  const text = reply.trim();
-  return { id, text: text.slice(0, maxLength ?? MAX_ANSWER), missing: "" };
-}
 
 /** The language a page's lang attribute names, in English ("es-ES" → "Spanish"), or null. */
 function pageLanguage(lang: string): string | null {
@@ -84,36 +68,48 @@ export const formAnswersJob = defineJob({
     /** The page's lang attribute: the answers are written in the form's language. */
     lang: z.string().max(35),
     questions: z.array(questionSchema).min(1).max(MAX_DRAFT_QUESTIONS),
+    /** Answer the whole form, from the fields kept with the application, and keep the answers with it. */
+    keep: z.boolean().default(false),
   }),
   result: z.object({ answers: z.array(draftSchema) }),
-  async run({ applicationId, profileId, lang, questions }, { step, signal }) {
+  async run({ applicationId, profileId, lang, questions, keep }, { step, signal }) {
     await step("Reading your profile");
     const application = applicationId ? await prisma.application.findUnique({ where: { id: applicationId } }) : null;
+    const language = pageLanguage(lang);
+    if (keep && application) {
+      const row = await prisma.preparation.findUnique({ where: { applicationId: application.id }, select: { formFields: true } });
+      const fields = storedFields(row?.formFields ?? null);
+      await step("Drafting the answers");
+      let made: Awaited<ReturnType<typeof makeAnswers>>;
+      try {
+        // What's missing is asked on the page, where the user is now, not in the queue.
+        made = await makeAnswers(application.id, fields, { lang, language, asks: false, signal });
+      } finally {
+        // Its fields were kept before this job: failed or not, it says where it stands, never "next in line" for no job.
+        await restage(application.id);
+      }
+      const asked = new Set(questions.map((question) => question.id));
+      return {
+        answers: fields.flatMap((field) => {
+          if (!asked.has(field.id)) return [];
+          const answer = made.find((entry) => sameRef(entry.ref, answerRef(field)));
+          return answer ? [{ id: field.id, text: answer.value, missing: answer.missing }] : [];
+        }),
+      };
+    }
+
     const [provider, options, profile, facts] = await Promise.all([
       getAiProvider(),
       loadTaskOptions(),
       application ? profileOfApplication(application.frozen, application.profileId) : loadProfile(profileId),
       application ? loadFactTexts(application.id) : Promise.resolve([]),
     ]);
-    const language = pageLanguage(lang) ?? (application?.language || options.language);
-
-    const answers: DraftAnswer[] = [];
-    for (const [index, question] of questions.entries()) {
-      await step(`Drafting answer ${index + 1} of ${questions.length}`);
-      const { data } = await answerQuestion(
-        provider,
-        {
-          question: draftPrompt(question),
-          history: [],
-          profile,
-          extracted: application ? extractedOf(application) : NO_POSTING,
-          facts,
-          posting: application?.postingText ?? "",
-        },
-        { ...options, language, signal },
-      );
-      answers.push(readDraft(question.id, data, question.maxLength));
-    }
-    return { answers };
+    await step(`Drafting ${questions.length} answer${questions.length === 1 ? "" : "s"}`);
+    const { data } = await answerForm(
+      provider,
+      { profile, extracted: application ? extractedOf(application) : NO_POSTING, facts, posting: application?.postingText ?? "", questions },
+      { ...options, language: language ?? (application?.language || options.language), signal },
+    );
+    return { answers: data.map(({ id, value, missing }) => ({ id, text: value, missing })) };
   },
 });

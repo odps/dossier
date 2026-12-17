@@ -21,6 +21,7 @@ import {
   NO_CLICHES,
   NO_EM_DASHES,
   POSTING_TERMS,
+  postingForWriting,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -31,7 +32,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const TAILOR_RESUME_VERSION = "tailor-resume@11";
+const TAILOR_RESUME_VERSION = "tailor-resume@12";
 
 /** A bullet, and which requirements it serves (E30-4); a plain line from a model that leaves them out. */
 // Nullable as well as optional: strict JSON schemas (zodResponseFormat) refuse a field that's only optional.
@@ -60,7 +61,13 @@ const INSTRUCTIONS = `You tailor a candidate's resume to one job, as JSON, the w
 - skills: the candidate's own skills, most relevant to this job first. Copy their names exactly; you may leave out ones that don't help.
 - education: every entry by id, with its notes shortened or left empty.
 - The profile's certifications, publications and otherSections go on the resume word for word, so don't answer with them; the summary may mention them.
+- The posting is there for what the role is really about: which of the candidate's work to lead with, and in whose words.
+- Write like the person, not a form: vary how the bullets are built, and keep what's particular about the work.
 - Each bullet is {"text", "serves"}, and summaryServes is the summary's serves.`;
+
+/** (Xperia fork) The user answers Dossier's questions with facts, so that's where a must-have may be. */
+const FACTS_FIRST =
+  "Before you write about a must-have, look for it in what the candidate told you (factsAboutMe, and for this application) too: it may show it better than their bullets do. It goes in the summary, or in the role or project it's about.";
 
 export type TailorInput = {
   profile: ProfileData;
@@ -68,7 +75,7 @@ export type TailorInput = {
   match: Match | null;
   /** What the candidate tells the AI for this application (APP-15). */
   facts: string[];
-  /** The posting as pasted, for the fact guard. */
+  /** The posting as pasted, for what the role is about (Xperia fork) and for the fact guard. */
   posting: string;
   /** Keep the profile's order of skills, set by hand, instead of the most relevant first (public issue 62). */
   keepSkillOrder?: boolean;
@@ -78,13 +85,14 @@ export type TailorInput = {
 
 /** APP-4: the tailored resume as units (summary, each role, each project, skills, each degree, each certification, each publication, languages). */
 export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false, today = new Date() }, options) => {
+  const told = candidateFacts(profile, facts);
   const answer = await provider.complete({
     task: "tailor-resume",
     system: system(
       INSTRUCTIONS,
       SERVES_RULE,
       truthfulness(options.strict),
-      candidateFacts(profile, facts),
+      told && `${told}\n${FACTS_FIRST}`,
       CREATIVITY[options.creativity],
       languageRule(options.language),
       POSTING_TERMS,
@@ -99,7 +107,8 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           olderRoles(profile, today),
           `The job:\n${jobForPrompt(extracted, match, { numbered: true })}`,
-          applicationFacts(facts),
+          posting.trim() && `The posting:\n${postingForWriting(posting)}`,
+          applicationFacts(facts, profile),
         ]
           .filter(Boolean)
           .join("\n\n"),
@@ -158,7 +167,7 @@ export function withoutUnsupported(units: Unit[], profile: ProfileData, sources:
 }
 
 /** The profile's own words for a written unit; empty for one it has none for. */
-function ownText(unitId: string, profile: ProfileData): string {
+export function ownText(unitId: string, profile: ProfileData): string {
   const id = unitId.slice(unitId.indexOf(":") + 1);
   if (unitId === "summary") return profile.basics.summary.trim();
   if (unitId.startsWith("experience:")) return profile.experience.find((entry) => entry.id === id)?.bullets.trim() ?? "";

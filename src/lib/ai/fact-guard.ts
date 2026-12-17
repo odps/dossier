@@ -1,7 +1,7 @@
 import type { Extracted, Unit } from "@/lib/application-data";
 import { citationText } from "@/lib/citation";
-import type { FactLimit } from "@/lib/ai/fact-limits";
-import { experienceMonths, formatDateRange, formatMonthYear, languageLevelLabel, skillLevelLine, type ProfileData } from "@/lib/profile";
+import { hasNuance, isOutright, isUnmentionable, splitFacts, TOOL_LIKE, type FactLimit } from "@/lib/ai/fact-limits";
+import { experienceMonths, factTexts, formatDateRange, formatMonthYear, languageLevelLabel, skillLevelLine, type ProfileData } from "@/lib/profile";
 
 // The fact guard (E6-6, PRD §7, §12 "zero invented facts"): after each
 // generation, the names, numbers, percentages, years, credentials and the
@@ -16,6 +16,10 @@ import { experienceMonths, formatDateRange, formatMonthYear, languageLevelLabel,
 // strongest flag, unless the sentence says it's a gap ("not yet", "aún no").
 // Deterministic and fast: word lists and lookups, accents folded, English and
 // Spanish words, no model.
+//
+// (Xperia fork) The candidate's facts can also limit what's said of them
+// (fact-limits.ts): what they don't have backs nothing, and what they only
+// used in a proof of concept is flagged when the text leaves that out.
 
 const NUMBER_WORDS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -152,6 +156,10 @@ export type FactSources = Backing & {
   limits?: FactLimit[];
   /** (Xperia fork) Years of paid work, which back a sentence about years in general, never a number on its own. */
   years?: number;
+  /** (Xperia fork) The profile's skills, which years in general say nothing about. */
+  skills?: Asked[];
+  /** (Xperia fork) Its employers and schools, folded: naming one says nothing about a skill. */
+  places?: string;
 };
 
 /** Sources from plain text: everything in `parts` backs claims, everything in `context` may be named. */
@@ -178,9 +186,6 @@ function asked(term: string): Asked | null {
 /** Tool-like at a glance, but not tools. */
 const NOT_TERMS = new Set(["e.g", "i.e", "etc", "p.ej", "ej"]);
 
-/** A tool-like word in a requirement: an acronym (AWS, CI/CD), letters with digits (B2B, ES6) or marks (C++, C#, Node.js). */
-const TOOL_LIKE = /^(?=.*\p{L})(?:.*\p{Lu}.*\p{Lu}|.*\p{L}.*\d|.*\d.*\p{L}|.*\p{L}[+#]|.*\p{L}\.\p{L})/u;
-
 /** What the posting asks for, from its requirements: their skills, languages and tool-like words. */
 export function askedTerms(requirements: Extracted["requirements"]): Asked[] {
   const found = new Map<string, Asked>();
@@ -199,8 +204,8 @@ export function askedTerms(requirements: Extracted["requirements"]): Asked[] {
   return [...found.values()];
 }
 
-/** The profile as fact sources, plus the years of experience the profile adds up to. */
-function profileParts(profile: ProfileData, experienceYears?: number): string[] {
+/** The profile as fact sources, without its facts, which may limit it. */
+function profileParts(profile: ProfileData): string[] {
   const { basics } = profile;
   return [
     basics.name, basics.headline, basics.city, basics.country, basics.summary,
@@ -226,10 +231,35 @@ function profileParts(profile: ProfileData, experienceYears?: number): string[] 
       ...section.items.flatMap((item) => [citationText(item.title), item.subtitle, formatDateRange(item), item.details]),
     ]),
     ...profile.references.flatMap((reference) => [reference.name, reference.relation, reference.company]),
-    // What the candidate says about themselves backs claims like the rest (PRO-14).
-    ...profile.facts.map((fact) => fact.text),
-    experienceYears === undefined ? "" : String(experienceYears),
   ];
+}
+
+/** (Xperia fork) Whether the source shows all of a term. */
+const shows = (source: Backing, term: Asked) => (term.exact?.test(source.raw) ?? false) || term.words.every((word) => source.words.has(word));
+
+/**
+ * (Xperia fork) The limits that hold for this profile, with only the terms
+ * they hold for. The profile's own employers, schools and projects are never
+ * one: "a project at Northwind, not in a job" is about the project. What the
+ * candidate says they lack gives way to a profile that shows it ("no
+ * production experience with Python" doesn't take Python away), unless they
+ * asked never to name it; and a personal project mentioned in passing limits
+ * nothing a job shows.
+ */
+function boundLimits(limits: readonly FactLimit[], profile: ProfileData, source: Backing, facts: readonly string[]): FactLimit[] {
+  const places = [profile.basics.name, profile.basics.city, profile.basics.country, ...profile.experience.map((entry) => entry.company), ...profile.education.map((entry) => entry.school)].filter(Boolean).map((name) => new Set(tokens(name)));
+  const projects = new Set(profile.projects.map((entry) => tokens(entry.name).join(" ")));
+  const skills = new Map(profile.skills.map((skill) => [skill.id, skill.name]));
+  const work = backing([...profile.experience.flatMap((entry) => [entry.role, citationText(entry.bullets), ...entry.skillIds.flatMap((id) => skills.get(id) ?? [])]), ...facts]);
+  return limits.flatMap((limit) => {
+    const terms = limit.terms.filter((name) => {
+      const term = asked(name);
+      if (!term || projects.has(term.words.join(" ")) || places.some((place) => term.words.every((word) => place.has(word)))) return false;
+      if (limit.kind === "never") return isUnmentionable(limit) || !shows(source, term);
+      return isOutright(limit) || !shows(work, term);
+    });
+    return terms.length > 0 ? [{ ...limit, terms }] : [];
+  });
 }
 
 /**
@@ -238,10 +268,18 @@ function profileParts(profile: ProfileData, experienceYears?: number): string[] 
  * `facts` are what the candidate tells the AI for this application (APP-15): true, like the profile.
  */
 export function sourcesFor(profile: ProfileData, extracted: Extracted | null, posting: string, experienceYears?: number, facts: string[] = []): FactSources {
+  // What the candidate says about themselves backs claims like the rest (PRO-14), but for what limits them (Xperia fork).
+  const said = splitFacts([...factTexts(profile.facts), ...facts], profile.skills.map((skill) => skill.name), profile.experience.map((entry) => entry.company));
+  const source = backing([...profileParts(profile), ...said.facts, ...said.limits.filter((limit) => limit.kind === "qualified").map((limit) => limit.sentence)]);
+  const limits = boundLimits(said.limits, profile, source, said.facts);
   const requirements = extracted?.requirements ?? [];
   const identity = extracted ? [extracted.title, extracted.company, extracted.role, extracted.location, extracted.mode, extracted.salary].filter(Boolean).join(" ") : "";
   return {
-    ...backing([...profileParts(profile, experienceYears), ...facts]),
+    ...source,
+    ...(limits.length > 0 ? { limits } : {}),
+    ...(experienceYears === undefined ? {} : { years: experienceYears }),
+    skills: profile.skills.flatMap((skill) => asked(skill.name) ?? []),
+    places: fold([...profile.experience.map((entry) => entry.company), ...profile.education.map((entry) => entry.school)].join("\n")),
     context: backing([identity, posting]),
     asked: askedTerms(requirements),
     askedNumbers: new Set(requirements.flatMap((requirement) => [...numbersIn(requirement.text).map((number) => number.value), ...(requirement.years === null ? [] : [requirement.years])])),
@@ -300,6 +338,36 @@ function holds(words: readonly string[], term: Asked): boolean {
   return false;
 }
 
+/** (Xperia fork) Whether a sentence, with its words as `words`, names a term. */
+const names = (sentence: string, words: readonly string[], term: Asked) => (term.exact ? term.exact.test(sentence) : holds(words, term));
+
+/** (Xperia fork) Whether a text names something, whatever its case or short name ("K8s" is Kubernetes). */
+export function mentions(text: string, name: string): boolean {
+  const term = asked(name);
+  return term !== null && names(text, tokens(text), term);
+}
+
+const YEARS = /\b(?:years?|anos?)\b/;
+
+/**
+ * (Xperia fork) Whether every sentence with this number is about years of
+ * work in general, which the profile adds up to: not years of a skill, an
+ * acronym ("4 years of AI") or something the posting asks for.
+ */
+function aboutYearsOfWork(raw: string, text: string, sources: FactSources): boolean {
+  return sentencesOf(text)
+    .filter((sentence) => sentence.includes(raw))
+    .every((sentence) => {
+      const words = tokens(sentence);
+      const acronyms = sentence.match(/\p{Lu}[\p{L}\p{N}&+#-]*\p{Lu}[\p{L}\p{N}&+#-]*/gu) ?? [];
+      return (
+        YEARS.test(fold(sentence)) &&
+        ![...(sources.skills ?? []), ...(sources.asked ?? [])].some((term) => names(sentence, words, term)) &&
+        acronyms.every((word) => sources.places?.includes(fold(word)))
+      );
+    });
+}
+
 /** What a check found: everything to check, and of those, what the posting asks for and the profile doesn't show. */
 export type FactCheck = {
   unverified: string[];
@@ -313,8 +381,10 @@ export type FactCheck = {
  * acronyms, numbers (including years and percentages), credentials, then the
  * posting's requirements the text claims (`unsupported`, also in `unverified`).
  * `role` checks the job's own title too, for a headline that claims it.
+ * (Xperia fork) `outsideWork` is a part that isn't about a job, such as a
+ * project's, where "only in a project of mine" goes without saying.
  */
-export function checkFacts(text: string, sources: FactSources, { role = false }: { role?: boolean } = {}): FactCheck {
+export function checkFacts(text: string, sources: FactSources, { role = false, outsideWork = false }: { role?: boolean; outsideWork?: boolean } = {}): FactCheck {
   const flags: string[] = [];
   const unsupported: string[] = [];
   const flag = (value: string, strong = false) => {
@@ -322,7 +392,9 @@ export function checkFacts(text: string, sources: FactSources, { role = false }:
     if (strong && !unsupported.some((entry) => fold(entry) === fold(value))) unsupported.push(value);
   };
   const askedTerms = (sources.asked ?? []).filter((term) => !backsTerm(sources, term));
-  const askedWords = new Set(askedTerms.flatMap((term) => term.words));
+  const limits = (sources.limits ?? []).map((limit) => ({ limit, terms: limit.terms.flatMap((term) => asked(term) ?? []) }));
+  const never = limits.filter(({ limit }) => limit.kind === "never");
+  const askedWords = new Set([...askedTerms, ...never.flatMap(({ terms }) => terms)].flatMap((term) => term.words));
   // A headline's "Senior Kubernetes Engineer" is a claim even though the posting's title says it.
   const context = role ? null : sources.context;
 
@@ -346,6 +418,7 @@ export function checkFacts(text: string, sources: FactSources, { role = false }:
   // (its salary, its days in the office) may be named, but not the ones it asks for.
   for (const number of numbersIn(text)) {
     if (sources.numbers.has(number.value)) continue;
+    if (number.value === sources.years && aboutYearsOfWork(number.raw, text, sources)) continue;
     // "one of the…", "a single…" aren't claims.
     if (/^\p{L}+$/u.test(number.raw) && number.value <= 2) continue;
     if (context?.numbers.has(number.value) && !sources.askedNumbers?.has(number.value)) continue;
@@ -365,7 +438,57 @@ export function checkFacts(text: string, sources: FactSources, { role = false }:
       for (const term of askedTerms) if (term.exact ? term.exact.test(sentence) : holds(words, term)) flag(term.term, true);
     }
   }
-  return { unverified: flags, unsupported };
+  if (limits.length === 0) return { unverified: flags, unsupported };
+
+  // (Xperia fork) What the candidate's own facts rule out, and what they only allow with its nuance, said there or right beside it.
+  const sentences = sentencesOf(text).map((sentence) => ({ sentence, words: tokens(sentence), gap: GAP_CUES.test(fold(sentence)), nuance: hasNuance(sentence) }));
+  for (const { limit, terms } of never) {
+    const always = isUnmentionable(limit);
+    for (const term of terms) if (sentences.some((entry) => (always || !entry.gap) && names(entry.sentence, entry.words, term))) flag(term.term, true);
+  }
+  const qualified: string[] = [];
+  if (!outsideWork) {
+    for (const { limit, terms } of limits) {
+      if (limit.kind !== "qualified") continue;
+      for (const term of terms) {
+        const bare = sentences.some((entry, index) => names(entry.sentence, entry.words, term) && !entry.gap && ![sentences[index - 1], entry, sentences[index + 1]].some((near) => near?.nuance));
+        if (bare && !qualified.some((entry) => fold(entry) === fold(term.term))) qualified.push(term.term);
+      }
+    }
+  }
+  return { unverified: flags, unsupported, ...(qualified.length > 0 ? { qualified } : {}) };
+}
+
+/**
+ * (Xperia fork) The names, numbers, skills and credentials `before` gives and
+ * `after` doesn't, so an edit meant for the style can't drop one unseen.
+ */
+export function lostFacts(before: string, after: string, sources: FactSources): string[] {
+  const lost: string[] = [];
+  const add = (value: string) => {
+    if (!lost.some((entry) => fold(entry) === fold(value))) lost.push(value);
+  };
+  const folded = fold(after);
+  const words = tokens(after);
+  const kept = new Set(words);
+  const starts = sentenceStarts(before);
+  for (const match of before.matchAll(/[\p{Lu}][\p{L}\p{N}&'’+#-]*/gu)) {
+    const word = trimEnd(match[0].replace(/['’]s$/, ""), "-'’");
+    const lower = fold(word);
+    const acronym = (word.match(/\p{Lu}/gu)?.length ?? 0) >= 2;
+    if ((starts.has(match.index) && !acronym) || NOT_NAMES.has(lower) || MONTHS_AND_DAYS.has(lower)) continue;
+    if (!kept.has(canonical(lower)) && !folded.includes(lower)) add(word);
+  }
+  const numbers = new Set(numbersIn(after).map((number) => number.value));
+  for (const number of numbersIn(before)) {
+    if (/^\p{L}+$/u.test(number.raw) && number.value <= 2) continue;
+    if (!numbers.has(number.value)) add(number.raw);
+  }
+  for (const match of before.matchAll(CREDENTIAL)) if (!folded.includes(fold(match[1]).slice(0, 7))) add(match[1]);
+  const named = [...(sources.skills ?? []), ...(sources.asked ?? []), ...(sources.limits ?? []).flatMap((limit) => limit.terms.flatMap((term) => asked(term) ?? []))];
+  const wordsBefore = tokens(before);
+  for (const term of named) if (names(before, wordsBefore, term) && !names(after, words, term)) add(term.term);
+  return lost;
 }
 
 /** What in `text` the sources don't back (see checkFacts), as one list. */
@@ -375,6 +498,10 @@ export function unverifiedFacts(text: string, sources: FactSources): string[] {
 
 /** Units the guard doesn't read: built from the profile in code (skills, languages), or the letter's sign-off. */
 const UNCHECKED = ["skills", "languages", "sign-off"];
+
+/** (Xperia fork) How a unit is checked: a headline claims the job's title, and a project's or a degree's part isn't about a job. */
+export const checkUnit = (unitId: string, text: string, sources: FactSources): FactCheck =>
+  checkFacts(text, sources, { role: unitId === "headline", outsideWork: /^(?:project|education|custom-\w+):/.test(unitId) });
 
 /**
  * Checks each unit and notes what couldn't be backed on the unit itself:
@@ -386,7 +513,10 @@ export function guardUnits(units: Unit[], sources: FactSources): Unit[] {
     // Which requirements it serves (E30-4) stays; a new guard replaces an old one.
     const unit = { id, label, text, ...(serves ? { serves } : {}) };
     if (UNCHECKED.includes(id)) return unit;
-    const { unverified, unsupported } = checkFacts(text, sources, { role: id === "headline" });
+    const check = checkUnit(id, text, sources);
+    const { unsupported } = check;
+    // What's missing its nuance is to check too (Xperia fork).
+    const unverified = [...new Set([...check.unverified, ...(check.qualified ?? [])])];
     return unverified.length > 0 ? { ...unit, unverified, ...(unsupported.length > 0 ? { unsupported } : {}) } : unit;
   });
 }

@@ -6,7 +6,7 @@ import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
 
-import { addGapSkill, addSentApplication, savePostingForLater, startReadingPosting, startWritingApplication } from "./actions";
+import { addGapSkill, addSentApplication, fetchPostingText, savePostingForLater, startReadingPosting, startWritingApplication } from "./actions";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -25,6 +25,9 @@ vi.mock("@/lib/profile-data", async () => {
   const { demoProfile } = await import("@/lib/demo-profile");
   return { loadProfile: async () => demoProfile() };
 });
+
+const fetched = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/posting-fetch", async (original) => ({ ...(await original<typeof import("@/lib/posting-fetch")>()), fetchPosting: fetched }));
 
 const prisma = () => db.client!;
 
@@ -199,6 +202,21 @@ describe("savePostingForLater (E31-3)", () => {
     const posting = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "job-1", dismissedAt: new Date() } });
     expect(await savePostingForLater({ ...later, postingId: posting.id })).toEqual({ ok: true, data: posting.id });
     expect(await prisma().posting.findUniqueOrThrow({ where: { id: posting.id } })).toMatchObject({ savedAt: expect.any(Date), dismissedAt: null });
+  });
+});
+
+describe("fetchPostingText (E7-8)", () => {
+  it("asks for the text of a posting on a site it never opens, without opening it, and doesn't follow a link there (Xperia fork)", async () => {
+    for (const link of ["https://www.linkedin.com/jobs/view/1", "es.indeed.com/viewjob?jk=2", "https://freehire.me/api/v1/go/x"]) {
+      expect(await fetchPostingText({ link }), link).toMatchObject({ ok: false, error: expect.stringContaining("paste the posting's text") });
+    }
+    expect(fetched).not.toHaveBeenCalled();
+
+    fetched.mockResolvedValue({ ok: true, text: "All of it.", url: "https://jobs.example/1", doubtful: false, source: "page" });
+    expect(await fetchPostingText({ link: "jobs.example/1" })).toEqual({ ok: true, data: { text: "All of it.", url: "https://jobs.example/1", doubtful: false } });
+    const { allow } = fetched.mock.calls[0][1] as { allow: (url: string) => Promise<string | null> };
+    expect(await allow("https://jobs.example/2")).toBeNull();
+    expect(await allow("https://www.infojobs.net/x")).toContain("paste");
   });
 });
 

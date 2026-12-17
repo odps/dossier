@@ -2,10 +2,13 @@ import "server-only";
 
 import { z } from "zod";
 
-import { fullText } from "@/lib/job-search/find";
+import { countryCodeFor } from "@/lib/job-search/countries";
+import { enrichPosting, needsText } from "@/lib/job-search/enrich";
+import { checkOpen, saveOpenCheck, withStored } from "@/lib/job-search/open-check";
 import { foundPostingSchema, postingKey, type FoundPosting } from "@/lib/job-search/search";
 import { saveScore } from "@/lib/posting-scores";
 import { postingStates } from "@/lib/postings";
+import { prisma } from "@/lib/prisma";
 import { levelsProblem, listProfiles } from "@/lib/profiles";
 import { breakdownSchema } from "@/lib/fit";
 import { loadPostingScorer, loadScoringProfile } from "@/lib/scoring";
@@ -26,20 +29,32 @@ export const scoreProfilesSchema = z.union([z.literal("all"), z.string().min(1)]
  * Score in Positions (#208, E25-5): how well one posting fits one profile or
  * every profile, as the job agent scores them, with the scoring model
  * Settings → Scoring chose. A source that sent only the start of it is asked
- * for the rest first. Each score is kept with the posting; with all
+ * for the rest first, then (Xperia fork) the employer's own posting looked
+ * for, and whether it's still open. A closed one is scored all the same,
+ * since the user asked, and says it's closed. Each score is kept with the posting; with all
  * profiles, those whose levels aren't chosen yet are left out. Gives the
  * posting's best score and all its scores, as Positions shows them.
  */
 export const scorePostingJob = defineJob({
   type: "posting-score",
   input: z.object({ posting: foundPostingSchema, profiles: scoreProfilesSchema }),
-  result: z.object({ score: profileFitResult.nullable(), scores: z.array(profileFitResult) }),
+  result: z.object({
+    score: profileFitResult.nullable(),
+    scores: z.array(profileFitResult),
+    open: z.object({ state: z.enum(["open", "closed", "unknown"]), checkedAt: z.string() }).nullable().optional(),
+  }),
   async run({ posting, profiles: asked }, { step, signal }) {
     let description = posting.description;
-    if (!posting.complete) {
+    if (needsText(posting)) {
       await step("Getting the whole posting");
-      description = (await fullText(posting)) ?? posting.description;
+      const country = await prisma.profileField.findFirst({ where: { key: "country" }, select: { value: true } });
+      description = (await enrichPosting(posting, countryCodeFor(country?.value ?? ""), { signal })).posting.description;
     }
+    await step("Checking it's still open");
+    const check = await checkOpen(await withStored(posting), { signal });
+    signal.throwIfAborted();
+    await saveOpenCheck(posting, check);
+    if (check.text && check.text.length > description.length && needsText({ complete: posting.complete, description })) description = check.text;
     const all = await listProfiles();
     const chosen = asked === "all" ? all : [all.find((profile) => profile.id === asked) ?? all[0]];
     const ready = asked === "all" ? (await Promise.all(chosen.map(async (profile) => ((await levelsProblem(profile.id)) ? [] : [profile])))).flat() : chosen;
@@ -53,7 +68,7 @@ export const scorePostingJob = defineJob({
       await saveScore(posting, data, scoredWith, id);
     }
     const state = (await postingStates([posting])).get(postingKey(posting));
-    return { score: state?.score ?? null, scores: state?.scores ?? [] };
+    return { score: state?.score ?? null, scores: state?.scores ?? [], open: state?.open ?? null };
   },
 });
 

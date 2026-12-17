@@ -1,5 +1,5 @@
 import { citationText } from "@/lib/citation";
-import { experienceMonths, factTexts, formatDateRange, formatMonthYear, languageLevelLabel, paidRoles, type CustomSection, type ProfileData } from "@/lib/profile";
+import { experienceMonths, factTexts, formatDateRange, formatMonthYear, languageLevelLabel, paidRoles, skillLevelLine, type CustomSection, type ProfileData } from "@/lib/profile";
 import { levelRangeLabel, type LevelRange } from "@/lib/profile-levels";
 import { REMOTE_OPEN_TO, WORK_MODES, type Workplace } from "@/lib/profile-workplace";
 
@@ -231,7 +231,7 @@ export function profileTerms(profile: ProfileData): { salaryExpectation?: Record
  * kept off resumes are in it too: hiding is about a resume's length, not
  * what's true. Never the name, contact details, references or links.
  */
-export function scoringState(posting: ScoringPosting, { data: profile, levels, workplace }: ScoringProfile, today = new Date()) {
+export function scoringState(posting: ScoringPosting, { data: profile, levels, workplace, relevant }: ScoringProfile, today = new Date()) {
   const skillNames = new Map(profile.skills.map((skill) => [skill.id, skill.name]));
   const skillsOf = (ids: readonly string[]) => ids.flatMap((id) => skillNames.get(id) ?? []);
   const role = (entry: ProfileData["experience"][number]) => ({
@@ -251,7 +251,8 @@ export function scoringState(posting: ScoringPosting, { data: profile, levels, w
     candidate: {
       headline: basics.headline,
       summary: basics.summary,
-      skills: profile.skills.map((skill) => skill.name),
+      // With how well and how long, when the user says (Xperia fork): "Figma (Advanced · 5 years)".
+      skills: profile.skills.map((skill) => (skillLevelLine(skill) ? `${skill.name} (${skillLevelLine(skill)})` : skill.name)),
       languages: profile.languages.map((language) => `${language.name}: ${languageLevelLabel(language.level)}`),
       ...(facts.length > 0 ? { factsAboutMe: facts } : {}),
       workExperience: {
@@ -276,7 +277,7 @@ export function scoringState(posting: ScoringPosting, { data: profile, levels, w
         degrees: profile.education.map((entry) => ({ degree: entry.degree, school: entry.school, dates: formatDateRange(entry), notes: entry.notes })),
         ...(customEntries(profile.customSections, "EDUCATION").length > 0 ? { otherEducation: customEntries(profile.customSections, "EDUCATION") } : {}),
       },
-      ...seniorityAndLocation({ data: profile, levels, workplace }, today),
+      ...seniorityAndLocation({ data: profile, levels, workplace, relevant }, today),
       // What the candidate expects to earn (Xperia), when the profile says.
       ...(profileTerms(profile).salaryExpectation ? { salaryExpectation: profileTerms(profile).salaryExpectation } : {}),
     },
@@ -284,7 +285,7 @@ export function scoringState(posting: ScoringPosting, { data: profile, levels, w
 }
 
 /** The levels a profile is for and where it wants to work, as scoring models read them; the Claude connector's get_profile gives Claude the same. */
-export function seniorityAndLocation({ data: profile, levels, workplace }: ScoringProfile, today = new Date()) {
+export function seniorityAndLocation({ data: profile, levels, workplace, relevant }: ScoringProfile, today = new Date()) {
   const { basics } = profile;
   const { workPermit, drivingLicence } = profileTerms(profile);
   return {
@@ -292,6 +293,8 @@ export function seniorityAndLocation({ data: profile, levels, workplace }: Scori
       levels: levelRangeLabel(levels),
       // Models add up date ranges badly (#279): counted here, overlapping roles once.
       yearsOfPaidWork: yearsOf(experienceMonths(profile, today)),
+      // (Xperia fork) In the kind of work the profile is for, when that's known: what a posting's years are about.
+      ...(relevant && relevant.months !== null ? { yearsOfRelevantWork: yearsOf(relevant.months) } : {}),
       roles: paidRoles(profile.experience).map((entry) => ({ role: entry.role, dates: formatDateRange(entry) })),
     },
     location: {

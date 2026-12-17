@@ -1,4 +1,4 @@
-import { experienceMonths, languageLevelLabel, type ProfileData } from "@/lib/profile";
+import { experienceMonths, languageLevelLabel, relevantMonths, relevantRolesOf, type ProfileData } from "@/lib/profile";
 
 import { EEO_KEYS, type AnswerKey, type Answers } from "./match";
 import type { ProfileExtras } from "./profile-extras";
@@ -10,9 +10,11 @@ import type { SavedAnswers } from "./saved";
 // split it can't be sure of (a name in three words) is marked for review.
 
 export type AnswerSources = {
-  profile: Pick<ProfileData, "basics" | "experience" | "customSections" | "education" | "languages">;
+  profile: Pick<ProfileData, "basics" | "experience" | "customSections" | "education" | "languages" | "skills" | "preferences">;
   extras: ProfileExtras;
   saved: SavedAnswers;
+  /** The roles the user said count as experience for this profile's jobs (profile settings); without them they're told by their titles. */
+  relevantRoles?: readonly string[] | null;
   /** Whether the profile would move, once the user has looked at where it wants to work; null before. */
   relocate: boolean | null;
   application: { role: string; coverLetterText: string; hasResume: boolean; hasLetter: boolean } | null;
@@ -50,16 +52,31 @@ const isUrlOf = (url: string, host: RegExp) => {
   }
 };
 
+/**
+ * Months of the work this profile looks for, and whether the roles that
+ * count are Dossier's guess. Null when none can be told.
+ */
+function relevantWork(profile: AnswerSources["profile"], chosen: readonly string[] | null, today: Date): { months: number | null; guessed: boolean } {
+  // Both read only the work and the preferences, which the sources have.
+  const whole = profile as ProfileData;
+  const { ids, guessed } = relevantRolesOf(whole, chosen);
+  return { months: relevantMonths(whole, ids, today), guessed };
+}
+
+/** "3 years", "17 months": short stretches in months, since a year less matters there. */
+const stretch = (months: number) => (months < 24 ? `${months} month${months === 1 ? "" : "s"}` : `${Math.floor(months / 12)} years`);
+
 /** "No", "None", "Ninguno": a licence field that says there's none. */
 const NONE = /^(no|none|ninguno|ninguna|sin|n\/a|-)\b/i;
 
-export function buildAnswers({ profile, extras, saved, relocate, application, today }: AnswerSources): Answers {
+export function buildAnswers({ profile, extras, saved, relocate, relevantRoles, application, today }: AnswerSources): Answers {
   const { basics } = profile;
   const name = splitName(basics.name);
   const surnames = name.last.split(/\s+/).filter(Boolean);
   const phone = splitPhone(basics.phone);
   const current = profile.experience.find((entry) => entry.current && !entry.volunteering);
   const months = experienceMonths(profile, today);
+  const relevant = relevantWork(profile, relevantRoles ?? null, today);
   const website = basics.website.trim();
   const github = extras.githubUrl || (website && isUrlOf(website, /(^|\.)github\.com$/i) ? website : "");
   const portfolio = extras.portfolioUrl || (website && !isUrlOf(website, /(^|\.)(github|linkedin)\.com$/i) ? website : "");
@@ -117,9 +134,13 @@ export function buildAnswers({ profile, extras, saved, relocate, application, to
     eeo: Object.fromEntries(EEO_KEYS.filter((key) => saved[key]).map((key) => [key, saved[key]])),
     review,
     files: { resume: application?.hasResume ?? false, coverLetter: application?.hasLetter ?? false },
-    notes: extras.workPermit
-      ? { workAuthorization: `Your profile says: “${extras.workPermit}”.`, sponsorship: `Your profile says: “${extras.workPermit}”.` }
-      : {},
+    notes: {
+      ...(extras.workPermit ? { workAuthorization: `Your profile says: “${extras.workPermit}”.`, sponsorship: `Your profile says: “${extras.workPermit}”.` } : {}),
+      ...(relevant.months === null ? {} : { yearsExperience: `In the work this profile looks for: ${stretch(relevant.months)}${relevant.guessed ? ", going by your job titles" : ""}.` }),
+    },
+    // Only where the user says it: no level or mention of a skill is turned into years.
+    skillYears: profile.skills.flatMap(({ name, years }) => (years ? [{ name, years }] : [])),
+    relevantYears: relevant.months === null ? null : Math.floor(relevant.months / 12),
   };
   return answers;
 }

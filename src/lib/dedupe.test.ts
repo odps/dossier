@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cityKey, companyKey, isBoardLink, sameJob, textOverlap, titleKey, type Comparable } from "./dedupe";
+import { cityKey, companyKey, compatiblePlaces, isBoardLink, maybeSameJob, sameJob, textOverlap, titleKey, type Comparable } from "./dedupe";
 
 const text = (topic: string) =>
   `We are looking for someone to build ${topic} with us. You will work in a small team, ship often and talk to the people who use what we make. ` +
@@ -60,6 +60,15 @@ describe("what postings are compared by (E22-6)", () => {
     expect(cityKey("")).toBe("");
   });
 
+  it("doesn't take a country, or working from home, for a city (Xperia fork)", () => {
+    for (const place of ["Spain", "España", "Remote", "Remote - Spain", "Home Based - Spain", "100% remoto", "Teletrabajo"]) expect(cityKey(place), place).toBe("");
+    expect(compatiblePlaces("Madrid, Spain", "Remote - Spain")).toBe(true);
+    expect(compatiblePlaces("Paterna, Valencia", "Valencia")).toBe(true);
+    expect(compatiblePlaces("Madrid; Barcelona", "Barcelona, Spain")).toBe(true);
+    expect(compatiblePlaces("Madrid / Hybrid", "Barcelona / Hybrid")).toBe(false);
+    expect(compatiblePlaces("San Francisco, CA", "Los Angeles, CA")).toBe(false);
+  });
+
   it("tells a job board's link from the employer's", () => {
     for (const url of ["https://www.linkedin.com/jobs/view/1", "https://de.indeed.com/viewjob?jk=2", "https://www.adzuna.de/details/3", "https://www.stepstone.de/stellenangebote--x.html"]) expect(isBoardLink(url)).toBe(true);
     for (const url of ["https://careers.northwind.example/jobs/1", "https://jobs.lever.co/northwind/2", "https://boards.greenhouse.io/northwind/jobs/3", "not a link"]) expect(isBoardLink(url)).toBe(false);
@@ -109,5 +118,47 @@ describe("the same job (E22-6)", () => {
   it("needs a city for the same title, unless both are remote", () => {
     expect(sameJob(posting({ url: "" }), posting({ url: "", place: "" }))).toBeNull();
     expect(sameJob(posting({ url: "", place: "", remote: true }), posting({ url: "", place: "", remote: false }))).toBeNull();
+    // A country isn't a city (Xperia fork): with the same words it's still the same place, as before; against a city it isn't known.
+    expect(sameJob(posting({ url: "", place: "Spain" }), posting({ url: "", place: "Spain" }))).toBe(3);
+    expect(sameJob(posting({ url: "", place: "Spain" }), posting({ url: "", place: "Madrid" }))).toBeNull();
+    expect(sameJob(posting({ place: "Spain" }), posting({ place: "Madrid" }))).toBe(2);
+  });
+});
+
+describe("maybe the same job under another company's name (Xperia fork)", () => {
+  // Sentences of their own, so the overlap is the share of them two texts have in common.
+  const sentences = (topic: string, count: number) => Array.from({ length: count }, (_, index) => `${topic}${index} builds ${topic}x${index * 3} for ${topic}y${index * 5} daily`);
+  const body = (...parts: string[][]) => parts.flat().join(". ");
+  const common = sentences("travel", 15);
+  const job = (extra: Partial<Comparable> = {}) => posting({ url: "", title: "AI Engineer", place: "Palma, Spain", description: body(common, sentences("a", 4)), ...extra });
+
+  it("is when an agency's name and the group's differ and one text names the other's company", () => {
+    const one = job({ company: "HBX Group", description: body(common, sentences("a", 5)) });
+    const other = job({ company: "hotelbedsgroup", description: body(common, ["Join HBX Group today"], sentences("b", 4)) });
+    expect(textOverlap(one.description, other.description)).toBeGreaterThan(0.7);
+    expect(textOverlap(one.description, other.description)).toBeLessThan(0.8);
+    expect(maybeSameJob(one, other)).toBe(true);
+    expect(maybeSameJob(other, one)).toBe(true);
+    // Without the name, that much in common may be a template.
+    expect(maybeSameJob(one, { ...other, description: body(common, sentences("b", 5)) })).toBe(false);
+  });
+
+  it("isn't for two companies of a group that share a template", () => {
+    const parent = job({ company: "Allianz", description: body(common, sentences("a", 5)) });
+    const child = job({ company: "Allianz Technology", description: body(common, ["Join Allianz today"], sentences("b", 4)) });
+    expect(maybeSameJob(parent, child)).toBe(false);
+  });
+
+  it("needs the same title, level and place, and enough text", () => {
+    const one = job({ company: "Acme" });
+    const copy = job({ company: "Contoso" });
+    expect(maybeSameJob(one, copy)).toBe(true);
+    expect(maybeSameJob(one, { ...copy, place: "Spain" })).toBe(true);
+    expect(maybeSameJob(one, { ...copy, title: "Senior AI Engineer" })).toBe(false);
+    expect(maybeSameJob(one, { ...copy, title: "Data Engineer" })).toBe(false);
+    expect(maybeSameJob(one, { ...copy, place: "Madrid" })).toBe(false);
+    expect(maybeSameJob({ ...one, description: "Join us." }, { ...copy, description: "Join us." })).toBe(false);
+    // The same company twice is sameJob's to say, so Not the same job holds.
+    expect(maybeSameJob(one, { ...copy, company: "Acme S.L." })).toBe(false);
   });
 });

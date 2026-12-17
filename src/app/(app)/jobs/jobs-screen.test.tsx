@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -597,6 +597,24 @@ describe("the same job on several portals (E22-6)", () => {
     expect(screen.getByRole("link", { name: /^Apply on the company's site/ })).toHaveAttribute("href", "https://jobs.lever.co/northwind");
     expect(screen.getByRole("link", { name: /^Open posting/ })).toHaveAttribute("href", linkedIn.url);
     expect(screen.getByText(/Northwind S\.L\. has its own job board/)).toBeInTheDocument();
+  });
+
+  it("says whether it's still open, and which posting looks like the same job (Xperia fork)", async () => {
+    const checked = (open: PostingState["open"], extra: Partial<PostingState> = {}) => ({ ...state, open, ...extra });
+    const today = new Date().toISOString();
+    const other = posting("z", { title: "Designer", company: "HBX Group" });
+    const { unmount } = renderScreen({ today, library: { postings: [posting("a", { state: checked({ state: "open", checkedAt: today }, { sameAs: "JSEARCH:z" }) }), other], total: 2, more: false } });
+    expect(screen.getByText("Still open, checked today")).toBeInTheDocument();
+    expect(screen.getByText(/Looks like the same job as/)).toHaveTextContent("Looks like the same job as Designer, HBX Group, under another company's name.");
+    expect(screen.getByRole("link", { name: "Designer, HBX Group" })).toHaveAttribute("href", "/jobs?focus=JSEARCH%3Az");
+    unmount();
+    renderScreen({ today, library: { postings: [posting("a", { state: checked({ state: "closed", checkedAt: today }, { saved: true }) })], total: 1, more: false } });
+    expect(screen.getByRole("button", { name: /^Designer a/ })).toHaveTextContent("Closed");
+    expect(screen.getByRole("note")).toHaveTextContent("the employer no longer lists this job");
+    // A check that couldn't tell says nothing.
+    cleanup();
+    renderScreen({ today, library: { postings: [posting("a", { state: checked({ state: "unknown", checkedAt: today }) })], total: 1, more: false } });
+    expect(screen.queryByText(/Still open|Closed/)).not.toBeInTheDocument();
   });
 
   it("shows them apart again on Not the same job", async () => {

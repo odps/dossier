@@ -16,9 +16,10 @@ vi.mock("@/lib/prisma", async () => {
 const provider = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/lib/ai", () => ({ getAiProvider: async () => provider.current }));
 vi.mock("@/lib/ai/task-options", () => ({ loadTaskOptions: async () => ({ creativity: "BALANCED", strict: true, language: null }) }));
+const told = vi.hoisted(() => ({ facts: ["Relocating in January."] }));
 vi.mock("@/lib/profile-data", async () => {
   const { demoProfile } = await import("@/lib/demo-profile");
-  return { loadProfile: async () => demoProfile(), loadFactTexts: async () => ["Relocating in January."] };
+  return { GAP_FACT_PREFIX: "I don't have this: ", loadProfile: async () => demoProfile(), loadFactTexts: async () => told.facts };
 });
 vi.mock("@/lib/settings-data", () => ({
   loadSettings: async () => ({ dateFormat: "DAY_MONTH_YEAR", docLanguage: null, includeRefs: true, strict: true, showDiff: true }),
@@ -37,6 +38,7 @@ const RESUME = { summary: "Designer who makes payments calm.", roles: [], projec
 
 beforeEach(async () => {
   await resetDatabase(prisma());
+  told.facts = ["Relocating in January."];
   vi.mocked(emit).mockClear();
   await prisma().application.create({
     data: { id: "app-1", title: "Designer · Ledgerly", company: "Ledgerly", role: "Designer", location: "Amsterdam", language: "English", postingText: "Ledgerly is hiring a Designer in Amsterdam." },
@@ -52,8 +54,8 @@ describe("writeApplicationJob (E31-4)", () => {
     expect(steps).toEqual([...WRITE_APPLICATION_STEPS]);
     const documents = await prisma().document.findMany({ where: { applicationId: "app-1" }, include: { versions: true } });
     expect(documents.map((document) => [document.kind, document.writtenWith, document.versions.map((version) => version.cause)]).sort()).toEqual([
-      ["COVER_LETTER", "write-cover-letter@8", ["WRITTEN"]],
-      ["RESUME", "tailor-resume@11", ["WRITTEN"]],
+      ["COVER_LETTER", "write-cover-letter@9", ["WRITTEN"]],
+      ["RESUME", "tailor-resume@12", ["WRITTEN"]],
     ]);
     const letter = documents.find((document) => document.kind === "COVER_LETTER")!;
     expect((letter.units as { id: string }[]).map((unit) => unit.id)).toEqual(["sender", "date", "recipient", "greeting", "paragraph:1", "sign-off", "signature"]);
@@ -62,6 +64,14 @@ describe("writeApplicationJob (E31-4)", () => {
     expect(message.text).toMatch(/^Here's what I tailored for Ledgerly:/);
     expect(message.text).toContain("Took your note into account: “Relocating in January.”");
     expect(emit).toHaveBeenCalledWith("documents.written", { applicationId: "app-1", title: "Designer", company: "Ledgerly", resume: true, letter: true });
+  });
+
+  it("never takes what the user doesn't have for their note (Xperia fork)", async () => {
+    told.facts = ["I don't have this: Kubernetes", "Relocating in January."];
+    await writeApplicationJob.run({ applicationId: "app-1", write: "both" }, context());
+    const [message] = await prisma().chatMessage.findMany({ where: { applicationId: "app-1" } });
+    expect(message.text).toContain("Took your note into account: “Relocating in January.”");
+    expect(message.text).not.toContain("Kubernetes");
   });
 
   it("writes only the one asked for, skipping its step", async () => {

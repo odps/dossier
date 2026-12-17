@@ -1,4 +1,4 @@
-import { Bot, BriefcaseBusiness, ClipboardPen, FileText, Gauge, House, Inbox, Rocket, Search, Settings, UserRound, UsersRound, type LucideIcon } from "lucide-react";
+import { Bot, BriefcaseBusiness, ClipboardPen, FileText, Gauge, House, Inbox, ListChecks, Rocket, Search, Settings, UserRound, UsersRound, type LucideIcon } from "lucide-react";
 
 // The app's sections, shared by the sidebar and the page bar so they always agree.
 
@@ -23,6 +23,8 @@ export const NAV: { label?: string; items: NavItem[]; profiles?: true }[] = [
   {
     label: "Track",
     items: [
+      // (Xperia fork) The day's screen: applications made ready, and what only the user can answer.
+      { href: "/queue", label: "Ready to validate", icon: ListChecks },
       {
         href: "/applications",
         label: "Applications",

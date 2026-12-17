@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bookmarkletHref } from "./bookmarklet";
-import { GREENHOUSE } from "./forms.test-data";
-import { FILL_WINDOW_NAME, PROTOCOL, PROTOCOL_VERSION, type ScannedField } from "./types";
+import { ASHBY_REAL, GREENHOUSE } from "./forms.test-data";
+import { BOOKMARKLET_BUILD, FILL_WINDOW_NAME, PROTOCOL, PROTOCOL_VERSION, type ScannedField } from "./types";
 
 // (Xperia fork) The built bookmarklet itself, run on a sample Greenhouse
 // form: it opens Dossier's window, answers only that window at Dossier's
@@ -60,7 +60,7 @@ describe("the bookmarklet", () => {
     expect(sent).toEqual([]);
 
     post({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "hello" });
-    expect(lastSent()).toMatchObject({ type: "form", key: KEY, page: { url: location.href } });
+    expect(lastSent()).toMatchObject({ type: "form", key: KEY, page: { url: location.href }, build: BOOKMARKLET_BUILD });
     expect(lastSent().fields!.map((field) => field.label)).toContain("First Name");
   });
 
@@ -93,6 +93,31 @@ describe("the bookmarklet", () => {
     expect(document.getElementById("q6")!.getAttribute("data-dossier-fill")).toBe("empty");
     expect(lastSent()).toMatchObject({ type: "filled", results: [{ id: id("First Name"), ok: true }, { ok: true }] });
     expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it("fills one form at a time, and presses no button that sends it", async () => {
+    document.body.innerHTML = `<form>${ASHBY_REAL}</form>`;
+    const submitted = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector("form")!.addEventListener("submit", submitted);
+    click();
+    post({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "hello" });
+    const fields = lastSent().fields!;
+    const relocate = fields.find((field) => field.kind === "buttons")!.id;
+    const name = fields.find((field) => field.label === "Name")!.id;
+    const fill = (value: string) => post({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "fill", values: [{ id: relocate, value: "Yes", review: false }, { id: name, value, review: false }], files: [], unanswered: [] });
+
+    fill("Ada");
+    fill("Mallory");
+    post({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "rescan" });
+    // The page's buttons never show they're pressed: it waits a second for them.
+    await vi.waitFor(() => expect(lastSent().type).toBe("filled"), { timeout: 5000 });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(sent.filter((message) => (message as { type: string }).type === "filled")).toHaveLength(1);
+    expect((document.getElementById("_systemfield_name") as HTMLInputElement).value).toBe("Ada");
+    // This page's buttons say nothing once pressed: amber, never green.
+    expect(lastSent().results).toEqual([{ id: relocate, ok: false, why: expect.any(String) }, { id: name, ok: true }]);
+    expect(submitted).not.toHaveBeenCalled();
+    expect(document.querySelector(".ashby-application-form-submit-button")!.getAttribute("data-dossier-fill")).toBeNull();
   });
 
   it("ignores a fill from anywhere but Dossier's window", async () => {

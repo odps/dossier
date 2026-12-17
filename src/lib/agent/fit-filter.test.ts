@@ -49,6 +49,18 @@ describe("what the job agent leaves out before scoring (audit §3)", () => {
     expect(fitSkip(posting("Jefe de Proyecto", "Valencia"), profile({}, { levels: null }), search)).toBeNull();
   });
 
+  it("leaves out a posting that asks for far more years than the profile has in this kind of work (Xperia fork)", () => {
+    const asks = (years: number) => posting("Data Engineer", "Valencia", false, { description: `You have at least ${years} years of experience with data.` });
+    const levels = { from: "junior", to: "senior" } as const;
+    expect(fitSkip(asks(5), profile({}, { levels, relevantMonths: 17 }), search)).toBe("years");
+    expect(fitSkip(asks(4), profile({}, { levels, relevantMonths: 17 }), search)).toBeNull();
+    expect(fitSkip(asks(5), profile({}, { levels, relevantMonths: 18 }), search)).toBe("years");
+    expect(fitSkip(asks(5), profile({}, { levels, relevantMonths: 19 }), search)).toBeNull();
+    // Not known: the years don't say anything.
+    expect(fitSkip(asks(9), profile({}, { levels, relevantMonths: null }), search)).toBeNull();
+    expect(fitSkip(asks(9), profile({}, { levels }), search)).toBeNull();
+  });
+
   it("leaves out on-site and hybrid postings in another city, and keeps those in the city or its province", () => {
     expect(fitSkip(posting("Desarrollador", "Madrid, Spain"), profile(), search)).toBe("place");
     expect(fitSkip(posting("Desarrollador", "Berlin, Germany"), profile(), search)).toBe("place");

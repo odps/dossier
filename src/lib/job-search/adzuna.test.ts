@@ -5,6 +5,7 @@ import { adzunaPage } from "@/test/job-search-fixtures";
 
 import { builtInAdapter } from "@/lib/portals/adapters";
 
+import { automaticAccess } from "./automatic-access";
 import { EMPTY_QUERY } from "./search";
 
 const adzuna = builtInAdapter("ADZUNA");
@@ -129,7 +130,8 @@ describe("Adzuna details and test", () => {
     stubFetch(() => json(adzunaPage));
     const [posting] = (await adzuna.search(query, credentials, null)).postings;
     expect(await adzuna.details(posting, credentials)).toBe("The whole posting.");
-    expect(fetchPosting).toHaveBeenCalledWith(posting.url);
+    // Nobody asked to open it: only where the site allows it, saying it's Dossier (Xperia fork).
+    expect(fetchPosting).toHaveBeenCalledWith(posting.url, { allow: automaticAccess, userAgent: expect.stringContaining("Dossier/") });
 
     fetchPosting.mockResolvedValueOnce({ ok: false, error: "unreadable" });
     expect(await adzuna.details(posting, credentials)).toBeNull();

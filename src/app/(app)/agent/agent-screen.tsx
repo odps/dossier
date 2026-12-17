@@ -54,9 +54,9 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
   });
   const running = Boolean(runJobId) && (!run || run.status === "QUEUED" || run.status === "RUNNING");
 
-  const runNow = () =>
+  const runNow = (older = false) =>
     startTransition(async () => {
-      const result = toastResult(await runAgentNow({}));
+      const result = toastResult(await runAgentNow({ older }));
       if (result.ok) setRunJobId(result.data.jobId);
     });
 
@@ -142,6 +142,10 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
               <Link href="/settings?section=agent" className={buttonClassName("secondary", "sm")}>
                 Searches
               </Link>
+              {/* (Xperia fork) The same requests, for postings of any date. */}
+              <Button variant="secondary" size="sm" aria-disabled={running || pending || undefined} onClick={() => !running && !pending && runNow(true)}>
+                Search older ones too
+              </Button>
               <Button size="sm" aria-disabled={running || pending || undefined} onClick={() => !running && !pending && runNow()}>
                 {running ? "Running…" : "Run all now"}
               </Button>
@@ -189,7 +193,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
                 </li>)}</ul>
               </div>}
               <p className="text-meta text-muted">Found counts may overlap between searches; do not add them up as unique postings. New to agent is counted at each search, before the shared batch is deduplicated and scored. Candidates retain the search names used when found, even after renaming or deletion.</p>
-              <p className="text-meta text-muted">Each enabled search asks every portal switched on that covers its country for its first page, newest first, and a search of the past few days for the next one while a request stays free for Run now; the Bundesagentur für Arbeit is never asked. Postings somewhere or at a level its profile doesn&apos;t take wait under Skipped, unscored. Each portal takes at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests in a rolling 24 hours, including failed attempts, on top of its own plan. A run waits until the whole batch fits; manual runs also wait at least an hour after the previous run. Each run shares a limit of {view.maxScores} AI scores{view.autoDraft ? ` and ${view.maxDrafts} automatic drafts` : "; automatic drafts are off"} across all searches; what it doesn&apos;t score stays in Positions unscored.</p>
+              <p className="text-meta text-muted">Each enabled search asks every portal switched on that covers its country for its first page, newest first, and a search of the past few days for the next one while a request stays free for Run now; the Bundesagentur für Arbeit is never asked. Postings somewhere or at a level its profile doesn&apos;t take wait under Skipped, unscored. Each portal takes at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests in a rolling 24 hours, including failed attempts, on top of its own plan. A run waits until the whole batch fits; manual runs also wait at least an hour after the previous run. Each run shares a limit of {view.maxScores} AI scores{view.autoDraft ? ` and ${view.maxDrafts} automatic drafts` : "; automatic drafts are off"} across all searches; what it doesn&apos;t score stays in Positions unscored. Before a score, each posting is looked at without AI: whether it fits, was seen before under another company&apos;s name, has a text and is still open. “Search older ones too” asks for postings of any date, best match first, with the same requests.</p>
             </section>
           </div>
         </details>
@@ -241,12 +245,12 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
                         )
                       }
                       title={candidate.title}
-                      tag={tab === "drafts" ? <RowTag tone="success">Draft</RowTag> : undefined}
+                      tag={candidate.closed ? <RowTag>Closed</RowTag> : tab === "drafts" ? <RowTag tone="success">Draft</RowTag> : undefined}
                       sub={[candidate.company, candidate.facts].filter(Boolean).join(" · ")}
                       meta={
                         tab === "skipped"
                           ? candidate.why
-                          : [candidate.searches.length > 0 ? `Found by ${candidate.searches.map((entry) => entry.searchName).join(", ")}` : "", tab === "drafts" ? "resume and letter ready" : candidate.origin]
+                          : [candidate.odds !== null ? `Odds ${candidate.odds}/10` : "", candidate.searches.length > 0 ? `Found by ${candidate.searches.map((entry) => entry.searchName).join(", ")}` : "", tab === "drafts" ? "resume and letter ready" : candidate.origin]
                               .filter(Boolean)
                               .join(" · ")
                       }
@@ -345,6 +349,11 @@ function AgentPreview({
           </Button>
         }
       />
+      {candidate.closed && (
+        <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
+          The employer no longer lists this posting. Open it to make sure before you spend time on it.
+        </p>
+      )}
       {candidate.error && (
         <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
           The last try at a draft didn&apos;t work: {candidate.error}
@@ -355,7 +364,7 @@ function AgentPreview({
           <div className="flex items-center gap-3.5">
             <ScoreRing hit={candidate.coverage.hit} total={candidate.coverage.total} size="lg" />
             <div className="flex min-w-0 flex-col gap-0.5">
-              <p className="text-[15px] font-medium text-ink">{candidate.coverage.total === 0 && tab === "skipped" ? "Not scored" : fitWords(candidate.coverage)}</p>
+              <p className="text-[15px] font-medium text-ink">{candidate.coverage.total === 0 && tab === "skipped" ? "Not scored" : [candidate.odds !== null ? `${candidate.odds}/10` : "", fitWords(candidate.coverage, candidate.odds)].filter(Boolean).join(" · ")}</p>
               <p className="text-meta text-muted">{candidate.coverage.total > 0 ? `${candidate.coverage.hit} of ${candidate.coverage.total} requirements covered` : "No requirements counted"}</p>
             </div>
           </div>

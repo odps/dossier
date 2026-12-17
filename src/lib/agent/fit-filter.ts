@@ -1,5 +1,5 @@
 import { countryNames } from "@/lib/job-search/countries";
-import { experienceLevelOf } from "@/lib/job-search/experience";
+import { experienceLevelOf, yearsAskedFor } from "@/lib/job-search/experience";
 import { workableFrom } from "@/lib/job-search/regions";
 import type { FoundPosting, SearchQuery } from "@/lib/job-search/search";
 import { remoteFromText } from "@/lib/job-search/text";
@@ -39,6 +39,9 @@ export function levelGap(level: ProfileLevel, range: LevelRange): number {
   return at < from ? from - at : at > to ? at - to : 0;
 }
 
+/** (Xperia fork) Years short of what's asked from which no application is worth it: the odds stop at 4 of 10 there (src/lib/scoring/options.ts). */
+const YEARS_TOO_FEW = 3.5;
+
 /** Whether a place says only a country ("Spain", "España"), which says nothing about the city. */
 function onlyCountry(place: string): boolean {
   const text = fold(place).trim();
@@ -57,6 +60,11 @@ export function fitSkip(posting: FoundPosting, profile: FitProfile, query: Pick<
   if (profile.levels) {
     const level = experienceLevelOf(posting);
     if (level && levelGap(level, profile.levels) >= 2) return "level";
+  }
+  // (Xperia fork) The years say it even within the levels: "5+ years" with a year and a half of this kind of work. Not known, it stays in.
+  if (typeof profile.relevantMonths === "number") {
+    const asked = yearsAskedFor(posting.description);
+    if (asked !== null && asked - profile.relevantMonths / 12 >= YEARS_TOO_FEW) return "years";
   }
 
   const { workplace } = profile;

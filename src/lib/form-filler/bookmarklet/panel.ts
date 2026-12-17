@@ -9,6 +9,8 @@ export type NeedsYou = { label: string; why: string; focus: () => void };
 
 export type Panel = {
   status: (text: string, warning?: boolean) => void;
+  /** A link under the status, opened in a tab of its own. */
+  link: (text: string, href: string) => void;
   frames: (frames: FrameNote[]) => void;
   needsYou: (items: NeedsYou[]) => void;
   onClear: (handler: () => void) => void;
@@ -34,6 +36,14 @@ const BUTTON: Styles = {
   padding: "4px 10px",
   cursor: "pointer",
 };
+
+function linkTo(doc: Document, text: string, href: string): HTMLAnchorElement {
+  const link = make(doc, "a", { color: "#0b57d0", "word-break": "break-word", display: "block" }, text);
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
 
 export function createPanel(doc: Document): Panel {
   const host = make(doc, "div", { all: "initial", position: "fixed", right: "16px", bottom: "16px", "z-index": "2147483647" });
@@ -81,6 +91,11 @@ export function createPanel(doc: Document): Panel {
       status.textContent = text;
       status.style.setProperty("color", warning ? "#8a3b00" : "#1b1b1b");
     },
+    link(text, href) {
+      frameBox.textContent = "";
+      frameBox.style.setProperty("display", "block");
+      frameBox.append(linkTo(doc, text, href));
+    },
     frames(frames) {
       frameBox.textContent = "";
       if (frames.length === 0) {
@@ -89,13 +104,7 @@ export function createPanel(doc: Document): Panel {
       }
       frameBox.style.setProperty("display", "block");
       frameBox.append(make(doc, "p", { margin: "0 0 4px" }, "Part of this form is in a frame from another site, which the bookmarklet can't reach. Open it in its own tab and click the bookmarklet there:"));
-      for (const frame of frames.slice(0, 3)) {
-        const link = make(doc, "a", { color: "#0b57d0", "word-break": "break-all", display: "block" }, `Open the form on ${frame.host}`);
-        link.href = frame.url;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        frameBox.append(link);
-      }
+      for (const frame of frames.slice(0, 3)) frameBox.append(linkTo(doc, `Open the form on ${frame.host}`, frame.url));
     },
     needsYou(items) {
       list.textContent = "";

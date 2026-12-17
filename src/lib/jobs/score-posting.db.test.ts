@@ -22,8 +22,14 @@ vi.mock("@/lib/profile-data", async () => {
   const { demoProfile } = await import("@/lib/demo-profile");
   return { loadProfile: async () => demoProfile() };
 });
-const fake = vi.hoisted(() => ({ fullText: null as string | null, sent: [] as string[] }));
+const fake = vi.hoisted(() => ({ fullText: null as string | null, sent: [] as string[], state: "unknown" as "open" | "closed" | "unknown", checkText: undefined as string | undefined }));
 vi.mock("@/lib/job-search/find", () => ({ fullText: vi.fn(async () => fake.fullText) }));
+// (Xperia fork) The employer's site: no test asks a real one.
+vi.mock("@/lib/job-search/original", () => ({ findOriginal: async () => null }));
+vi.mock("@/lib/job-search/open-check", async (original) => ({
+  ...(await original<typeof import("@/lib/job-search/open-check")>()),
+  checkOpen: async () => ({ state: fake.state, checkedAt: new Date("2026-12-17T10:00:00Z"), atsRef: null, signals: { misses: 0, how: "test" }, text: fake.checkText }),
+}));
 vi.mock("@/lib/ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai")>()),
   getAiProvider: async () =>
@@ -57,7 +63,7 @@ const context = () => {
 
 beforeEach(async () => {
   await resetDatabase(prisma());
-  Object.assign(fake, { fullText: null, sent: [] });
+  Object.assign(fake, { fullText: null, sent: [], state: "unknown", checkText: undefined });
 });
 afterAll(() => prisma().$disconnect());
 
@@ -70,12 +76,12 @@ describe("Score in Positions (#208)", () => {
     expect(fit).toMatchObject({ profileId: TEST_PROFILE_ID, profileName: "", score: 71, redFlags: [], breakdown: { cap: null, requirements: [] } });
     expect(scores).toEqual([fit]);
     expect(fit!.reasons[1]).toBe("Work experience 17/25: Work: mid.");
-    expect(run.steps).toEqual(["Getting the whole posting", "Scoring it against your profile"]);
+    expect(run.steps).toEqual(["Getting the whole posting", "Checking it's still open", "Scoring it against your profile"]);
     expect(fake.sent[0]).toContain("The whole posting: design our freight tools.");
 
     expect(
       await prisma().postingScore.findUniqueOrThrow({ where: { source_externalId_profileId: { source: "ADZUNA", externalId: "az-1", profileId: TEST_PROFILE_ID } } }),
-    ).toMatchObject({ score: 71, scoredWith: "score-posting@4", breakdown: fit!.breakdown });
+    ).toMatchObject({ score: 71, scoredWith: "score-posting@5", breakdown: fit!.breakdown });
     expect((await postingStates([posting])).get("ADZUNA:az-1")?.score).toEqual(fit);
   });
 
@@ -88,7 +94,7 @@ describe("Score in Positions (#208)", () => {
     // All of them, but Research, whose levels aren't chosen yet.
     const run = context();
     const all = await scorePostingJob.run({ posting: { ...posting, complete: true }, profiles: "all" }, run);
-    expect(run.steps).toEqual(["Scoring it against “My profile”", "Scoring it against “Backend”"]);
+    expect(run.steps).toEqual(["Getting the whole posting", "Checking it's still open", "Scoring it against “My profile”", "Scoring it against “Backend”"]);
     expect(all.scores.map((fit) => fit.profileName)).toEqual(["My profile", "Backend"]);
     expect(all.score).toMatchObject({ profileName: "My profile", score: 71 });
     expect(await prisma().postingScore.count()).toBe(2);
@@ -105,8 +111,16 @@ describe("Score in Positions (#208)", () => {
     expect((await prisma().postingScore.findFirstOrThrow()).score).toBe(71);
     // A whole posting goes straight to scoring.
     const whole = context();
-    await scorePostingJob.run({ posting: { ...posting, complete: true } }, whole);
-    expect(whole.steps).toEqual(["Scoring it against your profile"]);
+    await scorePostingJob.run({ posting: { ...posting, description: "Design our freight tools with us. ".repeat(20), complete: true } }, whole);
+    expect(whole.steps).toEqual(["Checking it's still open", "Scoring it against your profile"]);
+  });
+
+  it("says when it's closed, and scores it all the same since the user asked; the check's own text serves too (Xperia fork)", async () => {
+    await prisma().posting.create({ data: { source: "ADZUNA", externalId: "az-1" } });
+    Object.assign(fake, { state: "closed", checkText: "Design the freight tools of the whole harbour." });
+    const result = await scorePostingJob.run({ posting }, context());
+    expect(result).toMatchObject({ score: { score: 71 }, open: { state: "closed", checkedAt: "2026-12-17T10:00:00.000Z" } });
+    expect(fake.sent[0]).toContain("Design the freight tools of the whole harbour.");
   });
 
   it("keys a posting's scoring, so a second click follows the first", () => {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearHighlights, fillField, highlight } from "./fill";
-import { ANSWERS, ASHBY, BAMBOOHR, GREENHOUSE, JOIN, LEVER, PERSONIO, SPANISH, TEAMTAILOR, WORKABLE, WORKDAY } from "./forms.test-data";
+import { ANSWERS, ASHBY, ASHBY_REAL, BAMBOOHR, GREENHOUSE, GREENHOUSE_REACT, JOIN, LEVER, PERSONIO, SPANISH, TEAMTAILOR, WORKABLE, WORKDAY } from "./forms.test-data";
 import { planFill, type Answers, type PlannedField } from "./match";
 import { scanDocument } from "./scan";
 import type { ScannedField } from "./types";
@@ -106,6 +106,89 @@ describe("reading forms", () => {
     expect(at("Location")).toBe("review location Valencia, Spain");
     expect(at("LinkedIn")).toBe("fill linkedin https://www.linkedin.com/in/ada-example");
     expect(at("What's your notice period?")).toBe("fill noticePeriod 30 days");
+  });
+
+  it("reads Greenhouse's job boards: dropdowns of their own, and what's chosen or required in them", () => {
+    const { scan, at, find } = load(GREENHOUSE_REACT);
+    expect(scan.fields.map((field) => `${field.kind} ${field.label}${field.required ? " *" : ""}`)).toEqual([
+      "text First Name *",
+      "text Last Name *",
+      "text Email *",
+      "combobox Country",
+      "tel Phone",
+      "combobox Location (City) *",
+      "file Resume/CV *",
+      "combobox Are you open to relocation for this role? *",
+      "combobox How many years of experience do you have with Kubernetes? *",
+      "combobox Will you now or in the future require visa sponsorship? *",
+      'text What is the address from which you plan on working? If you would need to relocate, please type "relocating to ____". *',
+    ]);
+    expect(at("First Name")).toBe("fill firstName Ada");
+    expect(at("Country")).toBe("review country Spain");
+    expect(at("Location (City)")).toBe("review city Valencia, Spain");
+    expect(at("Resume/CV")).toBe("fill resumeFile resume");
+    expect(at("Are you open to relocation for this role?")).toBe("review relocate Yes");
+    expect(at("How many years of experience do you have with Kubernetes?")).toBe("empty skillYears");
+    // Its input is empty, but the page shows “No” chosen.
+    expect(find("Will you now or in the future require visa sponsorship?").row).toMatchObject({ status: "skip", why: "Already filled on the page." });
+    expect(at('What is the address from which you plan on working? If you would need to relocate, please type "relocating to ____".')).toBe("empty question");
+    expect(JSON.stringify(scan.fields)).not.toContain('"No"');
+  });
+
+  it("reads Ashby's own yes-or-no buttons and boxes, and leaves the file that fills the page in alone", () => {
+    const { scan, at, find } = load(ASHBY_REAL);
+    expect(scan.fields.map((field) => `${field.kind} ${field.label}${field.required ? " *" : ""}`)).toEqual([
+      "file Autofill from resume Upload your resume here to autofill key application fields.",
+      "text Name *",
+      "file Resume *",
+      "buttons Are you willing to relocate? *",
+      "checkboxes Which languages do you speak?",
+      "checkboxes Which of the following communities do you belong to?",
+    ]);
+    expect(scan.fields.map((_, index) => `${scan.fields[index].options.join("/")}`)).toEqual(["", "", "", "Yes/No", "English/Spanish/French", "Veteran/Parent"]);
+    expect(find("Are you willing to relocate?").field).toMatchObject({ name: "q1", hasValue: false, multiple: false });
+    expect(at("Autofill from resume Upload your resume here to autofill key application fields.")).toBe("skip unknown");
+    expect(at("Resume")).toBe("fill resumeFile resume");
+    expect(at("Are you willing to relocate?")).toBe("fill relocate Yes");
+    expect(find("Which of the following communities do you belong to?").row).toMatchObject({ status: "skip", classification: { type: "sensitive" } });
+  });
+
+  it("reads radios that aren't inputs, and no buttons that aren't an answer", () => {
+    document.body.innerHTML = `
+      <nav><button aria-pressed="true">English</button><button aria-pressed="false">Spanish</button></nav>
+      <div role="toolbar" aria-label="Text"><button aria-pressed="false">Bold</button><button aria-pressed="false">Italic</button></div>
+      <div><p>Your application</p><button aria-pressed="false">Save for later</button><button aria-pressed="false">Apply</button></div>
+      <div><button aria-pressed="false">Show hints</button></div>
+      <div><p>Level</p>${["A1", "A2", "B1", "B2", "C1", "C2", "None"].map((level) => `<button aria-pressed="false">${level}</button>`).join("")}</div>
+      <div role="radiogroup" aria-label="Do you have a driving licence?" aria-required="true"><button type="button" role="radio" aria-checked="true" id="y"></button><label for="y">Yes</label><input type="radio" aria-hidden="true" tabindex="-1" name="l" value="yes"><button type="button" role="radio" aria-checked="false" id="n"></button><label for="n">No</label></div>
+      <div><p>Does a work trip bother you?</p><button aria-pressed="false">Does not apply</button><button aria-pressed="false">A little</button></div>`;
+    const { fields } = scanDocument(document);
+    expect(fields.map(({ kind, label, options, hasValue, required }) => ({ kind, label, options, hasValue, required }))).toEqual([
+      { kind: "buttons", label: "Do you have a driving licence?", options: ["Yes", "No"], hasValue: true, required: true },
+      { kind: "buttons", label: "Does a work trip bother you?", options: ["Does not apply", "A little"], hasValue: false, required: false },
+    ]);
+  });
+
+  it("marks as required what the page only says in words, without taking it for the label", () => {
+    const label = (text: string, attributes = "") => {
+      document.body.innerHTML = `<label for="x">${text}</label><input id="x" ${attributes}>`;
+      const [field] = scanDocument(document).fields;
+      return `${field.label}${field.required ? " *" : ""}`;
+    };
+    expect(label(`Are you based in Chicago? <span>Required</span>`)).toBe("Are you based in Chicago? *");
+    expect(label(`Nombre <small>Obligatorio</small>`)).toBe("Nombre *");
+    expect(label("Email (required)")).toBe("Email *");
+    expect(label("Phone ✱")).toBe("Phone *");
+    expect(label("City")).toBe("City");
+    expect(label("City", `aria-required="true"`)).toBe("City *");
+    // The word is part of these.
+    expect(label("Visa sponsorship required")).toBe("Visa sponsorship required");
+    expect(label("Phone (not required)")).toBe("Phone (not required)");
+  });
+
+  it("keeps boxes of different questions apart", () => {
+    document.body.innerHTML = `<fieldset><legend>About you</legend><label><input type="checkbox" name="a"> I have a car</label><label><input type="checkbox" name="b"> I can travel</label><label for="c">City</label><input id="c"></fieldset>`;
+    expect(scanDocument(document).fields.map((field) => `${field.kind} ${field.label}`)).toEqual(["checkbox I have a car", "checkbox I can travel", "text City"]);
   });
 
   it("reads Workable: autocomplete hints, aria-labelledby and the consent box", () => {

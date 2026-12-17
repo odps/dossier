@@ -83,7 +83,7 @@ export type FillValue = {
 /** A file for a file input: the tailored resume or cover letter as a PDF. */
 export type FillFile = { id: string; name: string; type: string; data: ArrayBuffer; review: boolean };
 
-/** How filling one field went on the page. */
+/** How filling one field went on the page. With `ok`, `why` is what to check in it: then it's amber, not green. */
 export type FillResult = { id: string; ok: boolean; why?: string };
 
 /** Fields the user has to see to on the page: ones Dossier had no answer for. */

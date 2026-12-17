@@ -1,5 +1,6 @@
 import { LanguageLevel, SkillLevel, type CustomSectionCountsAs, type CustomSectionFormat } from "@/generated/prisma/enums";
 import type { JobPreferences } from "@/lib/job-preferences";
+import { similarTitles } from "@/lib/job-titles";
 import type { ProfilePhoto } from "@/lib/photo";
 
 /** Proficiency levels in the order the language select lists them (PRD PRO-4). */
@@ -370,8 +371,7 @@ export function paidRoles<T extends { volunteering: boolean }>(experience: reado
 /** Months of paid experience in the profile, counting overlapping roles once; volunteering doesn't count (#294). */
 export function experienceMonths(profile: Pick<ProfileData, "experience"> & Partial<Pick<ProfileData, "customSections">>, today: Date): number {
   // An entries section that counts as Work experience counts like a paid role (E24-5); volunteering never does (#294).
-  const workEntries = (profile.customSections ?? []).filter((section) => section.countsAs === "WORK_EXPERIENCE" && section.format === "ENTRIES").flatMap((section) => section.items);
-  return monthsOf([...paidRoles(profile.experience), ...workEntries], today);
+  return monthsOf(paidWork(profile), today);
 }
 
 /** (Xperia fork) Months in these date ranges, counting overlapping ones once. */
@@ -391,20 +391,31 @@ export function monthsOf(entries: readonly DateSpan[], today: Date): number {
   return months.size;
 }
 
-/* eslint-disable @typescript-eslint/no-unused-vars -- TODO(F1): the two functions below are stubs. */
+/** The paid work a profile lists: its roles, and the entries of a section that counts as Work experience (E24-5). */
+function paidWork(profile: Pick<ProfileData, "experience"> & Partial<Pick<ProfileData, "customSections">>): (DateSpan & { id: string; title: string })[] {
+  const sections = (profile.customSections ?? []).filter((section) => section.countsAs === "WORK_EXPERIENCE" && section.format === "ENTRIES");
+  return [...paidRoles(profile.experience).map((entry) => ({ ...entry, title: entry.role })), ...sections.flatMap((section) => section.items)];
+}
 
 /**
  * (Xperia fork) The paid roles that count as experience for the profile's
- * jobs: the ones the user chose, else a guess from their titles; null ids
- * when there's nothing to go by.
+ * jobs: the ones the user chose (none at all is a choice too), else a guess,
+ * the ones whose title shares a word with a target role; null ids when
+ * there's nothing to go by. Choices that name no role of this profile, as in
+ * a copied one, are guessed again.
  */
 export function relevantRolesOf(profile: ProfileData, chosen: readonly string[] | null): { ids: string[] | null; guessed: boolean } {
-  return { ids: null, guessed: false };
+  const work = paidWork(profile);
+  if (chosen) {
+    const ids = work.filter((entry) => chosen.includes(entry.id)).map((entry) => entry.id);
+    if (ids.length > 0 || chosen.length === 0) return { ids, guessed: false };
+  }
+  const targets = profile.preferences?.targetRoles ?? [];
+  const ids = work.filter((entry) => targets.some((target) => similarTitles(target, entry.title))).map((entry) => entry.id);
+  return ids.length > 0 ? { ids, guessed: true } : { ids: null, guessed: false };
 }
 
-/** (Xperia fork) Months of paid work in those roles; null when they aren't known. */
+/** (Xperia fork) Months of paid work in those roles, overlapping ones once; null when they aren't known. Projects never count. */
 export function relevantMonths(profile: ProfileData, ids: readonly string[] | null, today: Date): number | null {
-  return null;
+  return ids === null ? null : monthsOf(paidWork(profile).filter((entry) => ids.includes(entry.id)), today);
 }
-
-/* eslint-enable @typescript-eslint/no-unused-vars */

@@ -54,6 +54,16 @@ describe("the dashboard (E9-7)", () => {
     expect(document.cookie).toMatch(/dossier-tz=/);
   });
 
+  it("leads to what's ready to validate, only when something is (Xperia fork)", () => {
+    const { rerender } = render(<Dashboard {...props} queue={{ ready: 2, questions: 1 }} />);
+    const link = screen.getByRole("link", { name: "2 ready to validate · 1 question for you" });
+    expect(link).toHaveAttribute("href", "/queue");
+    rerender(<Dashboard {...props} queue={{ ready: 0, questions: 3 }} />);
+    expect(screen.getByRole("link", { name: "3 questions for you" })).toBeInTheDocument();
+    rerender(<Dashboard {...props} queue={{ ready: 0, questions: 0 }} />);
+    expect(screen.queryByRole("link", { name: /ready to validate|questions? for you/ })).not.toBeInTheDocument();
+  });
+
   it("puts today's note at the very top, unless it's hidden for today (E28-6)", () => {
     const { rerender } = render(<Dashboard {...props} note={{ text: "Rest is part of the work.", rewritesLeft: 3 }} />);
     const note = screen.getByRole("region", { name: "Today's note" });
