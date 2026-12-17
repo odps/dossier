@@ -26,6 +26,8 @@ const profileSettingsSchema = z.object({
   gapsDismissed: json(z.array(z.string())).catch([]),
   /** "Not here" on a role's gap prompt (E33-4): "{role id} {skill key}". */
   gapsNotHere: json(z.array(z.string())).catch([]),
+  /** (Xperia fork) The roles that count as experience for this profile's jobs; null until the user says. */
+  relevantRoles: json(z.array(z.string())).nullable().catch(null),
 });
 export type ProfileSettings = z.output<typeof profileSettingsSchema>;
 

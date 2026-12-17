@@ -5,6 +5,7 @@ import { unitsSchema } from "@/lib/application-data";
 import { documentLabels } from "@/lib/document-labels";
 import { profileOfApplication } from "@/lib/frozen-copy";
 import { defaultFrame, letterText, withFrame } from "@/lib/letter-frame";
+import type { PreparedAnswer } from "@/lib/preparation/types";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { workplaceFrom } from "@/lib/profile-workplace";
@@ -33,6 +34,10 @@ export type FillContext = {
   profiles: ProfileSummary[];
   profileId: string;
   answers: Answers;
+  /** The answers made ready for this application and validated in the queue; none without them. */
+  prepared: PreparedAnswer[];
+  /** Whether the page may be filled without another click (autoFillDecision in auto.ts). */
+  autoFill: "auto" | "ask";
 };
 
 /** How many applications the window offers, newest first. */
@@ -41,6 +46,8 @@ const LISTED = 200;
 /**
  * The context for a page. `applicationId` undefined finds the application
  * from the page; null means none (the profile alone, `profileId`'s or the first).
+ * `origin` is where the page's message came from, as the browser says; `page`
+ * is only the page's own word for where it is.
  */
 export async function loadFillContext({
   key,
@@ -49,6 +56,7 @@ export async function loadFillContext({
   profileId,
 }: {
   key: string | null;
+  origin: string | null;
   page: { url: string; title: string } | null;
   applicationId?: string | null;
   profileId: string | null;
@@ -123,5 +131,5 @@ export async function loadFillContext({
       : null,
     today,
   });
-  return { linked, applications, applicationId: application?.id ?? null, profiles, profileId: ownProfileId, answers };
+  return { linked, applications, applicationId: application?.id ?? null, profiles, profileId: ownProfileId, answers, prepared: [], autoFill: "ask" };
 }

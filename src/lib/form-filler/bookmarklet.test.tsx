@@ -64,7 +64,7 @@ describe("the bookmarklet", () => {
     expect(lastSent().fields!.map((field) => field.label)).toContain("First Name");
   });
 
-  it("fills what Dossier's window sends, outlines it, reports back, and never submits", () => {
+  it("fills what Dossier's window sends, outlines it, reports back, and never submits", async () => {
     const submitted = vi.fn((event: Event) => event.preventDefault());
     document.querySelector("form")!.addEventListener("submit", submitted);
     click();
@@ -84,6 +84,7 @@ describe("the bookmarklet", () => {
       files: [],
       unanswered: [{ id: id("Why do you want to work at Acme?") }],
     });
+    await vi.waitFor(() => expect(lastSent().type).toBe("filled"));
 
     expect((document.getElementById("first_name") as HTMLInputElement).value).toBe("Ada");
     expect((document.getElementById("q4") as HTMLSelectElement).selectedOptions[0].text).toBe("Yes");
@@ -94,10 +95,11 @@ describe("the bookmarklet", () => {
     expect(submitted).not.toHaveBeenCalled();
   });
 
-  it("ignores a fill from anywhere but Dossier's window", () => {
+  it("ignores a fill from anywhere but Dossier's window", async () => {
     click();
     post({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "hello" });
     post({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "fill", values: [{ id: "f0", value: "Mallory", review: false }], files: [], unanswered: [] }, { origin: "https://evil.example" });
+    await new Promise((done) => setTimeout(done));
     expect((document.getElementById("first_name") as HTMLInputElement).value).toBe("");
   });
 

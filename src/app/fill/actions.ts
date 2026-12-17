@@ -20,6 +20,8 @@ const id = z.string().min(1).max(64);
 export const loadFill = action(
   z.object({
     key: z.string().max(100).nullable(),
+    /** The page's origin, as the browser gave it with its message; never what the page says. */
+    origin: z.string().max(300).nullable(),
     page: z.object({ url: z.string().max(4000), title: z.string().max(500) }).nullable(),
     applicationId: id.nullable().optional(),
     profileId: id.nullable(),
@@ -48,6 +50,26 @@ export const draftFormAnswers = action(
     if (input.applicationId && !(await prisma.application.count({ where: { id: input.applicationId } }))) throw new ActionError("That application no longer exists.");
     const jobId = await startJob(formAnswersJob, input, { key: FORM_ANSWERS_JOB, applicationId: input.applicationId ?? undefined });
     return { jobId };
+  },
+);
+
+/**
+ * Takes the one automatic fill an application validated in the queue has,
+ * before anything is sent to the page; false when it was taken already.
+ * TODO(F6): until then none is ever given.
+ */
+export const claimAutoFill = action(z.object({ applicationId: id }), async (): Promise<{ claimed: boolean }> => ({ claimed: false }));
+
+/** "Remember these answers": for the next form that asks the same, of this company or of any. */
+export const keepFormAnswers = action(
+  z.object({
+    applicationId: id,
+    scope: z.enum(["company", "all"]),
+    answers: z.array(z.object({ question: z.string().trim().min(1).max(500), options: z.array(z.string().max(200)).max(300), answer: z.string().trim().min(1).max(4000) })).max(40),
+  }),
+  async (): Promise<null> => {
+    // TODO(F6): rememberAnswer() for each.
+    throw new ActionError("Remembering answers isn't available yet.");
   },
 );
 

@@ -11,7 +11,7 @@ const text = (max: number) => z.string().max(max);
 
 const fieldSchema = z.object({
   id: z.string().regex(/^f\d{1,4}$/),
-  kind: z.enum(["text", "email", "tel", "url", "number", "date", "textarea", "select", "radio", "checkbox", "checkboxes", "file", "combobox"]),
+  kind: z.enum(["text", "email", "tel", "url", "number", "date", "textarea", "select", "radio", "checkbox", "checkboxes", "file", "combobox", "buttons"]),
   label: text(400),
   name: text(400),
   htmlId: text(400),
@@ -36,6 +36,8 @@ const formSchema = z.object({
   fields: z.array(fieldSchema).max(300),
   // The window links to these: web addresses only.
   frames: z.array(z.object({ host: text(260), url: text(4000).regex(/^https?:\/\//i) }) satisfies z.ZodType<FrameNote>).max(20),
+  /** Missing from a bookmarklet older than BOOKMARKLET_BUILD. */
+  build: z.number().int().min(1).max(10_000).optional(),
 });
 export type FormMessage = z.infer<typeof formSchema>;
 

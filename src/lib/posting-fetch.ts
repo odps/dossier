@@ -154,15 +154,18 @@ function request(url: URL, lookup: LookupFunction, timeoutMs: number, userAgent:
   });
 }
 
+/** (Xperia fork) Whether an address may be opened: null when it may, else why not (src/lib/job-search/automatic-access.ts). */
+type AllowAddress = (url: string) => Promise<string | null>;
+
 /**
  * The posting at `link`: its text, or why it can't be had, in plain words.
  * `lookup` and `timeoutMs` are for tests, which serve pages on localhost.
  */
 export async function fetchPosting(
   link: string,
-  { lookup = guardedLookup, timeoutMs = TIMEOUT_MS }: { lookup?: LookupFunction; timeoutMs?: number } = {},
+  { lookup = guardedLookup, timeoutMs = TIMEOUT_MS, userAgent = USER_AGENT, allow }: { lookup?: LookupFunction; timeoutMs?: number; userAgent?: string; allow?: AllowAddress } = {},
 ): Promise<FetchedPosting> {
-  const page = await fetchHtml(link, { lookup, timeoutMs });
+  const page = await fetchHtml(link, { lookup, timeoutMs, userAgent, allow });
   if (!page.ok) return { ok: false, error: page.error };
   const posting = postingFromHtml(page.html);
   if (!posting) return { ok: false, error: FETCH_MESSAGES.unreadable };
@@ -176,11 +179,12 @@ export type FetchedPage = { ok: true; html: string; url: string } | { ok: false;
  * addresses only (checked again after every redirect), and limits on time,
  * size and redirects. `status` is the site's answer when it refused. Used
  * for postings, and for a startup's own pages and robots.txt (#222), which
- * pass Dossier's identifying `userAgent`.
+ * pass Dossier's identifying `userAgent`. (Xperia fork) `allow` is asked
+ * about the address and every one it redirects to, before opening it.
  */
 export async function fetchHtml(
   link: string,
-  { lookup = guardedLookup, timeoutMs = TIMEOUT_MS, userAgent = USER_AGENT }: { lookup?: LookupFunction; timeoutMs?: number; userAgent?: string } = {},
+  { lookup = guardedLookup, timeoutMs = TIMEOUT_MS, userAgent = USER_AGENT, allow }: { lookup?: LookupFunction; timeoutMs?: number; userAgent?: string; allow?: AllowAddress } = {},
 ): Promise<FetchedPage> {
   let url: URL;
   try {
@@ -198,6 +202,8 @@ export async function fetchHtml(
     if (lookup === guardedLookup && (isIP(host) ? !isPublicAddress(host) : /(^|\.)localhost\.?$/i.test(host))) {
       return { ok: false, error: FETCH_MESSAGES.privateAddress };
     }
+    const refused = await allow?.(url.toString());
+    if (refused) return { ok: false, error: refused };
     let response: Response;
     try {
       response = await Promise.race([

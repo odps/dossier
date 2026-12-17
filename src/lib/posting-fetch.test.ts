@@ -146,6 +146,17 @@ describe("fetchPosting (E7-8)", () => {
     expect(await fetchPosting(`${base}/slow`, { lookup, timeoutMs: 300 })).toEqual({ ok: false, error: FETCH_MESSAGES.unreachable });
   });
 
+  it("asks whether it may open the address and each one it's sent on to, before opening it (Xperia fork)", async () => {
+    const asked: string[] = [];
+    const allow = async (url: string) => {
+      asked.push(url.replace(base, ""));
+      return url.endsWith("/job") ? "Not that one." : null;
+    };
+    expect(await fetchPosting(`${base}/moved`, { lookup, allow })).toEqual({ ok: false, error: "Not that one." });
+    expect(asked).toEqual(["/moved", "/job"]);
+    expect(await fetchPosting(`${base}/gzip`, { lookup, allow })).toMatchObject({ ok: true });
+  });
+
   it("never goes to the server's own network, however the address is written", async () => {
     for (const link of [base, "http://localhost:3000/", "http://[::1]/", "http://169.254.169.254/latest/meta-data", "http://localhost./"]) {
       expect(await fetchPosting(link), link).toEqual({ ok: false, error: FETCH_MESSAGES.privateAddress });

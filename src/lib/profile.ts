@@ -369,11 +369,16 @@ export function paidRoles<T extends { volunteering: boolean }>(experience: reado
 
 /** Months of paid experience in the profile, counting overlapping roles once; volunteering doesn't count (#294). */
 export function experienceMonths(profile: Pick<ProfileData, "experience"> & Partial<Pick<ProfileData, "customSections">>, today: Date): number {
-  const now = today.getFullYear() * 12 + today.getMonth();
-  const months = new Set<number>();
   // An entries section that counts as Work experience counts like a paid role (E24-5); volunteering never does (#294).
   const workEntries = (profile.customSections ?? []).filter((section) => section.countsAs === "WORK_EXPERIENCE" && section.format === "ENTRIES").flatMap((section) => section.items);
-  for (const entry of [...paidRoles(profile.experience), ...workEntries]) {
+  return monthsOf([...paidRoles(profile.experience), ...workEntries], today);
+}
+
+/** (Xperia fork) Months in these date ranges, counting overlapping ones once. */
+export function monthsOf(entries: readonly DateSpan[], today: Date): number {
+  const now = today.getFullYear() * 12 + today.getMonth();
+  const months = new Set<number>();
+  for (const entry of entries) {
     if (entry.startYear === null) continue;
     const start = entry.startYear * 12 + (entry.startMonth ?? 1) - 1;
     const end = entry.current
@@ -385,3 +390,21 @@ export function experienceMonths(profile: Pick<ProfileData, "experience"> & Part
   }
   return months.size;
 }
+
+/* eslint-disable @typescript-eslint/no-unused-vars -- TODO(F1): the two functions below are stubs. */
+
+/**
+ * (Xperia fork) The paid roles that count as experience for the profile's
+ * jobs: the ones the user chose, else a guess from their titles; null ids
+ * when there's nothing to go by.
+ */
+export function relevantRolesOf(profile: ProfileData, chosen: readonly string[] | null): { ids: string[] | null; guessed: boolean } {
+  return { ids: null, guessed: false };
+}
+
+/** (Xperia fork) Months of paid work in those roles; null when they aren't known. */
+export function relevantMonths(profile: ProfileData, ids: readonly string[] | null, today: Date): number | null {
+  return null;
+}
+
+/* eslint-enable @typescript-eslint/no-unused-vars */

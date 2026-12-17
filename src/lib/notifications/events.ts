@@ -31,6 +31,8 @@ export type EventData = {
   "portal.updated": { portal: string; changes: string[]; newHosts: string[] };
   /** The agent wrote a draft with auto-draft (E26-6). */
   "draft.ready": { applicationId: string; title: string; company: string; coverage: { hit: number; total: number } | null };
+  /** Xperia fork: applications made ready for the user to validate, once a batch, and how many questions wait for an answer. */
+  "queue.ready": { applications: { id: string; title: string; company: string; odds: number | null }[]; questions: number };
   /** New application finished writing an application's documents (E31-4): which ones, never what they say. */
   "documents.written": { applicationId: string; title: string; company: string; resume: boolean; letter: boolean };
   /** The scheduled Gmail check found a reply (E26-6): who, about which application, never what it says. */
@@ -108,6 +110,23 @@ export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
       title: `A draft is ready: ${data.title}`,
       text: `The job agent prepared a draft for ${data.title}${data.company ? ` at ${data.company}` : ""}${data.coverage ? `, which covers ${data.coverage.hit} of ${data.coverage.total} requirements` : ""}. It waits for your review.`,
       path: "/agent",
+    }),
+  },
+  "queue.ready": {
+    label: "Applications ready to validate",
+    hint: "When Dossier has made applications ready: which ones, never what their documents or answers say. Nothing is sent until you do it.",
+    on: true,
+    hasNews: (data) => data.applications.length > 0 || data.questions > 0,
+    message: (data) => ({
+      title:
+        data.applications.length > 0
+          ? `${plural(data.applications.length, "application", "applications")} ready to validate`
+          : `${plural(data.questions, "question", "questions")} for you`,
+      text: [
+        ...data.applications.map((application) => `${application.title}${application.company ? ` at ${application.company}` : ""}`),
+        ...(data.questions > 0 ? [data.applications.length > 0 ? `${plural(data.questions, "question waits", "questions wait")} for your answer.` : "Dossier needs your answers to go on."] : []),
+      ].join("\n"),
+      path: "/queue",
     }),
   },
   "documents.written": {

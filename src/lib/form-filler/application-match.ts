@@ -4,7 +4,7 @@
 // company's name in the address or the title. The user can always pick
 // another in the /fill window.
 
-export type ApplicationCandidate = { id: string; company: string; role: string; postingUrl: string };
+export type ApplicationCandidate = { id: string; company: string; role: string; postingUrl: string; /** The form's own address, when it was found while preparing it. */ formUrl?: string; /** When the user validated it in the queue. */ approvedAt?: Date | null };
 
 /** Score needed to choose one without asking. */
 const ENOUGH = 40;

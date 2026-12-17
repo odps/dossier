@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { EVENT_NAMES, EVENTS, eventOn } from "./events";
 
 describe("the events (E26-1)", () => {
-  it("are on by default only for agent runs, withdrawn portals and documents written", () => {
-    expect(EVENT_NAMES.filter((name) => EVENTS[name].on)).toEqual(["agent.run.finished", "portal.withdrawn", "documents.written"]);
+  it("are on by default only for agent runs, withdrawn portals, applications ready to validate and documents written", () => {
+    expect(EVENT_NAMES.filter((name) => EVENTS[name].on)).toEqual(["agent.run.finished", "portal.withdrawn", "queue.ready", "documents.written"]);
     expect(eventOn({}, "draft.ready")).toBe(false);
     expect(eventOn({ "draft.ready": true, "agent.run.finished": false }, "agent.run.finished")).toBe(false);
   });
@@ -41,6 +41,23 @@ describe("the events (E26-1)", () => {
       text: "About Senior Product Designer at Ledgerly.",
       path: "/applications/a1?tab=email",
     });
+  });
+
+  it("say which applications wait to be validated, and how many questions, never what they say (Xperia fork)", () => {
+    const applications = [
+      { id: "a1", title: "AI Engineer", company: "Ledgerly", odds: 7 },
+      { id: "a2", title: "Backend Developer", company: "", odds: null },
+    ];
+    const { message, hasNews } = EVENTS["queue.ready"];
+    expect(message({ applications, questions: 3 })).toEqual({
+      title: "2 applications ready to validate",
+      text: "AI Engineer at Ledgerly\nBackend Developer\n3 questions wait for your answer.",
+      path: "/queue",
+    });
+    expect(message({ applications: applications.slice(0, 1), questions: 0 })).toMatchObject({ title: "1 application ready to validate", text: "AI Engineer at Ledgerly" });
+    expect(message({ applications: [], questions: 1 })).toMatchObject({ title: "1 question for you", text: "Dossier needs your answers to go on." });
+    expect(hasNews!({ applications: [], questions: 0 })).toBe(false);
+    expect(hasNews!({ applications: [], questions: 1 })).toBe(true);
   });
 
   it("say which documents New application wrote, never what they say (E31-4)", () => {

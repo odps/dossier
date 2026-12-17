@@ -12,11 +12,14 @@ import type { Answer, ChoiceQuestion, NoulQuestion, Question, ScoreQuestion } fr
 // are; the AI model answers them as JSON, with a reason for each. Each factor
 // reads its own part of the profile; the requirements read all of it.
 
+/** (Xperia fork) The roles that count as experience for the profile's jobs, whether that's a guess from their titles, and how many months they make; null when not known. */
+export type RelevantExperience = { roleIds: string[] | null; guessed: boolean; months: number | null };
+
 /** What a profile is scored with: its sections, the levels it's for and where it wants to work. */
-export type ScoringProfile = { data: ProfileData; levels: LevelRange; workplace: Workplace };
+export type ScoringProfile = { data: ProfileData; levels: LevelRange; workplace: Workplace; relevant?: RelevantExperience };
 
 /** What's scored of a posting. */
-export type ScoringPosting = { title: string; company: string; place: string; remote: boolean | null; salary: string; description: string };
+export type ScoringPosting = { title: string; company: string; place: string; remote: boolean | null; salary: string; description: string; /** (Xperia fork) For the "old" warning only. */ postedAt?: string | null };
 
 /** A level of a Score: what it means, for the model, and what it says to the user once chosen. */
 type Level = { means: string; says: string };

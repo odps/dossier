@@ -27,7 +27,7 @@ const share = ({ hit, total }: Coverage) => (total > 0 ? hit / total : -1);
  * "Best fit": the larger share covered first; at the same share, fewer
  * missing must-haves, then the most recently found (decided 17 November).
  */
-export function byBestFit<T extends { coverage: Coverage; at: number }>(a: T, b: T): number {
+export function byBestFit<T extends { coverage: Coverage; at: number; odds?: number | null }>(a: T, b: T): number {
   return share(b.coverage) - share(a.coverage) || a.coverage.mustMissing - b.coverage.mustMissing || b.at - a.at;
 }
 
@@ -57,8 +57,9 @@ export function coversFromScore(score: number): Covers {
 export const coversLine = (covers: Covers): string | null =>
   covers === "any" ? null : covers === "all" ? "covers every requirement" : `covers at least ${covers === "half" ? "half" : "two thirds"} of the requirements`;
 
-/** Words for a coverage, as the application's Fit column says them: "Strong fit". */
-export function fitWords({ hit, total, mustMissing }: Coverage): string {
+/** Words for a coverage, as the application's Fit column says them: "Strong fit"; (Xperia fork) from the odds, when there are any. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F1): words from the odds.
+export function fitWords({ hit, total, mustMissing }: Coverage, odds?: number | null): string {
   if (total === 0) return "No requirements to check";
   const share = hit / total;
   if (share >= 0.7 && mustMissing === 0) return "Strong fit";

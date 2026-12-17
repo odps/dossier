@@ -183,6 +183,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
    * DOSSIER_AI_REASONING_EFFORT (e.g. "high" with gpt-5.4 on Azure OpenAI)
    * for writing and scoring, and DOSSIER_AI_REASONING_EFFORT_READING ("low"
    * if unset) for the reading tasks, which gain nothing from long thought. A
+   * task that asks for "medium" gets that or the configured one, the lower. A
    * server that refuses it is retried without it (see chat()).
    */
   protected reasoningEffort(call: ChatCall): ReasoningEffort | undefined {
@@ -190,6 +191,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
     const effort = configuredEffort(process.env.DOSSIER_AI_REASONING_EFFORT);
     if (!effort) return undefined;
     if (call.effort === "low") return configuredEffort(process.env.DOSSIER_AI_REASONING_EFFORT_READING) ?? "low";
+    if (call.effort === "medium") return EFFORTS.indexOf(effort) < EFFORTS.indexOf("medium") ? effort : "medium";
     return effort;
   }
 
@@ -242,6 +244,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
   }
 }
 
+/** Lowest first. */
 const EFFORTS: readonly ReasoningEffort[] = ["none", "minimal", "low", "medium", "high", "xhigh"];
 
 /** (Xperia fork) A reasoning effort from the environment, or undefined when unset or unknown. */

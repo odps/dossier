@@ -117,6 +117,8 @@ export const searchQuerySchema = z.object({
    * reads it as newest first (audit §3).
    */
   sort: z.enum(SEARCH_SORTS).optional(),
+  /** (Xperia fork) Other titles for the same job, such as the profile's target roles; only the local filter reads them. Missing when there are none. */
+  alsoKeywords: z.array(z.string().trim().min(1).max(100)).max(8).optional(),
 });
 export type SearchQuery = z.output<typeof searchQuerySchema>;
 
@@ -213,6 +215,10 @@ export type PostingState = {
   agentSearches: string[];
   /** Where it stands with the job agent, when the agent scored it: Prepare draft, or its draft. */
   agent: { candidateId: string; status: "SCORED" | "DRAFTING" | "DRAFTED" | "APPROVED" | "DISMISSED"; applicationId: string | null } | null;
+  /** (Xperia fork) Whether the employer still lists it, as last checked (open-check.ts); missing or null before a check. */
+  open?: { state: "open" | "closed" | "unknown"; checkedAt: string } | null;
+  /** (Xperia fork) The posting that looks like the same job (maybeSameJob in src/lib/dedupe.ts); they're not merged. */
+  sameAs?: string | null;
 };
 
 /** A posting as Find jobs shows it. */

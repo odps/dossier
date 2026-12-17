@@ -31,6 +31,8 @@ type PortalContext = {
   signal?: AbortSignal;
   /** For the local filter's "posted within". */
   now?: Date;
+  /** (Xperia fork) Don't keep the answer in memory: a check of a company's whole board is up to 3 MB, asked once. */
+  noStore?: boolean;
 };
 
 /** What a portal can do, in the shape the job search calls (src/lib/job-search/adapter.ts). */
@@ -434,7 +436,7 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
   async function pageOf(values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
     const request = requestFor(config, config.search, values, fields);
     const keep = config.search.keepMinutes;
-    if (keep <= 0) return ask(request, values, fields, context);
+    if (keep <= 0 || context.noStore) return ask(request, values, fields, context);
     const key = `portal-answer:${config.id}@${config.version}:${request.url.href}:${JSON.stringify(request.headers)}:${request.body ?? ""}`;
     const hit = cached<SearchPage>(key);
     if (hit) return hit;

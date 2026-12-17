@@ -47,8 +47,17 @@ function setChecked(input: HTMLInputElement, checked: boolean) {
   }
 }
 
-/** Fills one field; `controls` are the scan's for it. */
-export function fillField(kind: FieldKind, controls: Element[], fill: FillValue): FillResult {
+/**
+ * Runs `run` with every submit of the page stopped, so nothing that filling
+ * sets off can send the form.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F5): nothing calls it yet, and it must not run unguarded.
+export async function withSubmitGuard<T>(doc: Document, run: () => Promise<T>): Promise<T> {
+  throw new Error("withSubmitGuard: not implemented");
+}
+
+/** Fills one field; `controls` are the scan's for it. A promise, since a modern dropdown opens first (controls.ts). */
+export async function fillField(kind: FieldKind, controls: Element[], fill: FillValue): Promise<FillResult> {
   const id = fill.id;
   try {
     const first = controls[0] as Control;

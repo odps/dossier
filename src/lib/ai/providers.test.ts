@@ -127,6 +127,20 @@ describe("OpenAICompatibleProvider", () => {
     expect(requests.map(({ body }) => room(body).max_tokens ?? room(body).max_completion_tokens)).toEqual([16_096, 16_096, 16_096, 4096, 4096]);
   });
 
+  it("gives a task that asks for medium effort the lower of that and the configured one (Xperia fork)", async () => {
+    const requests = stubFetch(() => openaiChat("Hello!"));
+    const provider = new OpenAICompatibleProvider("OPENAI", "https://effort-medium.example/v1", "sk-test", "gpt-x", 60_000);
+    try {
+      for (const effort of ["high", "xhigh", "medium", "low", "none", ""]) {
+        vi.stubEnv("DOSSIER_AI_REASONING_EFFORT", effort);
+        await provider.complete({ ...ask, effort: "medium" });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(requests.map(({ body }) => (body as { reasoning_effort?: string }).reasoning_effort)).toEqual(["medium", "medium", "medium", "low", "none", undefined]);
+  });
+
   it("asks for a strict JSON schema", async () => {
     const requests = stubFetch(() => openaiChat('{"name":"Jane","years":9}'));
     const provider = new OpenAICompatibleProvider("OPENAI", "https://api.example.com/v1", "sk-test", "gpt-x", 60_000);

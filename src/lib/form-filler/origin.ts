@@ -20,5 +20,14 @@ export function pageOrigin(from: string | null | undefined): string | null {
   return null;
 }
 
+/**
+ * Sites the bookmarklet never fills, since their terms forbid automation
+ * (LinkedIn and the like): there the answers can only be copied.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F5): the list of sites.
+export function forbiddenFillHost(host: string): boolean {
+  return false;
+}
+
 /** "https://boards.greenhouse.io" → "boards.greenhouse.io". */
 export const originHost = (origin: string) => new URL(origin).host;

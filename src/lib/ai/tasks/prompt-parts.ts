@@ -40,8 +40,9 @@ export const MAX_POSTING_CHARACTERS = 20_000;
  * phone, address, date of birth or links (PRD §7), and references only when
  * the document will include them. Ids let answers point at roles, projects
  * and degrees. "Facts about me" (PRO-14) come along when there are any.
+ * (Xperia fork) Without the name for tasks that only judge or answer.
  */
-export function profileForPrompt(profile: ProfileData, { includeReferences = false, includePreferences = false } = {}): string {
+export function profileForPrompt(profile: ProfileData, { includeReferences = false, includePreferences = false, includeName = true } = {}): string {
   // Xperia fork: how well they know a skill, when they said; and, for answering forms and recruiters, their job preferences.
   const skillLevels = profile.skills.flatMap((skill) => (skillLevelLine(skill) ? [`${skill.name}: ${skillLevelLine(skill)}`] : []));
   const preferences = includePreferences ? preferencesForPrompt(profile.preferences) : null;
@@ -67,7 +68,7 @@ export function profileForPrompt(profile: ProfileData, { includeReferences = fal
   }));
   return JSON.stringify(
     {
-      name: basics.name,
+      ...(includeName ? { name: basics.name } : {}),
       headline: basics.headline,
       basedIn: [basics.city, basics.country].filter(Boolean).join(", "),
       summary: basics.summary,

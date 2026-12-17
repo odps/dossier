@@ -63,7 +63,7 @@ export async function startDueRun(now = new Date()): Promise<string | null> {
   const slots = await agentSlots();
   if (slots.length === 0 || runLimitProblem(settings.agentRuns, now, { manual: false, slots })) return null;
   if ((await findUnfinishedJobs(AGENT_JOB_KEY)).length > 0) return null;
-  return startJob(agentScanJob, { manual: false }, { key: AGENT_JOB_KEY });
+  return startJob(agentScanJob, { manual: false, backlog: false }, { key: AGENT_JOB_KEY });
 }
 
 /** After a restart, a candidate left DRAFTING has no job to finish it. */

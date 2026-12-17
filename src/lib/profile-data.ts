@@ -133,6 +133,9 @@ export async function loadProfile(profileId?: string | null, db: PrismaClient | 
   };
 }
 
+/** (Xperia fork) How a requirement the user said they don't have reads among the facts; what follows it backs nothing (fact-limits.ts). */
+export const GAP_FACT_PREFIX = "I don't have this: ";
+
 /** One application's facts as the AI gets them (APP-15): trimmed, without empty ones. */
 export async function loadFactTexts(applicationId: string): Promise<string[]> {
   return factTexts(await loadFacts(applicationId));

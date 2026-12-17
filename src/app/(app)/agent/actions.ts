@@ -97,7 +97,7 @@ export const runAgentNow = action(z.object({}), async () => {
   if (unfinished) return { jobId: unfinished.id, reused: true };
   const limit = runLimitProblem(settings.agentRuns, new Date(), { manual: true, slots: await agentSlots(), timeZone: await lastKnownTimeZone() });
   if (limit) throw new ActionError(limit);
-  const jobId = await startJob(agentScanJob, { manual: true }, { key: AGENT_JOB_KEY });
+  const jobId = await startJob(agentScanJob, { manual: true, backlog: false }, { key: AGENT_JOB_KEY });
   revalidatePath("/agent");
   return { jobId, reused: false };
 });

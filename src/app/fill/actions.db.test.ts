@@ -34,7 +34,7 @@ afterAll(() => prisma().$disconnect());
 
 describe("the /fill window's actions", () => {
   it("loads the context", async () => {
-    const result = await loadFill({ key: null, page: null, profileId: null });
+    const result = await loadFill({ key: null, origin: null, page: null, profileId: null });
     expect(result).toMatchObject({ ok: true, data: { linked: false, applicationId: null, applications: [{ id: "acme" }] } });
   });
 

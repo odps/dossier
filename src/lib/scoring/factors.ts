@@ -66,6 +66,18 @@ export type FactorAnswers = {
 /** One line of the breakdown: the factor's points out of its weight, and why. `max` is 0 for a factor that couldn't be judged. */
 export type FactorLine = { factor: FactorId; points: number; max: number; reason: string };
 
+// (Xperia fork) What a score also says for the odds, 1 to 10 (options.ts).
+// Only carried along: addUp and CAPS don't read any of it.
+
+export const WARNING_CODES = ["agency", "contractor", "salary-below", "mode-mismatch", "old", "evergreen"] as const;
+export type WarningCode = (typeof WARNING_CODES)[number];
+/** Something to know about the posting, with the words of it that say so. It doesn't change the score. */
+export type FitWarning = { code: WarningCode; text: string; quote?: string };
+/** What the odds need beside the points. relevantMonths null: not known, so years never hold it down. */
+export type FitContext = { seniority: SeniorityFit; location: LocationFit; thin: boolean; relevantMonths: number | null; relevantGuessed: boolean; paidMonths: number };
+/** A requirement the second look (verify-fit) brought down, and why. */
+export type LoweredLine = { text: string; from: "covered" | "partly"; to: "partly" | "missing"; why: string };
+
 /** How a score adds up (E25-6): the factors in order, requirements first, the cap that held it down, and each requirement. */
 export type Breakdown = {
   factors: FactorLine[];
@@ -75,6 +87,14 @@ export type Breakdown = {
   salary?: { fit: SalaryFit; reason: string };
   /** Lines of the posting that give instructions to AI tools (Xperia, src/lib/ai/untrusted.ts), when it has any. */
   aiInstructions?: string[];
+  /** (Xperia fork) The rest is missing in scores from before it. */
+  context?: FitContext;
+  warnings?: FitWarning[];
+  /** Whether the second look went through it; false when it failed. */
+  verified?: boolean;
+  lowered?: LoweredLine[];
+  /** One or two sentences for the user, in Settings' study language. */
+  verdict?: string;
 };
 
 const SENIORITY_VALUE: Record<SeniorityFit, number> = { "far-below": 0, below: 0.5, fits: 1, above: 0.5, "far-above": 0 };

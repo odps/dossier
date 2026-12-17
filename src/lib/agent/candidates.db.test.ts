@@ -61,12 +61,16 @@ describe("agent candidates (E16-1)", () => {
   });
 
   it("keep only what dedupe needs once dismissed", async () => {
-    const candidate = await db.agentCandidate.create({ data: candidateData(posting, { ...score, redFlags: ["German required"] }) });
+    const candidate = await db.agentCandidate.create({ data: { ...candidateData(posting, { ...score, redFlags: ["German required"] }), odds: 7 } });
     expect(stringsOf(candidate.reasons)).toEqual(["Python matches"]);
     const trimmed = await db.agentCandidate.update({ where: { id: candidate.id }, data: { status: "DISMISSED", ...DISMISSED_TRIM } });
     expect(trimmed).toMatchObject({ source: "JSEARCH", externalId: "job-1", title: "Data Scientist", company: "Ledgerly", dedupeKey: candidate.dedupeKey });
-    expect(trimmed).toMatchObject({ description: "", url: "", place: "", salary: "", via: "", postedAt: null });
+    expect(trimmed).toMatchObject({ description: "", url: "", place: "", salary: "", via: "", postedAt: null, odds: null });
     expect([stringsOf(trimmed.reasons), stringsOf(trimmed.redFlags)]).toEqual([[], []]);
+  });
+
+  it("have no odds without a breakdown to judge them by (Xperia fork)", () => {
+    expect(candidateData(posting, score).odds).toBeNull();
   });
 
   it("start applications as the user's own unless the agent made them", async () => {

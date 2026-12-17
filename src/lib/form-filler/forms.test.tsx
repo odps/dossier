@@ -217,7 +217,7 @@ describe("reading forms", () => {
 });
 
 describe("filling", () => {
-  it("fills text the way React notices: through the prototype's setter, then input and change", () => {
+  it("fills text the way React notices: through the prototype's setter, then input and change", async () => {
     document.body.innerHTML = `<label for="a">First name</label><input id="a">`;
     const input = document.getElementById("a") as HTMLInputElement;
     // React keeps the last value it set on the element itself, and only reports a change when the real value differs.
@@ -238,35 +238,35 @@ describe("filling", () => {
     const events: string[] = [];
     for (const type of ["input", "change", "blur", "focusout"]) input.addEventListener(type, () => events.push(type));
 
-    expect(fillField("text", [input], { id: "f0", value: "Ada", review: false })).toEqual({ id: "f0", ok: true });
+    expect(await fillField("text", [input], { id: "f0", value: "Ada", review: false })).toEqual({ id: "f0", ok: true });
     expect(input.value).toBe("Ada");
     expect(changes).toEqual(["Ada"]);
     expect(events).toEqual(["input", "change", "blur", "focusout"]);
   });
 
-  it("picks options by their text, ticks radios and boxes with a click, and never unticks a group's boxes", () => {
+  it("picks options by their text, ticks radios and boxes with a click, and never unticks a group's boxes", async () => {
     const { find } = load(SPANISH, { lang: "es" });
     const english = find("Nivel de inglés");
-    expect(fillField("select", english.controls, { id: english.row.id, value: "Avanzado", review: true }).ok).toBe(true);
+    expect((await fillField("select", english.controls, { id: english.row.id, value: "Avanzado", review: true })).ok).toBe(true);
     expect((english.controls[0] as HTMLSelectElement).selectedOptions[0].text).toBe("Avanzado");
 
     const licence = find("¿Tienes carné de conducir?");
     const clicks = vi.fn();
     licence.controls[0].addEventListener("click", clicks);
-    expect(fillField("radio", licence.controls, { id: licence.row.id, value: "Sí", review: false }).ok).toBe(true);
+    expect((await fillField("radio", licence.controls, { id: licence.row.id, value: "Sí", review: false })).ok).toBe(true);
     expect((licence.controls[0] as HTMLInputElement).checked).toBe(true);
     expect(clicks).toHaveBeenCalledTimes(1);
 
-    expect(fillField("select", english.controls, { id: english.row.id, value: "Fluent", review: false })).toEqual({ id: english.row.id, ok: false, why: "That option isn't there." });
+    expect(await fillField("select", english.controls, { id: english.row.id, value: "Fluent", review: false })).toEqual({ id: english.row.id, ok: false, why: "That option isn't there." });
   });
 
-  it("checks boxes in a group by their labels", () => {
+  it("checks boxes in a group by their labels", async () => {
     document.body.innerHTML = `<fieldset><legend>Languages</legend><label><input type="checkbox" name="lang" value="en"> English</label><label><input type="checkbox" name="lang" value="es"> Spanish</label><label><input type="checkbox" name="lang" value="fr"> French</label></fieldset>`;
     const scan = scanDocument(document);
     expect(scan.fields[0]).toMatchObject({ kind: "checkboxes", label: "Languages", options: ["English", "Spanish", "French"] });
     const [row] = planFill(scan.fields, ANSWERS);
     expect(row).toMatchObject({ status: "review", values: ["Spanish", "English"] });
-    fillField("checkboxes", scan.controls[0], { id: row.id, value: row.value, values: row.values, review: true });
+    await fillField("checkboxes", scan.controls[0], { id: row.id, value: row.value, values: row.values, review: true });
     expect(scan.controls[0].map((box) => (box as HTMLInputElement).checked)).toEqual([true, true, false]);
   });
 
@@ -285,10 +285,10 @@ describe("filling", () => {
     expect((first[0] as HTMLElement).style.outline).toBe("");
   });
 
-  it("says when a field is gone", () => {
+  it("says when a field is gone", async () => {
     const { find } = load(ASHBY);
     const name = find("Name").controls;
     name[0].remove();
-    expect(fillField("text", name, { id: "f0", value: "Ada", review: false })).toEqual({ id: "f0", ok: false, why: "It's no longer on the page." });
+    expect(await fillField("text", name, { id: "f0", value: "Ada", review: false })).toEqual({ id: "f0", ok: false, why: "It's no longer on the page." });
   });
 });

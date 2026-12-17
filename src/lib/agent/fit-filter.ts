@@ -16,7 +16,7 @@ import type { FitSkip } from "./candidates";
 // careful: a posting that doesn't say where or what level stays in.
 
 /** What a profile says about where and at what level it works, with the shared address. */
-export type FitProfile = { levels: LevelRange | null; workplace: Workplace; city: string; country: string };
+export type FitProfile = { levels: LevelRange | null; workplace: Workplace; city: string; country: string; /** (Xperia fork) Months of relevant work; missing or null when not known. */ relevantMonths?: number | null };
 
 const fold = (text: string) =>
   ` ${text

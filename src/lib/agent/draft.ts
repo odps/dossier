@@ -32,7 +32,7 @@ import { bestProfileFor } from "@/lib/posting-scores";
 export const draftJobKey = (candidateId: string) => `agent-candidate:${candidateId}`;
 
 /** A candidate in the shape search results have. */
-function foundFromCandidate(candidate: AgentCandidate): FoundPosting {
+export function foundFromCandidate(candidate: AgentCandidate): FoundPosting {
   return {
     source: candidate.source,
     externalId: candidate.externalId,

@@ -247,6 +247,22 @@ const settingsSchema = z.object({
   agentMaxDrafts: z.coerce.number().int().min(0).max(10).catch(3),
   /** Whether a run prepares drafts for its best postings, or only scores them (off by default, #197). */
   agentAutoDraft: flag(false),
+  // (Xperia fork) Studying postings and preparing applications. All of it starts off or cautious.
+  /** The lowest odds (src/lib/scoring/options.ts) for the agent's queue; a posting without odds passes. */
+  agentMinOdds: z.coerce.number().int().min(1).max(10).catch(5),
+  /** 0 = Sunday … 6: that day's run also looks for older postings. Text, because a missing row reads as the default and null can't be stored. */
+  agentBacklogDay: z.enum(["off", "0", "1", "2", "3", "4", "5", "6"]).catch("off"),
+  /** Whether a written application is made ready to send on its own. */
+  prepareApplications: z.enum(["auto", "ask"]).catch("ask"),
+  /** Whether a form opened after validating it in the queue fills without another click. Dossier never submits it. */
+  formAutoFill: z.enum(["approved", "ask"]).catch("approved"),
+  /** US dollars a month, all AI use counted: past it Dossier does nothing more on its own; what the user asks for is never held back. */
+  aiMonthlyBudget: z.coerce.number().min(0).max(1000).catch(5),
+  /** US dollars per million tokens, to turn AiUsage into money. */
+  aiPriceInput: z.coerce.number().min(0).max(1000).catch(2.5),
+  aiPriceOutput: z.coerce.number().min(0).max(1000).catch(15),
+  /** The language of what's written FOR the user (verdicts, doubts, hard questions), never of documents. */
+  studyLanguage: z.string().trim().min(1).max(60).catch("Spanish"),
   /** The latest runs, newest first. They belong to the install: exports leave them out (INSTALL_SETTINGS). */
   agentRuns: json(z.array(agentRunSchema)).catch([]),
   // Startups (#222): when the screen was last opened, since the daily refresh

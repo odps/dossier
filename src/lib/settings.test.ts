@@ -81,6 +81,14 @@ describe("stored settings", () => {
       agentMaxScores: 15,
       agentMaxDrafts: 3,
       agentAutoDraft: false,
+      agentMinOdds: 5,
+      agentBacklogDay: "off",
+      prepareApplications: "ask",
+      formAutoFill: "approved",
+      aiMonthlyBudget: 5,
+      aiPriceInput: 2.5,
+      aiPriceOutput: 15,
+      studyLanguage: "Spanish",
       agentRuns: [],
       startupsViewedAt: null,
       startupsLastRefresh: null,
@@ -173,6 +181,27 @@ describe("the job agent's settings (E16)", () => {
     ]);
     expect(odd).not.toHaveProperty("agentQuery");
     expect(odd).toMatchObject({ agentRuns: [], agentHour: 7, agentMinScore: 70, agentMaxScores: 15, agentMaxDrafts: 3 });
+  });
+});
+
+describe("the settings for studying and preparing (Xperia fork)", () => {
+  it("read back what they store, zero and Sunday among it", () => {
+    const saved = { agentMinOdds: 6, agentBacklogDay: "0", prepareApplications: "auto", formAutoFill: "ask", aiMonthlyBudget: 0, aiPriceInput: 1.25, aiPriceOutput: 10, studyLanguage: "English" } satisfies Partial<SettingsData>;
+    const rows = Object.entries(saved).map(([key, value]) => ({ key, value: settingValue(value)! }));
+    expect(settingsFromRows(rows)).toMatchObject(saved);
+  });
+
+  it("fall back to the cautious defaults on values that don't fit", () => {
+    const odd = settingsFromRows([
+      { key: "agentMinOdds", value: "11" },
+      { key: "agentBacklogDay", value: "7" },
+      { key: "prepareApplications", value: "always" },
+      { key: "formAutoFill", value: "always" },
+      { key: "aiMonthlyBudget", value: "-1" },
+      { key: "aiPriceInput", value: "free" },
+      { key: "studyLanguage", value: "  " },
+    ]);
+    expect(odd).toMatchObject({ agentMinOdds: 5, agentBacklogDay: "off", prepareApplications: "ask", formAutoFill: "approved", aiMonthlyBudget: 5, aiPriceInput: 2.5, studyLanguage: "Spanish" });
   });
 });
 

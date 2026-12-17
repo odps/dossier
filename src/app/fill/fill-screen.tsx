@@ -74,7 +74,7 @@ export function FillScreen({ from }: { from: string | null }) {
       form: (message) => {
         setForm(message);
         setOutcome(null);
-        void load({ key: message.key, page: { url: message.page.url, title: message.page.title }, applicationId: context?.applicationId ?? undefined, profileId: context?.profileId ?? null });
+        void load({ key: message.key, origin: from, page: { url: message.page.url, title: message.page.title }, applicationId: context?.applicationId ?? undefined, profileId: context?.profileId ?? null });
       },
       filled: (message) => {
         setFilling(false);
@@ -127,7 +127,7 @@ export function FillScreen({ from }: { from: string | null }) {
 
   // Without a page, the answers to copy.
   useEffect(() => {
-    if (!linkable) void loadFill({ key: null, page: null, applicationId: undefined, profileId: null }).then((result) => (result.ok ? setContext(result.data) : toast(result.error)));
+    if (!linkable) void loadFill({ key: null, origin: null, page: null, applicationId: undefined, profileId: null }).then((result) => (result.ok ? setContext(result.data) : toast(result.error)));
   }, [linkable]);
 
   const draftJobState = useJob<{ answers: DraftAnswer[] }>(draftJob, 0, (job) => {
@@ -195,8 +195,8 @@ export function FillScreen({ from }: { from: string | null }) {
   };
 
   const chooseApplication = (value: string) =>
-    void load({ key: form?.key ?? null, page: form ? { url: form.page.url, title: form.page.title } : null, applicationId: value || null, profileId: context?.profileId ?? null });
-  const chooseProfile = (value: string) => void load({ key: form?.key ?? null, page: null, applicationId: null, profileId: value });
+    void load({ key: form?.key ?? null, origin: form ? from : null, page: form ? { url: form.page.url, title: form.page.title } : null, applicationId: value || null, profileId: context?.profileId ?? null });
+  const chooseProfile = (value: string) => void load({ key: form?.key ?? null, origin: null, page: null, applicationId: null, profileId: value });
 
   const application = context?.applications.find((entry) => entry.id === context.applicationId) ?? null;
   const fileRows = plan.filter((row) => row.classification.type === "answer" && (row.classification.key === "resumeFile" || row.classification.key === "coverLetterFile"));

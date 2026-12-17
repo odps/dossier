@@ -32,7 +32,7 @@ function readMessage(data: unknown): DossierMessage | null {
 }
 
 /** Fills what the user approved, outlines every field it touched, and says what needs them. */
-function applyFill(scan: ScanResult, message: Extract<DossierMessage, { type: "fill" }>): { results: FillResult[]; needsYou: NeedsYou[]; filled: number } {
+async function applyFill(scan: ScanResult, message: Extract<DossierMessage, { type: "fill" }>): Promise<{ results: FillResult[]; needsYou: NeedsYou[]; filled: number }> {
   const index = new Map(scan.fields.map((field, position) => [field.id, position]));
   const results: FillResult[] = [];
   const needsYou: NeedsYou[] = [];
@@ -61,7 +61,7 @@ function applyFill(scan: ScanResult, message: Extract<DossierMessage, { type: "f
   for (const value of message.values) {
     const position = index.get(value.id);
     if (position === undefined || typeof value.value !== "string") continue;
-    const result = fillField(scan.fields[position].kind, scan.controls[position], value);
+    const result = await fillField(scan.fields[position].kind, scan.controls[position], value);
     results.push(result);
     if (!result.ok) mark(value.id, "empty", result.why ?? "Fill this in yourself.");
     else if (value.review) mark(value.id, "review", "Filled: check it.");
@@ -93,14 +93,14 @@ function run() {
 
   const send = (message: PageMessage) => popup?.postMessage(message, origin);
 
-  const onMessage = (event: MessageEvent) => {
+  const onMessage = async (event: MessageEvent) => {
     // Only Dossier's window, at the address this bookmarklet was made for.
     if (event.origin !== origin || !popup || event.source !== popup) return;
     const message = readMessage(event.data);
     if (!message) return;
     answered = true;
     if (message.type === "fill") {
-      const { results, needsYou, filled } = applyFill(scan, message);
+      const { results, needsYou, filled } = await applyFill(scan, message);
       send({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results });
       panel.status(
         needsYou.length > 0

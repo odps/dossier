@@ -1,5 +1,6 @@
 import type { Extracted, Unit } from "@/lib/application-data";
 import { citationText } from "@/lib/citation";
+import type { FactLimit } from "@/lib/ai/fact-limits";
 import { experienceMonths, formatDateRange, formatMonthYear, languageLevelLabel, skillLevelLine, type ProfileData } from "@/lib/profile";
 
 // The fact guard (E6-6, PRD §7, §12 "zero invented facts"): after each
@@ -147,6 +148,10 @@ export type FactSources = Backing & {
   context?: Backing;
   asked?: Asked[];
   askedNumbers?: Set<number>;
+  /** (Xperia fork) The profile's facts that limit it: what it never claims, and what it only claims with its nuance (fact-limits.ts). */
+  limits?: FactLimit[];
+  /** (Xperia fork) Years of paid work, which back a sentence about years in general, never a number on its own. */
+  years?: number;
 };
 
 /** Sources from plain text: everything in `parts` backs claims, everything in `context` may be named. */
@@ -296,7 +301,12 @@ function holds(words: readonly string[], term: Asked): boolean {
 }
 
 /** What a check found: everything to check, and of those, what the posting asks for and the profile doesn't show. */
-export type FactCheck = { unverified: string[]; unsupported: string[] };
+export type FactCheck = {
+  unverified: string[];
+  unsupported: string[];
+  /** (Xperia fork) What's claimed without the nuance its fact gives it ("only in a proof of concept"); missing when there's none. */
+  qualified?: string[];
+};
 
 /**
  * What in `text` the sources don't back, in order, once each: names and

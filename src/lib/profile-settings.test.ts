@@ -16,6 +16,7 @@ describe("a profile's own settings (E24-1)", () => {
       educationOrder: "date",
       gapsDismissed: [],
       gapsNotHere: [],
+      relevantRoles: null,
     });
     expect(profileSettingsFrom(null)).toEqual(profileSettingsFrom({}));
   });
@@ -23,6 +24,12 @@ describe("a profile's own settings (E24-1)", () => {
   it("reads what's stored as text, as the Setting table held it, and ignores what doesn't fit", () => {
     const stored = { baseThemeId: "custom-1", fitBaseResume: "true", resumeSections: '{"order":["skills"],"off":["references"]}', skillOrder: "sideways", other: 3 };
     expect(profileSettingsFrom(stored)).toMatchObject({ baseThemeId: "custom-1", fitBaseResume: true, resumeSections: { order: ["skills"], off: ["references"] }, skillOrder: "relevance" });
+  });
+
+  it("tells roles never chosen from none chosen (Xperia fork)", () => {
+    expect(profileSettingsFrom(profileSettingValues({}, { relevantRoles: [] })).relevantRoles).toEqual([]);
+    expect(profileSettingsFrom(profileSettingValues({}, { relevantRoles: ["e1"] })).relevantRoles).toEqual(["e1"]);
+    expect(profileSettingsFrom({ relevantRoles: "not json" }).relevantRoles).toBeNull();
   });
 
   it("stores changes as text over what's there, and forgets a null", () => {

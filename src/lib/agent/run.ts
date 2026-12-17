@@ -104,26 +104,27 @@ export const planSlots = (plan: ReturnType<typeof agentPlan>): JobSource[] => pl
 /**
  * Whether a search looks past the first page (audit §3): when it asks for
  * recent postings only, so a later page is still new, not old ones.
+ * (Xperia fork) A `backlog` run wants the old ones too.
  */
-export const wantsMorePages = (query: Pick<SearchQuery, "postedWithin">) => query.postedWithin !== "any";
+export const wantsMorePages = (query: Pick<SearchQuery, "postedWithin">, backlog = false) => backlog || query.postedWithin !== "any";
 
 /** The pages after the first a run would like, a round at a time, so the first searches don't take them all. */
-export function morePagesWanted(plan: ReturnType<typeof agentPlan>): JobSource[] {
+export function morePagesWanted(plan: ReturnType<typeof agentPlan>, backlog = false): JobSource[] {
   const wanted: JobSource[] = [];
   for (let round = 1; round < AGENT_MAX_PAGES_PER_SEARCH; round++) {
-    for (const { search, portals } of plan) if (wantsMorePages(search.query)) wanted.push(...portals);
+    for (const { search, portals } of plan) if (wantsMorePages(search.query, backlog)) wanted.push(...portals);
   }
   return wanted;
 }
 
 /** The pages after the first each search may ask each portal for, by search id then portal, from the slots reserved for them. */
-export function allotPages(plan: ReturnType<typeof agentPlan>, granted: readonly string[]): Map<string, Map<string, number>> {
+export function allotPages(plan: ReturnType<typeof agentPlan>, granted: readonly string[], backlog = false): Map<string, Map<string, number>> {
   const left = new Map<string, number>();
   for (const portal of granted) left.set(portal, (left.get(portal) ?? 0) + 1);
   const allotted = new Map<string, Map<string, number>>();
   for (let round = 1; round < AGENT_MAX_PAGES_PER_SEARCH; round++) {
     for (const { search, portals } of plan) {
-      if (!wantsMorePages(search.query)) continue;
+      if (!wantsMorePages(search.query, backlog)) continue;
       for (const id of portals) {
         if ((left.get(id) ?? 0) <= 0) continue;
         left.set(id, left.get(id)! - 1);
@@ -244,9 +245,10 @@ async function leaveOutMisfits(searches: readonly SavedAgentSearch[], freshPages
  * candidate, so it doesn't come back; one below agentMinScore stays out of
  * the queue. With auto-draft on, the best of them get a draft each, up to
  * agentMaxDrafts, each its own job. A scheduled run does nothing while the
- * agent is off.
+ * agent is off. (Xperia fork) `backlog` is for looking for older postings
+ * too. TODO(F2): nothing reads it yet.
  */
-export async function runAgentScan({ manual }: { manual: boolean }, context: JobContext, now = new Date()): Promise<AgentScanResult> {
+export async function runAgentScan({ manual }: { manual: boolean; backlog?: boolean }, context: JobContext, now = new Date()): Promise<AgentScanResult> {
   const startedAt = Date.now();
   const requestNow = () => new Date(now.getTime() + Date.now() - startedAt);
   const result = await withAgentScanLock(async (signal) => {

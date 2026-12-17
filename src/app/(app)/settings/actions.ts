@@ -473,6 +473,9 @@ export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }
     await tx.emailMessage.deleteMany();
     // Applications take their history, documents, chat and notes along.
     await tx.application.deleteMany();
+    // Xperia fork: the questions for the user and their answers, and the contacts, other people's data, once nothing points at them.
+    await tx.question.deleteMany();
+    await tx.contact.deleteMany();
     await tx.experience.deleteMany();
     await tx.project.deleteMany();
     await tx.skill.deleteMany();

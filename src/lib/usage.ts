@@ -23,6 +23,10 @@ export const USAGE_TASKS = [
   { task: "classify-reply", label: "Reading replies", hint: "Employers' mail from Gmail, read in the background" },
   { task: "draft-reply", label: "Drafting answers", hint: "Your answers to employers' replies" },
   { task: "daily-note", label: "Daily notes", hint: "The dashboard's note, once a day" },
+  // (Xperia fork) Studying postings and preparing applications.
+  { task: "verify-fit", label: "Double-checking fits", hint: "A second, sceptical look at the postings worth it" },
+  { task: "review-application", label: "Reviewing documents", hint: "Facts, recruiter and style, before you validate" },
+  { task: "answer-form", label: "Answering forms", hint: "An application form's questions, in one go" },
   { task: "connection-check", label: "Connection checks", hint: "Test connection in Settings" },
 ] as const;
 

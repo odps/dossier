@@ -137,6 +137,8 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.postingScore.deleteMany();
       // Mail from Gmail belongs to the applications being replaced; the next check fetches what's still relevant.
       await tx.emailMessage.deleteMany();
+      // Xperia fork: the questions for the user, which belong to the data being replaced. Preparations go with their applications.
+      await tx.question.deleteMany();
       await tx.application.deleteMany();
       // Xperia fork: the contacts, after the applications that point at them.
       await tx.contact.deleteMany();

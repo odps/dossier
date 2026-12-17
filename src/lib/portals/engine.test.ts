@@ -163,6 +163,16 @@ describe("a feed", () => {
     expect(requests).toHaveLength(2);
   });
 
+  it("keeps nothing of an answer asked for with noStore, and asks again each time (Xperia fork)", async () => {
+    const kept = portalAdapter(portalConfigSchema.parse({ ...feedSample, search: { ...feedSample.search, keepMinutes: 60 } }));
+    const requests = stubFetch(() => text(rss, "application/rss+xml"));
+    const now = new Date("2026-11-14T00:00:00Z");
+    await kept.search({ ...query, place: "" }, {}, null, { now, noStore: true });
+    await kept.search({ ...query, place: "" }, {}, null, { now, noStore: true });
+    await kept.search({ ...query, place: "" }, {}, null, { now });
+    expect(requests).toHaveLength(3);
+  });
+
   it("keeps a posting only where it can be done from, and matches the words in the title or company", async () => {
     stubFetch(() =>
       text(

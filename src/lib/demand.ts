@@ -22,8 +22,10 @@ export type DemandData = Demand & { hidden: string[]; notHere: string[] };
  * grouped by its normalised name. No AI.
  *
  * Hidden: "I don't have this" here, or on one of its applications' gaps.
+ * (Xperia fork) `scoredToo` also counts postings with fair odds nobody saved.
  */
-export async function loadDemand(profileId: string, now = new Date()): Promise<DemandData> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F4): scoredToo.
+export async function loadDemand(profileId: string, now = new Date(), options: { scoredToo?: boolean } = {}): Promise<DemandData> {
   const since = new Date(now.getTime() - DEMAND_DAYS * DAY);
   const first = (await firstProfileId()) === profileId;
   const [postings, applications, settings] = await Promise.all([

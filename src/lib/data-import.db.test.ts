@@ -423,6 +423,41 @@ describe("importExport (E10-6)", () => {
     expect(await prisma().application.findUniqueOrThrow({ where: { id: draft.id } })).toMatchObject({ origin: "MANUAL", awaitingReview: false });
   });
 
+  it("leaves what can be checked or made again out of the file, and questions for the user out of what it replaces (Xperia fork)", async () => {
+    const application = await prisma().application.findFirstOrThrow({ where: { company: "Oaken Studio" } });
+    await prisma().posting.create({
+      data: { source: "JSEARCH", externalId: "job-9", title: "AI Engineer", savedAt: now, applicationId: application.id, atsRef: "GREENHOUSE:oaken:123", openState: "closed", openCheckedAt: now, closedAt: now, signals: { misses: 2, how: "board" } },
+    });
+    await prisma().agentCandidate.create({ data: { source: "JSEARCH", externalId: "job-9", title: "AI Engineer", odds: 7, dedupeKey: "key-9" } });
+    await prisma().preparation.create({ data: { applicationId: application.id, stage: "ready", answersEnc: "v1.a.b", formFields: [] } });
+    await prisma().question.create({ data: { key: `confirm:${application.id}:1`, kind: "confirm", applicationId: application.id, contentEnc: "v1.a.b" } });
+    await prisma().question.create({ data: { key: "skill:docker", kind: "skill", contentEnc: "v1.a.b" } });
+
+    // What the user chose does travel: the settings, and which roles count for the profile, whose ids the import keeps.
+    const role = await prisma().experience.findFirstOrThrow({ where: { profileId: TEST_PROFILE_ID } });
+    await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { settings: { relevantRoles: JSON.stringify([role.id]) } } });
+    const chosen = { agentMinOdds: "7", agentBacklogDay: "0", prepareApplications: "auto", formAutoFill: "ask", aiMonthlyBudget: "0", aiPriceInput: "1.25", aiPriceOutput: "10", studyLanguage: "English" };
+    await prisma().setting.createMany({ data: Object.entries(chosen).map(([key, value]) => ({ key, value })) });
+
+    const file = await asFile();
+    await prisma().setting.deleteMany({ where: { key: { in: Object.keys(chosen) } } });
+    await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { settings: {} } });
+    const raw = JSON.parse(await snapshot()) as { postings: object[]; agentCandidates: object[]; applications: object[] };
+    for (const key of ["atsRef", "openState", "openCheckedAt", "closedAt", "signals"]) expect(raw.postings[0]).not.toHaveProperty(key);
+    expect(raw.agentCandidates[0]).not.toHaveProperty("odds");
+    for (const entry of raw.applications) for (const key of ["preparation", "questions"]) expect(entry).not.toHaveProperty(key);
+
+    await importExport(prisma(), file);
+    const again = await asFile();
+    expect([again.postings, again.agentCandidates]).toEqual([file.postings, file.agentCandidates]);
+    expect(await prisma().posting.findFirstOrThrow({ where: { externalId: "job-9" } })).toMatchObject({ applicationId: application.id, atsRef: "", openState: "", openCheckedAt: null, closedAt: null, signals: null });
+    expect(await prisma().agentCandidate.findFirstOrThrow({ where: { externalId: "job-9" } })).toMatchObject({ odds: null });
+    expect([await prisma().preparation.count(), await prisma().question.count()]).toEqual([0, 0]);
+    expect(Object.fromEntries((await prisma().setting.findMany({ where: { key: { in: Object.keys(chosen) } } })).map(({ key, value }) => [key, value]))).toEqual(chosen);
+    expect(await prisma().profile.findUniqueOrThrow({ where: { id: TEST_PROFILE_ID } })).toMatchObject({ settings: { relevantRoles: JSON.stringify([role.id]) } });
+    expect(await prisma().experience.count({ where: { id: role.id } })).toBe(1);
+  });
+
   it("restores Startups with what the user did with them, and reads files from before them as having none (#222)", async () => {
     const application = await prisma().application.create({ data: { title: "Android · Acme" } });
     const emails = [{ email: "jobs@acme.example", label: "Hiring", from: "https://acme.example/careers", onRequest: false, foundAt: "2026-10-01T00:00:00.000Z" }];

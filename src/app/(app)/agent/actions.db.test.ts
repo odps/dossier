@@ -54,7 +54,7 @@ describe("Run now (E16-4)", () => {
   it("starts a run, keyed so the schedule and the screen find it", async () => {
     const { startJob } = await import("@/lib/jobs/runner");
     expect(await runAgentNow({})).toEqual({ ok: true, data: { jobId: "new-run", reused: false } });
-    expect(startJob).toHaveBeenLastCalledWith(expect.objectContaining({ type: "agent-scan" }), { manual: true }, { key: "agent" });
+    expect(startJob).toHaveBeenLastCalledWith(expect.objectContaining({ type: "agent-scan" }), { manual: true, backlog: false }, { key: "agent" });
   });
 
   it("reuses a run that's queued or running", async () => {

@@ -143,3 +143,13 @@ export function sameJob(a: Comparable, b: Comparable): 2 | 3 | 4 | null {
   if (sameCity && titleWithin(one.title, other.title) && a.description.length >= 200 && b.description.length >= 200 && textOverlap(a.description, b.description) >= 0.8) return 4;
   return null;
 }
+
+/**
+ * (Xperia fork) Whether two postings may be the same job under different
+ * companies' names, such as an agency's and the employer's. Never merges
+ * them: it's said, and the second isn't scored.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F2)
+export function maybeSameJob(a: Comparable, b: Comparable): boolean {
+  return false;
+}

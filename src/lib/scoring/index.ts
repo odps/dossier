@@ -27,9 +27,11 @@ export async function scoringProblem(config?: ScoringConfig): Promise<string | n
 
 /**
  * The scoring model Settings → Scoring chose, set up once for any number of
- * postings. Fails as an AiError when it isn't set up.
+ * postings. Fails as an AiError when it isn't set up. (Xperia fork) `verify`,
+ * on unless said otherwise, gives the postings worth it a second look.
  */
-export async function loadPostingScorer(): Promise<PostingScorer> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- TODO(F1): the second look (verify-fit).
+export async function loadPostingScorer(options: { verify?: boolean } = {}): Promise<PostingScorer> {
   const config = await loadScoringConfig();
   const answer = await SCORING_MODELS[config.scorer].load(config);
   return async (posting, profile, signal) => {

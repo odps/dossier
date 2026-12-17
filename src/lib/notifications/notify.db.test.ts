@@ -87,6 +87,16 @@ describe("emit (E26-1)", () => {
     void quiet;
   });
 
+  it("tells a new channel which applications are ready to validate, with a link to the queue (Xperia fork)", async () => {
+    await saveSettings({ lastOrigin: "https://dossier.example" });
+    await webhook();
+    const data = { applications: [{ id: "a1", title: "AI Engineer", company: "Ledgerly", odds: 7 }], questions: 2 };
+    expect(await emit("queue.ready", data, now)).toBe(1);
+    const [delivery] = await prisma().notificationDelivery.findMany();
+    expect(delivery).toMatchObject({ event: "queue.ready", status: "PENDING" });
+    expect(delivery.message).toMatchObject({ title: "1 application ready to validate", link: "https://dossier.example/queue", data });
+  });
+
   it("links to DOSSIER_PUBLIC_URL first, and to nothing on the desktop app's own computer", async () => {
     await saveSettings({ lastOrigin: "http://localhost:3000" });
     runtime.env.DOSSIER_PUBLIC_URL = "https://jobs.example.org/";

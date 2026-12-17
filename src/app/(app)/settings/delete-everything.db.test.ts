@@ -77,6 +77,12 @@ describe("deleteEverything (E10-8)", () => {
     await prisma().aiUsage.create({ data: { task: "extract-posting", provider: "ANTHROPIC", model: "claude-sonnet-5", inputTokens: 900, outputTokens: 300 } });
     // And the sections the user made (#298).
     await prisma().customSection.create({ data: { profileId: TEST_PROFILE_ID, title: "Awards", items: { create: { title: "Best Paper" } } } });
+    // (Xperia fork) And the contacts, the applications made ready and the questions for the user, shared ones too.
+    const contact = await prisma().contact.create({ data: { name: "Jane Roe", email: "jane@ledgerly.example" } });
+    const application = await prisma().application.create({ data: { company: "Ledgerly", referredById: contact.id, contacts: { create: { contactId: contact.id } } } });
+    await prisma().preparation.create({ data: { applicationId: application.id, answersEnc: "v1.a.b" } });
+    await prisma().question.create({ data: { key: `confirm:${application.id}:1`, kind: "confirm", applicationId: application.id, contentEnc: "v1.a.b" } });
+    await prisma().question.create({ data: { key: "skill:docker", kind: "skill", contentEnc: "v1.a.b" } });
     await expect(deleteEverything({ confirm: "DELETE" })).rejects.toThrow("NEXT_REDIRECT");
     expect(redirected.to).toBe("/");
     const counts = await Promise.all([
@@ -100,9 +106,12 @@ describe("deleteEverything (E10-8)", () => {
       prisma().setting.count(),
       prisma().job.count(),
       prisma().aiUsage.count(),
+      prisma().contact.count(),
+      prisma().preparation.count(),
+      prisma().question.count(),
       prisma().theme.count({ where: { builtIn: false } }),
     ]);
-    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(counts).toEqual(counts.map(() => 0));
     expect(await prisma().agentSearch.count()).toBe(0);
     expect(await prisma().agentCandidateSearch.count()).toBe(0);
     expect(await prisma().theme.count({ where: { builtIn: true } })).toBe(12);

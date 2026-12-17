@@ -726,6 +726,10 @@ model Application {
   /// Why it was rejected, when the user says, with their own words in rejectionNote.
   rejectionReason     RejectionReason?
   rejectionNote       String            @default("")
+  /// (Xperia fork) Its review and form answers, made ready for the user to validate.
+  preparation         Preparation?
+  /// (Xperia fork) The claims in its documents the user has to confirm.
+  questions           Question[]
   /// Its background jobs, deleted with it (their inputs and results hold the posting and the documents).
   jobs                Job[]
   createdAt           DateTime          @default(now())
@@ -733,6 +737,63 @@ model Application {
 
   @@index([status])
   @@index([updatedAt])
+}
+
+/// (Xperia fork) An application made ready for the user to validate: the
+/// review of its documents and the form's answers. Never sends anything.
+model Preparation {
+  id            String      @id @default(cuid())
+  applicationId String      @unique
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// PREPARATION_STAGES (src/lib/preparation/types.ts).
+  stage         String      @default("queued")
+  odds          Int?
+  /// reviewSchema, encrypted (PREPARATION): it quotes the profile.
+  reviewEnc     String?
+  reviewedWith  String      @default("")
+  /// FORM_SOURCES; "" before it's looked for.
+  formSource    String      @default("")
+  formUrl       String      @default("")
+  formHash      String      @default("")
+  /// ScannedField[]: the site's labels and options, nothing of the user's.
+  formFields    Json?
+  /// PreparedAnswer[], encrypted (PREPARATION): phone, salary and permits are in it.
+  answersEnc    String?
+  answeredWith  String      @default("")
+  error         String?
+  readyAt       DateTime?
+  /// When the user validated it, by opening the form from the queue.
+  approvedAt    DateTime?
+  filledAt      DateTime?
+  snoozedUntil  DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+/// (Xperia fork) Something only the user can answer: a skill postings keep
+/// asking for, a claim to confirm, or a form's question. Asked once.
+model Question {
+  id            String       @id @default(cuid())
+  /// "skill:docker", "confirm:<application>:<hash>" or "form:<hash>".
+  key           String       @unique
+  /// QUESTION_KINDS (src/lib/questions/types.ts).
+  kind          String
+  /// Only for "confirm". A form's question is shared: every application that asks it names its key (PreparedAnswer.questionKey).
+  applicationId String?
+  application   Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// questionContentSchema (text, why, data, answer), encrypted (QUESTION); null once dismissed.
+  contentEnc    String?
+  /// "open", "answered" or "dismissed".
+  status        String       @default("open")
+  /// ANSWER_LEVELS; "" until answered.
+  level         String       @default("")
+  /// The Fact it became, if any (not a relation: the fact can be removed on its own).
+  factId        String?
+  answeredAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([applicationId])
 }
 
 /// One status change. Keeps the application's furthestStage and sentAt from
@@ -1016,6 +1077,14 @@ model Posting {
   movedBackAt   DateTime?
   /// Removed from the Archive: trimmed like a dismissed one, shown nowhere, and no search brings it back.
   removedAt     DateTime?
+  /// (Xperia fork) The employer's own posting, "GREENHOUSE:acme:123" (src/lib/job-search/ats.ts); "" when not known.
+  atsRef        String        @default("")
+  /// (Xperia fork) "", "open", "closed" or "unknown": what the last check found (src/lib/job-search/open-check.ts).
+  openState     String        @default("")
+  openCheckedAt DateTime?
+  closedAt      DateTime?
+  /// (Xperia fork) postingSignalsSchema: misses, how it was checked, evergreen, sameAs.
+  signals       Json?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -1160,7 +1229,9 @@ model AgentCandidate {
   covered       Int                    @default(0)
   requirements  Int                    @default(0)
   mustMissing   Int                    @default(0)
-  /// Why a run left it unscored (E32-5, PL3): "budget" (past the run's scores), "known" (saved, applied for or archived) or "dismissed". Null once scored.
+  /// (Xperia fork) Real chances, 1 to 10 (src/lib/scoring/options.ts); null when they can't be judged.
+  odds          Int?
+  /// Why a run left it unscored (E32-5, PL3): "budget" (past the run's scores), "known" (saved, applied for or archived), "dismissed", or one of SkipReason's others (src/lib/agent/candidates.ts). Null once scored.
   skipReason    String?
   /// Why it fits, as a JSON list of strings.
   reasons       Json?

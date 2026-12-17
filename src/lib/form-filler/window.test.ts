@@ -9,7 +9,7 @@ import { ANSWERS } from "./forms.test-data";
 import { planFill } from "./match";
 import { fillNote, HOST } from "./note";
 import { originHost, pageOrigin } from "./origin";
-import { PROTOCOL, PROTOCOL_VERSION, type ScannedField } from "./types";
+import { BOOKMARKLET_BUILD, PROTOCOL, PROTOCOL_VERSION, type ScannedField } from "./types";
 import { buildFill, fileNameFrom, readPageMessage, rowValue } from "./window";
 
 // (Xperia fork) The /fill window's side: what it accepts from a page, what it
@@ -54,6 +54,14 @@ describe("messages from the page", () => {
   it("accepts a well-formed form and a fill report", () => {
     expect(readPageMessage(form)).toMatchObject({ type: "form", fields: [{ id: "f0", label: "Email" }] });
     expect(readPageMessage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results: [{ id: "f0", ok: true }] })).toMatchObject({ type: "filled" });
+  });
+
+  it("takes a form with the bookmarklet's build, or from one installed before it had any", () => {
+    expect(readPageMessage({ ...form, build: BOOKMARKLET_BUILD })).toMatchObject({ type: "form", build: BOOKMARKLET_BUILD });
+    expect(readPageMessage(form)).not.toHaveProperty("build");
+    expect(readPageMessage({ ...form, build: "2" })).toBeNull();
+    // The version stays at 1: an installed bookmarklet only answers a hello of its own.
+    expect(PROTOCOL_VERSION).toBe(1);
   });
 
   it("ignores anything else: other protocols, versions, kinds, ids and oversized text", () => {

@@ -138,6 +138,15 @@ describe("bold in bullets (#368)", () => {
   });
 });
 
+describe("the candidate's name (Xperia fork)", () => {
+  it("goes along unless the task leaves it out", () => {
+    expect(JSON.parse(profileForPrompt(profile)).name).toBe(profile.basics.name);
+    const without = profileForPrompt(profile, { includeName: false });
+    expect(JSON.parse(without)).not.toHaveProperty("name");
+    expect(JSON.parse(without).headline).toBe(profile.basics.headline);
+  });
+});
+
 describe("tailorResume", () => {
   const answer = {
     summary: "Product designer who makes complex tools calm.",

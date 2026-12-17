@@ -6,6 +6,12 @@
 export const PROTOCOL = "dossier-fill";
 /** Raise when a message's shape changes; each side ignores versions it doesn't know. */
 export const PROTOCOL_VERSION = 1;
+/**
+ * Which bookmarklet this is, sent with the form. The version above stays:
+ * an installed bookmarklet only answers a hello of its own version, so a new
+ * one would leave it silent, with no way to say "get the new one".
+ */
+export const BOOKMARKLET_BUILD = 2;
 
 /** The name of the /fill window, so clicking the bookmarklet again reuses it. */
 export const FILL_WINDOW_NAME = "dossier-fill";
@@ -24,7 +30,9 @@ export type FieldKind =
   | "checkbox"
   | "checkboxes"
   | "file"
-  | "combobox";
+  | "combobox"
+  /** A row of buttons to choose one from (aria-pressed, or role=radio without an input). */
+  | "buttons";
 
 /** One field of the form on the page: a control, or a group of radios or checkboxes with one name. */
 export type ScannedField = {
@@ -82,7 +90,7 @@ export type FillResult = { id: string; ok: boolean; why?: string };
 export type Unanswered = { id: string };
 
 export type PageMessage =
-  | { p: typeof PROTOCOL; v: typeof PROTOCOL_VERSION; type: "form"; key: string; page: PageInfo; fields: ScannedField[]; frames: FrameNote[] }
+  | { p: typeof PROTOCOL; v: typeof PROTOCOL_VERSION; type: "form"; key: string; page: PageInfo; fields: ScannedField[]; frames: FrameNote[]; /** BOOKMARKLET_BUILD; missing from bookmarklets older than it. */ build?: number }
   | { p: typeof PROTOCOL; v: typeof PROTOCOL_VERSION; type: "filled"; results: FillResult[] };
 
 export type DossierMessage =

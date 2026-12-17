@@ -103,6 +103,7 @@ describe("what the /fill window loads", () => {
   it("finds the application from the page, with its letter and files, and knows the bookmarklet", async () => {
     const context = await loadFillContext({
       key: await currentBookmarkletKey(),
+      origin: "https://jobs.lever.co",
       page: { url: "https://jobs.lever.co/acme/0a1b2c3d-1111-2222-3333-444455556666/apply", title: "Acme - Platform Engineer" },
       profileId: null,
     });
@@ -117,7 +118,7 @@ describe("what the /fill window loads", () => {
   });
 
   it("uses the profile alone when asked, and doesn't trust a stale key", async () => {
-    const context = await loadFillContext({ key: "old-key", page: { url: "https://jobs.lever.co/acme/x/apply", title: "" }, applicationId: null, profileId: null });
+    const context = await loadFillContext({ key: "old-key", origin: null, page: { url: "https://jobs.lever.co/acme/x/apply", title: "" }, applicationId: null, profileId: null });
     expect(context).toMatchObject({ linked: false, applicationId: null, profileId: TEST_PROFILE_ID });
     expect(context.answers.files).toEqual({ resume: false, coverLetter: false });
     expect(context.answers.text.coverLetterText).toBe("");
@@ -125,12 +126,12 @@ describe("what the /fill window loads", () => {
 
   it("adds the saved answers, and relocation once the profile's workplace was looked at", async () => {
     await saveSavedAnswers({ ...NO_SAVED_ANSWERS, howDidYouHear: "LinkedIn", workAuthorization: "yes" });
-    let context = await loadFillContext({ key: null, page: null, profileId: null });
+    let context = await loadFillContext({ key: null, origin: null, page: null, profileId: null });
     expect(context.answers.text.howDidYouHear).toBe("LinkedIn");
     expect(context.answers.yesNo).toEqual({ workAuthorization: true });
 
     await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { workplaceSeenAt: new Date() } });
-    context = await loadFillContext({ key: null, page: null, profileId: null });
+    context = await loadFillContext({ key: null, origin: null, page: null, profileId: null });
     expect(context.answers.yesNo).toEqual({ workAuthorization: true, relocate: false });
   });
 });

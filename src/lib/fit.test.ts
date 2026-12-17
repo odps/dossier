@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { breakdownOf, fitFromAnswers } from "./fit";
+import { breakdownOf, fitFromAnswers, type FitExtra } from "./fit";
 import { coverageOf } from "./posting-coverage";
-import type { FactorAnswers } from "./scoring/factors";
+import { addUp, type FactorAnswers } from "./scoring/factors";
 
 const answers: FactorAnswers = {
   requirements: [
@@ -34,5 +34,28 @@ describe("fitFromAnswers (Xperia)", () => {
     expect(stored).toEqual(fit.breakdown);
     // A partly shown requirement counts as covered in the ring, and isn't a missing must-have.
     expect(coverageOf(fit)).toEqual({ hit: 2, total: 3, mustMissing: 1 });
+  });
+
+  it("keeps what the odds need, the warnings and the second look beside the points, which they don't change", () => {
+    const extra: FitExtra = {
+      context: { seniority: "above", location: "fits", thin: false, relevantMonths: 17, relevantGuessed: true, paidMonths: 48 },
+      warnings: [{ code: "agency", text: "An agency posted it.", quote: "our client" }, { code: "old", text: "Posted 70 days ago." }],
+      verified: true,
+      lowered: [{ text: "Figma", from: "covered", to: "partly", why: "Only in a personal project." }],
+      verdict: "Encajas en lo técnico, pero piden más años.",
+    };
+    const fit = fitFromAnswers(answers, { extra });
+    const { score, breakdown } = addUp(answers);
+    expect(fit.score).toBe(score);
+    expect(fit.breakdown).toEqual({ ...breakdown, ...extra });
+    expect(breakdownOf(JSON.parse(JSON.stringify(fit.breakdown)))).toEqual(fit.breakdown);
+    expect(breakdownOf(JSON.parse(JSON.stringify(fitFromAnswers(answers, { extra: { ...extra, context: { ...extra.context!, relevantMonths: null } } }).breakdown)))?.context?.relevantMonths).toBeNull();
+  });
+
+  it("still reads a breakdown stored before them", () => {
+    const { breakdown } = addUp(answers);
+    const stored = breakdownOf(JSON.parse(JSON.stringify(breakdown)));
+    expect(stored).toEqual(breakdown);
+    expect(Object.keys(stored!)).toEqual(["factors", "cap", "requirements"]);
   });
 });

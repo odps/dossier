@@ -5,6 +5,7 @@ import { companyKey } from "@/lib/dedupe";
 import { linkKey, type FoundPosting } from "@/lib/job-search/search";
 import type { Breakdown } from "@/lib/scoring/factors";
 import { coverageOf, type Coverage } from "@/lib/posting-coverage";
+import { oddsOf } from "@/lib/scoring/options";
 
 // The job agent's candidates (E16): postings it found and scored. A dismissed
 // one stays, so the posting never comes back, but keeps only what dedupe
@@ -55,6 +56,7 @@ export function candidateData(posting: FoundPosting, score: { score: number; rea
     covered: coverage.hit,
     requirements: coverage.total,
     mustMissing: coverage.mustMissing,
+    odds: score.breakdown ? (oddsOf(score.breakdown)?.score ?? null) : null,
     dedupeKey: agentDedupeKey(posting),
   };
 }
@@ -74,6 +76,7 @@ export const DISMISSED_TRIM = {
   complete: false,
   reasons: [],
   redFlags: [],
+  odds: null,
   error: null,
   applicationId: null,
 } satisfies Prisma.AgentCandidateUncheckedUpdateInput;
@@ -90,23 +93,30 @@ export const candidateCoverage = (candidate: { covered: number; requirements: nu
   mustMissing: candidate.mustMissing,
 });
 
-/** Why a run left a posting unscored (E32-5, PL3). Under the cut-off isn't kept: it follows the cut-off as it is now. */
-export type SkipReason = "budget" | "known" | "dismissed" | FitSkip;
+/**
+ * Why a run left a posting unscored (E32-5, PL3). Under the cut-off isn't kept: it follows the cut-off as it is now.
+ * (Xperia fork) Also when it's a job already seen, has no text to judge or is closed (screen.ts).
+ */
+export type SkipReason = "budget" | "known" | "dismissed" | "duplicate" | "no-text" | "closed" | FitSkip;
 
 /**
  * Why a run left a posting out before scoring it, by where it is or its
  * level against the profile (audit §3, priority 6). Kept as a skip, so a
  * later run looks again once the profile changes.
  */
-export type FitSkip = "place" | "remote" | "onsite" | "level";
+export type FitSkip = "place" | "remote" | "onsite" | "level" | "years";
 
 /** A skip as the Skipped tab says it. */
 export const SKIP_WORDS: Record<SkipReason, string> = {
   budget: "Past the run's scoring limit: it stays in Positions unscored",
   known: "Already in Positions: saved, applied for or archived",
   dismissed: "Dismissed earlier",
+  duplicate: "Looks like the same job as another posting",
+  "no-text": "No text to judge: open it and paste it",
+  closed: "No longer open on the employer's site",
   place: "On-site or hybrid somewhere the profile doesn't work: change it in Profile → Jobs it's for",
   remote: "Remote, but not from where the profile takes remote work",
   onsite: "On-site or hybrid, and the profile only takes remote work",
   level: "Two or more levels away from the profile's levels",
+  years: "Asks for far more years than you have in this kind of work",
 };

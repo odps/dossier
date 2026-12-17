@@ -79,11 +79,17 @@ export type Answers = {
   files: { resume: boolean; coverLetter: boolean };
   /** What the user might want to know for an answer Dossier can't give, e.g. the profile's work permit. */
   notes: Partial<Record<AnswerKey, string>>;
+  /** Years with each skill, where the profile says them. */
+  skillYears?: { name: string; years: number }[];
+  /** Years of the work this profile looks for; null or missing when not known. */
+  relevantYears?: number | null;
 };
 
 export type Classification =
   | { type: "answer"; key: AnswerKey; language?: string }
   | { type: "eeo"; key: EeoKey }
+  /** Years with one thing ("How many years with Kubernetes?"), which the total never answers. */
+  | { type: "skillYears"; subject: string }
   /** Something only the user answers: other sensitive questions. */
   | { type: "sensitive" }
   /** Consent, privacy and terms boxes: always the user's to tick. */
@@ -103,6 +109,13 @@ export function normalize(text: string): string {
     .replace(/[^\p{L}\p{N}+]+/gu, " ")
     .trim();
 }
+
+/**
+ * (Xperia fork) normalize() for telling two questions or options apart: it
+ * keeps the signs that change what they ask, so "C#" isn't "C" nor "< 3
+ * years" "> 3 years".
+ */
+export const normalizeExact = (text: string): string => normalize(text.replace(/#/g, " sharp ").replace(/[<≤]/g, " under ").replace(/[>≥]/g, " over "));
 
 /** A name or id attribute as words: "job_application[first_name]" → "job application first name". */
 export function identWords(ident: string): string {
@@ -471,6 +484,8 @@ export function describe(classification: Classification): string {
         : ANSWER_LABELS[classification.key];
     case "eeo":
       return ANSWER_LABELS[classification.key];
+    case "skillYears":
+      return `Years with ${classification.subject}`;
     case "sensitive":
       return "Sensitive question";
     case "consent":

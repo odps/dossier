@@ -23,6 +23,8 @@ const context = (overrides: Partial<FillContext> = {}): FillContext => ({
   profiles: [{ id: "p1", name: "Main" }],
   profileId: "p1",
   answers: ANSWERS,
+  prepared: [],
+  autoFill: "ask",
   ...overrides,
 });
 
@@ -84,7 +86,7 @@ describe("FillScreen", () => {
 
     await fromPage(FORM);
     expect(await screen.findByRole("textbox", { name: "First name" })).toHaveValue("Ada");
-    expect(actions.loadFill).toHaveBeenCalledWith({ key: "key", page: { url: `${PAGE}/apply`, title: "Apply" }, applicationId: undefined, profileId: null });
+    expect(actions.loadFill).toHaveBeenCalledWith({ key: "key", origin: PAGE, page: { url: `${PAGE}/apply`, title: "Apply" }, applicationId: undefined, profileId: null });
     expect(screen.getByRole("region", { name: "Left alone" })).toHaveTextContent("Gender");
     expect(sent.map((entry) => entry.message.type)).toEqual(["hello"]);
 
@@ -128,7 +130,7 @@ describe("FillScreen", () => {
     render(<FillScreen from={null} />);
     expect(screen.getByRole("heading", { name: "Your answers for application forms" })).toBeInTheDocument();
     expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
-    expect(actions.loadFill).toHaveBeenCalledWith({ key: null, page: null, applicationId: undefined, profileId: null });
+    expect(actions.loadFill).toHaveBeenCalledWith({ key: null, origin: null, page: null, applicationId: undefined, profileId: null });
     expect(sent).toEqual([]);
   });
 });

@@ -23,6 +23,10 @@ import { drivingLicenceSchema, EMPTY_PREFERENCES, targetRolesSchema, workPermitS
 // IDs are kept, so an import restores every link. Jobs, sign-in throttling,
 // built-in themes, the Google account and the mail fetched from Gmail stay
 // behind: they belong to the server or the mailbox, not the user's data.
+// (Xperia fork) Nor are applications made ready to validate (Preparation) and
+// the questions for the user (Question): they're made or asked again. What an
+// answer taught about the user is a fact, which is here; an answer remembered
+// for a form isn't, and has to be given again.
 
 export const EXPORT_FORMAT = "dossier-export";
 /** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5), 17 (Xperia fork) contacts and referrals, the application's channel, follow-ups and rejection reason, thank-you notes, the offer's salary as figures, skill levels and the profile's job preferences. */
@@ -636,11 +640,11 @@ export async function buildExport(
           contacts: { omit: { applicationId: true }, orderBy: { createdAt: "asc" } },
         },
       }),
-      // Its company key is worked out again on import (fillMatchKeys).
-      tx.posting.findMany({ orderBy: { createdAt: "asc" }, omit: { matchCompany: true } }),
+      // Its company key is worked out again on import (fillMatchKeys), and whether it's still open is checked again (Xperia fork), so neither is in the file.
+      tx.posting.findMany({ orderBy: { createdAt: "asc" }, omit: { matchCompany: true, atsRef: true, openState: true, openCheckedAt: true, closedAt: true, signals: true } }),
       tx.postingSearch.findMany({ orderBy: { createdAt: "asc" } }),
       tx.postingFind.findMany({ orderBy: [{ foundAt: "asc" }, { id: "asc" }] }),
-      tx.agentCandidate.findMany({ orderBy: { createdAt: "asc" } }),
+      tx.agentCandidate.findMany({ orderBy: { createdAt: "asc" }, omit: { odds: true } }),
       tx.agentSearch.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }),
       tx.agentCandidateSearch.findMany({ orderBy: { createdAt: "asc" } }),
       tx.startup.findMany({ orderBy: { createdAt: "asc" } }),

@@ -47,6 +47,12 @@ describe("pages after the first (audit §3)", () => {
     expect(morePagesWanted(plan)).toEqual(["JSEARCH", "ADZUNA", "JSEARCH", "JSEARCH", "ADZUNA", "JSEARCH"]);
   });
 
+  it("are wanted by every search in a run that also looks for older postings (Xperia fork)", () => {
+    expect(wantsMorePages({ postedWithin: "any" }, true)).toBe(true);
+    expect(morePagesWanted(plan, true)).toEqual(["JSEARCH", "ADZUNA", "JSEARCH", "JSEARCH", "JSEARCH", "ADZUNA", "JSEARCH", "JSEARCH"]);
+    expect(Object.fromEntries([...allotPages(plan, ["JSEARCH", "JSEARCH"], true)].map(([id, pages]) => [id, Object.fromEntries(pages)]))).toEqual({ recent: { JSEARCH: 1 }, any: { JSEARCH: 1 } });
+  });
+
   it("are reserved only while a request in the 24 hours stays free for Run now", () => {
     const now = new Date("2026-12-09T07:00:00Z");
     const ran = (hoursAgo: number, portals: string[]) => ({ at: new Date(now.getTime() - hoursAgo * 3_600_000).toISOString(), manual: false, message: "done", sourceRequests: portals.length, sourceRequestPortals: portals });

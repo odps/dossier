@@ -95,7 +95,7 @@ describe("the schedule (E16-4)", () => {
     await saveSettings({ agentEnabled: true, portals: { FREEHIRE: { on: true, fields: {}, acceptedAt: null } } });
     await prisma().agentSearch.create({ data: { name: "Designer", query: { ...EMPTY_QUERY, keywords: "Designer", country: "nl" } } });
     expect(await startDueRun(due)).toBe("agent-job");
-    expect(startJob).toHaveBeenCalledWith(expect.objectContaining({ type: "agent-scan" }), { manual: false }, { key: "agent" });
+    expect(startJob).toHaveBeenCalledWith(expect.objectContaining({ type: "agent-scan" }), { manual: false, backlog: false }, { key: "agent" });
 
     // Not while one is queued or running, nor before the hour, nor after today's.
     vi.mocked(startJob).mockClear();
