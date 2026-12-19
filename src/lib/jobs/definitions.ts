@@ -22,5 +22,8 @@ import "./portal-search";
 import "@/lib/startups/refresh";
 import "@/lib/connector/draft";
 import "@/lib/notifications/notify";
-// (Xperia fork) The form filler's AI drafts.
+// (Xperia fork) The form filler's AI drafts, the check of which postings are
+// still open, and the applications made ready to validate.
 import "@/lib/form-filler/answers-job";
+import "./posting-check";
+import "@/lib/preparation/job";

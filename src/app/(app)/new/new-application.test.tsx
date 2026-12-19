@@ -315,6 +315,9 @@ describe("the review (E31-3)", () => {
     expect(fit.getByText("5+ years of product design")).toBeInTheDocument();
     expect(fit.getByText("3 roles in your profile, since Sep 2015")).toBeInTheDocument();
     expect(fit.getByText(/^Gaps aren't dealbreakers\./)).toBeInTheDocument();
+    // (Xperia fork) What the profile doesn't mention isn't owned up to as a gap in the letter.
+    expect(fit.getByText(/^Gaps aren't dealbreakers\./)).toHaveTextContent("Your letter only admits a gap you've said is real.");
+    expect(fit.queryByText(/addressed honestly in your letter/)).not.toBeInTheDocument();
     expect(fit.getByText("How it fits, in more ways · Why?")).toBeInTheDocument();
   });
 

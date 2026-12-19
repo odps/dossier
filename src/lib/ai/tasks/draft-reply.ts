@@ -77,7 +77,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
           thread.length > 0 && `Earlier in this conversation:\n${thread.map((entry) => wrapped("earlier", entry)).join("\n")}`,
           `The email to answer:\n${emailForPrompt(email, timeZone)}`,
           slots.length > 0 ? `Times to offer:\n${slots.map((slot) => `• ${slot}`).join("\n")}` : "No times to offer: don't propose any.",
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
           note.trim() && `The candidate adds: ${note.trim()}`,
         ]
           .filter(Boolean)

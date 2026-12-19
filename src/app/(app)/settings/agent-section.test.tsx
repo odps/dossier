@@ -15,7 +15,7 @@ vi.mock("../agent/actions", () => ({
 }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { ok: boolean; error?: string }) => (result.ok ? result : (toast(result.error!), result)) }));
 
-const initial: AgentSettings = { enabled: false, hour: 7, covers: "two-thirds", maxScores: 15, maxDrafts: 3, autoDraft: false };
+const initial: AgentSettings = { enabled: false, hour: 7, covers: "two-thirds", maxScores: 15, maxDrafts: 3, autoDraft: false, minOdds: 5, backlogDay: "off", prepareApplications: "ask" };
 const search: SavedAgentSearch = { id: "one", name: "Data roles", query: { keywords: "Data scientist", place: "Berlin", country: "de", radiusKm: 25, remoteOnly: false, postedWithin: "any" }, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: new Date(), updatedAt: new Date() };
 const countries = [{ code: "de", name: "Germany" }, { code: "nl", name: "Netherlands" }];
 const open = (props: Partial<Parameters<typeof AgentSection>[0]> = {}) => render(<AgentSection initial={initial} searches={[search]} source="JSEARCH" sources={["JSEARCH"]} scoring={{ scorer: "AI", ready: true }} countries={countries} timeZone="Europe/Berlin" {...props} />);
@@ -74,6 +74,19 @@ describe("Settings → Job agent", () => {
     expect(saveAgentSettings).toHaveBeenLastCalledWith({ maxDrafts: 5 });
   });
 
+  it("(Xperia fork) saves the queue's lowest chances, the day for older postings and preparing applications", async () => {
+    const user = userEvent.setup(); open();
+    await user.selectOptions(screen.getByLabelText("Keep postings with chances of"), "6/10 or more");
+    expect(saveAgentSettings).toHaveBeenLastCalledWith({ minOdds: 6 });
+    await user.selectOptions(screen.getByLabelText("Also look for older postings"), "On Sundays");
+    expect(saveAgentSettings).toHaveBeenLastCalledWith({ backlogDay: "0" });
+    const prepare = screen.getByRole("switch", { name: "Make applications ready to send on their own" });
+    expect(prepare).toHaveAccessibleDescription(/^Off\./);
+    await user.click(prepare);
+    expect(saveAgentSettings).toHaveBeenLastCalledWith({ prepareApplications: "auto" });
+    expect(prepare).toHaveAccessibleDescription(/nothing is sent\.$/);
+  });
+
   it("creates explicitly, validates before saving and can cancel without changing data", async () => {
     const user = userEvent.setup(); open({ searches: [], suggestedQuery: search.query });
     await user.click(screen.getByRole("button", { name: "Add search" }));
@@ -129,12 +142,13 @@ describe("Settings → Job agent", () => {
     const user = userEvent.setup(); open();
     vi.mocked(saveRecurringSearch).mockResolvedValueOnce({ ok: false, error: "Not saved" });
     await user.click(screen.getByRole("button", { name: "Edit Data roles" }));
-    await user.type(screen.getByLabelText("What"), " NLP");
+    await user.type(await screen.findByLabelText("What"), " NLP");
     await user.click(screen.getByRole("button", { name: "Save search" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Not saved");
     expect(screen.getByLabelText("What")).toHaveValue("Data scientist NLP");
     vi.mocked(saveRecurringSearch).mockResolvedValueOnce({ ok: true, data: { ...search, query: { ...search.query, keywords: "Data scientist NLP" } } });
-    await user.click(screen.getByRole("button", { name: "Save search" }));
+    // Once the failed save is over: under load, the button may still say it's saving.
+    await user.click(await screen.findByRole("button", { name: "Save search" }));
     expect(saveRecurringSearch).toHaveBeenLastCalledWith(expect.objectContaining({ id: "one", query: expect.objectContaining({ keywords: "Data scientist NLP" }) }));
     vi.mocked(setRecurringSearchEnabled).mockResolvedValueOnce({ ok: true, data: { ...search, enabled: false } });
     await user.click(screen.getByRole("switch", { name: "Data roles" }));

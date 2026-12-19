@@ -515,7 +515,7 @@ export function NewApplication({
         roles={roles[profileId ?? ""] ?? []}
         gapActions={{ onAddSkill: addToProfile, onKnownGap: knownGap }}
         // The reading's score against the profile (E25-7), until it's scored again.
-        score={{ fit: draft.score ?? read?.fit ?? null, scoring, step: scoreJob?.step ?? null, onScore: () => void scoreIt() }}
+        score={{ fit: draft.score ?? read?.fit ?? null, scoring, step: scoreJob?.step ?? null, onScore: () => void scoreIt(), profileId }}
         scoreWaits={read?.scoreWaits}
         reading={
           <JobProgress

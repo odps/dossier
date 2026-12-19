@@ -140,6 +140,23 @@ Se leen por empresa: en Ajustes → Job search escribes el nombre de cada empres
 | **BambooHR, Breezy, Rippling, Workday** | Responden sin clave | Sin documentación del fabricante para terceros (Workday usa una API interna) | Descartadas | — |
 | **Factorial, Join.com, Jobvite, iCIMS, SuccessFactors, Dover, Homerun, Softgarden, Comeet, Taleo** | Solo con clave o configuración de la empresa | — | Descartadas | — |
 
+## Qué abre Dossier por su cuenta (diciembre de 2026)
+
+Además de buscar, Dossier abre por su cuenta la página de una oferta para leer su texto completo (el agente, el botón Score) y consulta las bolsas de las empresas para saber si una oferta sigue abierta. Para eso hay reglas propias (`src/lib/job-search/never-opened.ts` y `automatic-access.ts`):
+
+- **Sitios que nunca abre**, ni por su cuenta ni con el botón Fetch, ni siguiendo una redirección, ni para leer su `robots.txt`: LinkedIn (en cualquier dominio, también `lnkd.in`), Indeed, InfoJobs (la web; la API oficial del portal `INFOJOBS` sigue igual), Glassdoor, Tecnoempleo, Infoempleo, Talent.com, Welcome to the Jungle y Wellfound, con sus subdominios y dominios de cada país. Tampoco los enlaces `/api/v1/go/` de FreeHire, que su `robots.txt` deja para personas. De esas ofertas se pega el texto.
+- **El resto**, solo si su `robots.txt` lo permite. Excepción: las API públicas de Ashby y Gem, que responden 401 o 403 a `robots.txt`; la RFC 9309 trata un 4xx como ausencia de reglas, y son las mismas API que el portal ya lee.
+- **FreeHire 1.1.0** (`src/lib/portals/built-in/freehire.json`): pide 50 ofertas por página, usa `url` como enlace (o `apply_url`, que solo abre el usuario) y lee el texto en `/api/v1/jobs/{id}`. Sustituye a la 1.0.2 del catálogo.
+
+### Si una oferta sigue abierta
+
+Cada hora (`src/lib/jobs/posting-check.ts`) se comprueban, de una en una y agrupadas por bolsa, las ofertas guardadas, las de la cola del agente y las de candidaturas en borrador que llevan más de 24 horas sin mirar; como mucho 60 al día. Las cerradas se repasan una vez por semana. Nada se borra ni se descarta: solo se marca «Closed».
+
+- **Greenhouse y Lever:** se pide la oferta. Un 404 solo cuenta como cerrada si la bolsa responde con otras ofertas (en Lever se mira también la otra región).
+- **Ashby, Workable, Personio, Teamtailor, Gem, Pinpoint y Manatal:** se lee la bolsa entera sin guardarla en caché. Una oferta que falta queda «unknown» la primera vez y pasa a cerrada si vuelve a faltar al menos 20 horas después, y solo si antes se vio en esa bolsa. En Personio y Teamtailor hace falta además un 404 de la página de la oferta.
+- **FreeHire:** si su rastreador la vio en los últimos 3 días, está abierta; `closed_at` no basta si el empleador aún la tiene.
+- **En la duda, «unknown»:** 401, 403, 429, errores del servidor, tiempo agotado, Teamtailor o Manatal con 100 ofertas, dominios propios y Personio `.com`. Una cerrada que reaparece en su bolsa vuelve a estar abierta.
+
 ## Alertas de empleo por correo
 
 El portal «Job alert emails» (`EMAIL_ALERTS`) lee de tu Gmail los correos de alertas de estos portales: LinkedIn, Indeed, InfoJobs, Tecnoempleo, Infoempleo, Glassdoor, Talent.com, Jooble, Trabajos.com, Turijobs, Ticjob, Manfred, Domestika, Wellfound y Welcome to the Jungle. Cada oferta de cada alerta se convierte en una posición con título, empresa, lugar, enlace y fecha (la del correo).

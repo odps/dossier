@@ -256,9 +256,9 @@ const settingsSchema = z.object({
   prepareApplications: z.enum(["auto", "ask"]).catch("ask"),
   /** Whether a form opened after validating it in the queue fills without another click. Dossier never submits it. */
   formAutoFill: z.enum(["approved", "ask"]).catch("approved"),
-  /** US dollars a month, all AI use counted: past it Dossier does nothing more on its own; what the user asks for is never held back. */
+  /** Euros a month, all AI use counted, what the user asks for too: past it Dossier does nothing more on its own; what the user asks for is never held back. */
   aiMonthlyBudget: z.coerce.number().min(0).max(1000).catch(5),
-  /** US dollars per million tokens, to turn AiUsage into money. */
+  /** Euros per million tokens, input and output, to turn AiUsage into money. */
   aiPriceInput: z.coerce.number().min(0).max(1000).catch(2.5),
   aiPriceOutput: z.coerce.number().min(0).max(1000).catch(15),
   /** The language of what's written FOR the user (verdicts, doubts, hard questions), never of documents. */

@@ -35,7 +35,18 @@ type Answer = Omit<Parameters<typeof answerDoubt>[0], "id">;
  * a claim in a document, or a form's question. Whatever becomes a fact of the
  * profile is shown as it will be kept before it's saved.
  */
-export function QuestionCard({ question, waiting = 0 }: { question: QuestionView; /** How many applications wait for it. */ waiting?: number }) {
+export function QuestionCard({
+  question,
+  waiting = 0,
+  level = 3,
+}: {
+  question: QuestionView;
+  /** How many applications wait for it. */
+  waiting?: number;
+  /** Its heading's level: 5 inside an application's card, under its parts' headings. */
+  level?: 3 | 5;
+}) {
+  const Heading = level === 5 ? "h5" : "h3";
   const router = useRouter();
   const heading = useId();
   const [pending, startTransition] = useTransition();
@@ -56,9 +67,9 @@ export function QuestionCard({ question, waiting = 0 }: { question: QuestionView
   return (
     <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-3 rounded-card border border-line-card bg-card p-4 shadow-card sm:p-5">
       <div className="flex flex-col gap-1">
-        <h3 id={heading} className="text-field font-medium text-pretty break-words">
+        <Heading id={heading} className="text-field font-medium text-pretty break-words">
           {question.text}
-        </h3>
+        </Heading>
         {question.why && <p className="text-meta text-pretty break-words text-muted">{question.why}</p>}
         {question.kind === "form" && (
           <p className="text-meta text-muted">
@@ -117,7 +128,8 @@ function SkillAnswer({ question, heading, pending, onAnswer, skip }: FormProps) 
 }
 
 function ClaimAnswer({ question, heading, pending, onAnswer, skip }: FormProps) {
-  const { quote = "", safeText, document } = question.data;
+  // `proposed`: the review's own wording, which "Yes" puts in; "No" then leaves the text as it is.
+  const { quote = "", safeText, document, proposed } = question.data;
   const [level, setLevel] = useState<(typeof CLAIM_LEVELS)[number]["value"] | null>(null);
   const [fact, setFact] = useState(quote);
   const [nuance, setNuance] = useState("");
@@ -127,12 +139,19 @@ function ClaimAnswer({ question, heading, pending, onAnswer, skip }: FormProps) 
   return (
     <>
       <SegmentedControl aria-labelledby={heading} options={CLAIM_LEVELS} value={level ?? undefined} onValueChange={setLevel} size="sm" className="max-w-full flex-wrap" />
+      {level === "yes" && proposed && (
+        <p className="text-meta break-words text-muted">
+          Your {place} will say: <span className="text-ink">{proposed}</span>
+        </p>
+      )}
       {level === "yes" && <Textarea label="What Dossier will remember" hint="Change it if you'd say it another way." rows={2} maxLength={1000} value={fact} onChange={(event) => setFact(event.target.value)} />}
       {level === "nuance" && <Textarea label="How was it really?" hint={`Dossier remembers this, and takes the claim out of the ${place}.`} rows={2} maxLength={1000} value={nuance} onChange={(event) => setNuance(event.target.value)} />}
       {(level === "yes" || level === "nuance") && <SegmentedControl aria-label="Where to remember it" options={WHERE} value={where} onValueChange={setWhere} size="sm" className="max-w-full flex-wrap" />}
       {level === "no" && (
         <p className="text-meta break-words text-muted">
-          {safeText ? (
+          {proposed ? (
+            `Your ${place} stays as it is.`
+          ) : safeText ? (
             <>
               Your {place} will say instead: <span className="text-ink">{safeText}</span>
             </>
@@ -142,10 +161,10 @@ function ClaimAnswer({ question, heading, pending, onAnswer, skip }: FormProps) 
         </p>
       )}
       <Actions
-        label={level === "no" ? `Change the ${place}` : "Save"}
+        label={level === "no" && !proposed ? `Change the ${place}` : "Save"}
         ready={level === "no" || (level !== null && said !== "")}
         pending={pending}
-        onSave={() => level && onAnswer({ level, text: level === "no" ? "" : said, factText: level === "no" ? null : said, saveAs: level === "no" ? null : where, addSkill: false }, level === "yes" ? "Saved." : `Your ${place} is changed.`)}
+        onSave={() => level && onAnswer({ level, text: level === "no" ? "" : said, factText: level === "no" ? null : said, saveAs: level === "no" ? null : where, addSkill: false }, level === "yes" || proposed ? "Saved." : `Your ${place} is changed.`)}
       >
         {skip}
       </Actions>

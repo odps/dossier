@@ -72,7 +72,7 @@ async function saveFact(tx: Prisma.TransactionClient, question: Pick<Row, "factI
 
 const answered = (level: AnswerLevel) => ({ status: "answered", level, answeredAt: new Date() });
 
-async function resolveSkill(question: Row, { level, text, factText, addSkill }: Answer): Promise<void> {
+async function resolveSkill(question: Row, { level, factText, addSkill }: Answer): Promise<void> {
   const skill = question.data.skill?.trim();
   if (!skill) throw new ActionError(GONE);
   const profileId = await profileIdOr(question.data.profileId);
@@ -82,7 +82,8 @@ async function resolveSkill(question: Row, { level, text, factText, addSkill }: 
     const { gapsDismissed } = await loadProfileSettings(profileId, tx);
     const rest = gapsDismissed.filter((entry) => entry !== skillKey(skill));
     await saveProfileSettings(profileId, { gapsDismissed: level === "none" ? [...rest, skillKey(skill)] : rest }, tx);
-    await tx.question.update({ where: { id: question.id }, data: { ...answered(level), factId, contentEnc: sealContent({ text: question.text, why: question.why, data: question.data, answer: text }) } });
+    // What the user said is in the fact: the question keeps only what it was about, so it isn't asked again.
+    await tx.question.update({ where: { id: question.id }, data: { ...answered(level), factId, contentEnc: sealContent({ text: question.text, why: question.why, data: question.data, answer: "" }) } });
   });
   if (addSkill && level !== "none") await findOrCreateSkill(profileId, skill);
 }
@@ -99,7 +100,8 @@ async function resolveForm(question: Row, { level, text, factText, saveAs }: Ans
     const factId = factText !== null && saveAs === "profile" ? await saveFact(tx, question, factText, null) : question.factId;
     await tx.question.update({ where: { id: question.id }, data: { ...answered(level), factId, contentEnc: sealContent({ text: question.text, why: question.why, data: question.data, answer }) } });
   });
-  for (const applicationId of await applyFormAnswer(question.key, answer)) await restage(applicationId);
+  // Several options go as values too, as a list that takes several is filled.
+  for (const applicationId of await applyFormAnswer(question.key, answer, options.length > 0 ? lines.filter((line) => line !== undefined) : undefined)) await restage(applicationId);
 }
 
 async function resolveClaim(question: Row, { level, factText, saveAs }: Answer): Promise<void> {

@@ -4,7 +4,7 @@ import { z } from "zod";
 // the checks themselves, so the library can read it without them.
 
 /** What checks learnt about a posting (Posting.signals); nothing of the user's. */
-export const postingSignalsSchema = z.object({
+const postingSignalsSchema = z.object({
   /** Checks in a row that didn't find it, each on another day. */
   misses: z.number().int().min(0).default(0),
   how: z.string().max(40).default(""),

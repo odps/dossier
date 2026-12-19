@@ -2,6 +2,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AiError } from "@/lib/ai/errors";
 import { MockProvider } from "@/lib/ai/providers/mock";
+import { loadPreparation } from "@/lib/preparation/store";
+import { saveProfileSettings } from "@/lib/profiles";
+import { rememberAnswer } from "@/lib/questions/store";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import { formAnswersJob } from "./answers-job";
@@ -112,10 +115,18 @@ describe("what the /fill window loads", () => {
     expect(context.applicationId).toBe("acme");
     // Archived applications and agent drafts not approved yet aren't offered.
     expect(context.applications.map((application) => application.id)).toEqual(["acme"]);
+    expect(context.inQueue).toBe(false);
     expect(context.applications[0]).toMatchObject({ hasResume: true, hasLetter: true });
     expect(context.answers.text).toMatchObject({ firstName: "Ada", email: "ada@example.com", location: "Valencia, Spain", desiredRole: "Platform Engineer" });
     expect(context.answers.text.coverLetterText).toBe("Dear Acme team,\n\nI build payment systems.\n\nKind regards,\nAda Example");
     expect(context.answers.files).toEqual({ resume: true, coverLetter: true });
+  });
+
+  it("(Xperia fork) offers an agent's draft once it's in Ready to validate, where opening its form approves it", async () => {
+    await prisma().preparation.create({ data: { applicationId: "agent", stage: "ready" } });
+    const context = await loadFillContext({ key: null, origin: null, page: null, applicationId: "agent", profileId: null });
+    expect(context.applications.map((application) => application.id).sort()).toEqual(["acme", "agent"]);
+    expect(context).toMatchObject({ applicationId: "agent", inQueue: true, approved: false, autoFill: "ask" });
   });
 
   it("fills by itself only a form validated in the queue, on its own site as the browser says, and only once", async () => {
@@ -126,7 +137,8 @@ describe("what the /fill window loads", () => {
     await prisma().preparation.create({ data: { applicationId: "acme", stage: "ready", approvedAt: new Date() } });
     expect(await load("https://jobs.lever.co")).toMatchObject({ applicationId: "acme", approved: true, autoFill: "auto" });
     // The page saying it's the form is not enough: the message came from elsewhere.
-    expect(await load("https://evil.example")).toMatchObject({ autoFill: "ask" });
+    // Nor does it pick the application for it.
+    expect(await load("https://evil.example")).toMatchObject({ applicationId: null, autoFill: "ask" });
     expect(await load("https://evil.example", "https://evil.example/acme/0a1b2c3d-1111-2222-3333-444455556666/apply")).toMatchObject({ autoFill: "ask" });
 
     await prisma().preparation.update({ where: { applicationId: "acme" }, data: { filledAt: new Date() } });
@@ -134,6 +146,13 @@ describe("what the /fill window loads", () => {
     await prisma().preparation.update({ where: { applicationId: "acme" }, data: { filledAt: null } });
     await prisma().application.update({ where: { id: "acme" }, data: { status: "SENT", sentAt: new Date() } });
     expect(await load("https://jobs.lever.co")).toMatchObject({ autoFill: "ask" });
+  });
+
+  it("(Xperia fork) counts the years of the jobs the user chose as experience, not a guess by title", async () => {
+    await saveProfileSettings(TEST_PROFILE_ID, { relevantRoles: [] });
+    const { answers } = await loadFillContext({ key: null, origin: null, page: null, profileId: null });
+    expect(answers.relevantYears).toBe(0);
+    expect(answers.notes.yearsExperience).toBe("In the work this profile looks for: 0 months.");
   });
 
   it("uses the profile alone when asked, and doesn't trust a stale key", async () => {
@@ -190,13 +209,17 @@ describe("AI drafts for the form's questions", () => {
     await prisma().application.create({ data: { id: "acme", profileId: TEST_PROFILE_ID, company: "Acme", role: "Engineer" } });
     const field = (id: string, label: string, name: string, required = true) => ({ id, kind: id === "f0" ? "text" : "textarea", label, name, htmlId: name, placeholder: "", autocomplete: "", description: "", section: "", options: [], required, multiple: false, hasValue: false, maxLength: null, accept: "" });
     await prisma().preparation.create({ data: { applicationId: "acme", formSource: "BROWSER", formFields: [field("f0", "Email", "email"), field("f1", "¿Por qué Acme?", "why"), field("f2", "¿Algo más?", "more")] } });
-    provider.current = new MockProvider({ reply: () => ({ answers: [{ id: "f1", value: "Porque hago pagos.", evidence: "Builds payment systems", missing: "" }, { id: "f2", value: "", evidence: "", missing: "Nada." }] }) });
-    const { answers } = await run([{ id: "f1", label: "¿Por qué Acme?" }], "acme", true);
+    provider.current = new MockProvider({ reply: () => ({ answers: [{ id: "f1", value: "Porque hago pagos.", evidence: "Builds payment systems", missing: "" }] }) });
+    // Remembered by the user: encrypted with the preparation, never in the job's result, which isn't.
+    await rememberAnswer({ label: "¿Algo más?", options: [], company: null, answer: "Nada que añadir." });
+    const { answers } = await run([{ id: "f1", label: "¿Por qué Acme?" }, { id: "f2", label: "¿Algo más?" }], "acme", true);
     expect(answers).toEqual([{ id: "f1", text: "Porque hago pagos.", missing: "" }]);
+    expect((await loadPreparation("acme"))?.answers).toEqual(expect.arrayContaining([expect.objectContaining({ value: "Nada que añadir.", by: "saved" })]));
     const row = await prisma().preparation.findUniqueOrThrow({ where: { applicationId: "acme" } });
     expect(row.answersEnc).toMatch(/^v1\./);
-    expect(row.stage).toBe("needs-you");
-    expect(await prisma().question.count()).toBe(0);
+    // Every required field has its answer: the remembered one too.
+    expect(row.stage).toBe("ready");
+    expect(await prisma().question.count({ where: { status: "open" } })).toBe(0);
   });
 
   it("with `keep`, says where the application stands even when the AI fails, never leaving it next in line with no job", async () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { DocumentKind } from "@/generated/prisma/enums";
 import { lineText } from "@/lib/changed-lines";
+import { fitWords, NO_COVERAGE } from "@/lib/posting-coverage";
 
 // Schemas for the JSON columns of Application, Document and ChatMessage
 // (prisma/schema.prisma). The AI tasks (src/lib/ai/tasks) produce these
@@ -188,7 +189,9 @@ export function matchScore(match: Match): { hit: number; total: number } {
  * requirements are covered, never a score out of 100. A must-have that's
  * missing keeps it from "Strong fit".
  */
-export function coverageBand(match: Match): string {
+export function coverageBand(match: Match, odds?: number | null): string {
+  // (Xperia fork) The posting's real chances, when it has them, say it as the lists do: a 3/10 is never a "Good fit".
+  if (odds) return fitWords(NO_COVERAGE, odds);
   const { hit, total } = matchScore(match);
   if (total === 0) return "Not checked yet";
   const share = hit / total;

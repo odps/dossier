@@ -64,7 +64,8 @@ export function AiBehaviour({ initial }: { initial: Behaviour }) {
         />
         {!behaviour.strict && (
           <p role="status" className="rounded-control bg-warning-surface px-3 py-2 text-meta text-warning">
-            Heads up: drafts may now stretch beyond your profile. Double-check before sending.
+            {/* (Xperia fork) Off, nothing is marked as it's written: the review of Prepare to send asks about it instead. */}
+            Heads up: drafts may now stretch beyond your profile. Prepare to send reviews them and asks you about what your profile doesn&apos;t show. Double-check before sending.
           </p>
         )}
       </div>

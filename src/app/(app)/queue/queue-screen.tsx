@@ -33,7 +33,8 @@ export function QueueScreen({ items, questions, roles }: { items: QueueItem[]; q
   const waitingFor = (key: string) => items.filter((item) => item.answers.some((answer) => answer.questionKey === key && answer.value === "")).length;
   // The ones that hold an application back come first.
   const ordered = [...questions].sort((a, b) => waitingFor(b.key) - waitingFor(a.key));
-  const shown = all ? ordered : ordered.slice(0, QUESTIONS_SHOWN);
+  // Those always show, as a card points up to them; then a few more.
+  const shown = all ? ordered : ordered.filter((question, index) => index < QUESTIONS_SHOWN || waitingFor(question.key) > 0);
 
   const working = coming.some((item) => item.error === null);
   useEffect(() => {

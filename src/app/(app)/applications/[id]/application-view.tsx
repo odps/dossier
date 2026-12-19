@@ -190,6 +190,8 @@ export type ApplicationViewProps = {
     awaitingReview?: boolean;
     /** The next interview, while in Interview (E9-9). */
     nextInterviewAt: Date | null;
+    /** (Xperia fork) Its real chances, 1 to 10, from its posting's score; null or missing when it has none. */
+    odds?: number | null;
   };
   /** The browser's time zone as it last told the server, for the interview's time. */
   timeZone?: string;
@@ -1230,6 +1232,7 @@ export function ApplicationView({
       <div className="flex min-h-0 flex-1 @max-[780px]/page:flex-col">
       <FitColumn
         match={match}
+        odds={application.odds ?? null}
         open={fitOpen}
         onOpenChange={setFitOpen}
         title={application.status === "OFFER" && !showFit ? "The offer" : application.status === "INTERVIEW" && !showFit ? "Your interview" : "How you fit"}
@@ -1271,6 +1274,7 @@ export function ApplicationView({
             <FitSummary
               applicationId={application.id}
               match={match}
+              odds={application.odds}
               checking={checkingRequirements}
               canCheck={posting.text.trim() !== "" && !writingApp}
               note={writingApp && match && resumeMapped ? `${match.items.filter((item) => usedInResume.has(item.requirement)).length} of ${match.items.length} used in the resume so far` : undefined}

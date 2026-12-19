@@ -11,11 +11,12 @@ import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { Toggle } from "@/components/ui/toggle";
 import { copyText } from "@/lib/copy-text";
 import { bookmarkletHref } from "@/lib/form-filler/bookmarklet";
 import type { SavedAnswers } from "@/lib/form-filler/saved";
 
-import { renewBookmarklet, saveFormAnswers } from "./actions";
+import { renewBookmarklet, saveFormAnswers, saveFormAutoFill } from "./actions";
 
 const never = () => () => {};
 
@@ -31,16 +32,23 @@ const EEO_FIELDS: { key: "gender" | "ethnicity" | "disability" | "veteran"; labe
  * the bookmarks, and the answers saved for questions the profile doesn't
  * hold. How it works is in docs/form-filler.md.
  */
-export function FormFillerScreen({ bookmarkletKey, saved }: { bookmarkletKey: string; saved: SavedAnswers }) {
+export function FormFillerScreen({ bookmarkletKey, saved, autoFill: initialAutoFill }: { bookmarkletKey: string; saved: SavedAnswers; /** Settings' formAutoFill is "approved". */ autoFill: boolean }) {
   const origin = useSyncExternalStore(never, () => window.location.origin, () => "");
   const [key, setKey] = useState(bookmarkletKey);
   const [answers, setAnswers] = useState(saved);
   const [confirming, setConfirming] = useState(false);
+  const [autoFill, setAutoFill] = useState(initialAutoFill);
   const [busy, startTransition] = useTransition();
   const href = origin ? bookmarkletHref(origin, key) : "";
 
   const set = <K extends keyof SavedAnswers>(field: K, value: SavedAnswers[K]) => setAnswers((current) => ({ ...current, [field]: value }));
   const save = () => startTransition(async () => void toastResult(await saveFormAnswers(answers)));
+  const changeAutoFill = (on: boolean) => {
+    setAutoFill(on);
+    void saveFormAutoFill({ formAutoFill: on ? "approved" : "ask" }).then((result) => {
+      if (!toastResult(result).ok) setAutoFill(!on);
+    });
+  };
   const renew = () =>
     startTransition(async () => {
       const result = toastResult(await renewBookmarklet({}));
@@ -87,13 +95,16 @@ export function FormFillerScreen({ bookmarkletKey, saved }: { bookmarkletKey: st
               <strong className="text-ink">Chrome on Android:</strong> copy the bookmarklet, bookmark any page, edit that bookmark: name it “Fill with Dossier” and paste the copy as its address. To use it, open the form, type “Fill with Dossier” in the address bar and tap the bookmark in the suggestions.
             </li>
             <li>Allow pop-ups for the career site if the browser asks: the bookmarklet opens a Dossier window next to the form.</li>
+            <li>
+              <strong className="text-ink">Already in your bookmarks?</strong> If Dossier&apos;s window says yours is an older one, replace it once: the new one picks options in modern drop-down lists and Yes/No buttons, and can fill on its own after you validate. The old one still fills as it did.
+            </li>
           </ul>
         </Card>
 
         <Card className="flex flex-col gap-3">
           <h2 className="text-field font-medium">2. On a career site</h2>
           <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-meta text-muted">
-            <li>Open the application form, signed in to Dossier in the same browser, and click Fill with Dossier.</li>
+            <li>Open the application form, signed in to Dossier in the same browser, and click Fill with Dossier. From Ready to validate, Open the form takes you to it.</li>
             <li>A Dossier window shows the site that asked, the application it’s for (change it if it guessed wrong) and what goes in each field. Change anything, and draft the open questions with AI if you like: you read each draft.</li>
             <li>Click Fill. Fields Dossier filled turn green, the ones to check or fill yourself amber. Consent boxes, CAPTCHAs and sensitive questions are left to you.</li>
             <li>Check the form and submit it yourself. Dossier never submits, and doesn’t mark the application as sent.</li>
@@ -105,6 +116,19 @@ export function FormFillerScreen({ bookmarkletKey, saved }: { bookmarkletKey: st
             </Link>
             .
           </p>
+        </Card>
+
+        <Card className="flex flex-col gap-3">
+          <Toggle
+            label="Fill on its own after you validate"
+            description={
+              autoFill
+                ? "When you open a form from Ready to validate, the bookmarklet fills it without another click: only on that employer’s own page, once, within 24 hours of validating, and only with a bookmarklet from this version. You still check it and submit it yourself."
+                : "Off. The Dossier window always waits for you to click Fill."
+            }
+            checked={autoFill}
+            onCheckedChange={changeAutoFill}
+          />
         </Card>
 
         <Card className="flex flex-col gap-4">

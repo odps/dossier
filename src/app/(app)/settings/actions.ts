@@ -407,6 +407,12 @@ export const updateSettings = action(
     jobRetentionHours: z.number().refine(isJobRetention).optional(),
     updateCheck: z.boolean().optional(),
     archiveAfterDays: z.number().refine(isArchiveDays).optional(),
+    // (Xperia fork) The month's AI budget and prices, in euros; the language of what's written for the user; filling after validating.
+    aiMonthlyBudget: z.number().min(0).max(1000).optional(),
+    aiPriceInput: z.number().min(0).max(1000).optional(),
+    aiPriceOutput: z.number().min(0).max(1000).optional(),
+    studyLanguage: z.string().trim().min(1).max(60).optional(),
+    formAutoFill: z.enum(["approved", "ask"]).optional(),
   }),
   async (changes) => {
     await saveSettings(changes);

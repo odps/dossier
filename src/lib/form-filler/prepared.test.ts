@@ -30,6 +30,16 @@ describe("mergePrepared", () => {
     expect(unmatched).toBe(0);
   });
 
+  it("brings an AI draft's note to the form, as the queue showed it, and nobody else's", () => {
+    const check = "Check it's true before sending: Dossier couldn't find what it rests on in your profile.";
+    const { notes } = mergePrepared(
+      [WHY, LEVEL],
+      planFill([WHY, LEVEL], ANSWERS, "en"),
+      [answer(WHY, "I led the Angular front end.", { by: "ai", review: true, missing: check }), answer(LEVEL, "Some", { missing: "Not this one." })],
+    );
+    expect(notes).toEqual({ f0: check });
+  });
+
   it("finds a field by its exact words when its page gives it no id, and by its id when a list became a combobox", () => {
     expect(merged([{ ...WHY, name: "", htmlId: "r4nd0m" }], [answer(WHY, "Because.")])).toMatchObject({ edits: { f0: { value: "Because." } }, unmatched: 0 });
     expect(merged([{ ...LEVEL, kind: "combobox", options: [] }], [answer(LEVEL, "Some")])).toMatchObject({ edits: { f1: { value: "Some" } }, unmatched: 0 });

@@ -49,6 +49,8 @@ export type AgentCandidateView = {
   error: string | null;
   /** The draft, once there is one. */
   applicationId: string | null;
+  /** (Xperia fork) Its draft is being made ready, or waits, in Ready to validate (/queue). */
+  inQueue?: boolean;
   /** The job preparing its draft, while one is queued or running. */
   draftJobId: string | null;
   /** The posting's text, for the preview (E32-5). */
@@ -111,7 +113,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     prisma.agentCandidate.findMany({
       where: { status: AgentCandidateStatus.DRAFTED, applicationId: { not: null } },
       orderBy: { createdAt: "desc" },
-      include: withSearches,
+      // (Xperia fork) Whether Dossier is making its draft ready to validate.
+      include: { ...withSearches, application: { select: { preparation: { select: { id: true } } } } },
     }),
     // What it scored, waiting: Best finds, or under the cut-off (E32-5).
     prisma.agentCandidate.findMany({ where: { status: AgentCandidateStatus.SCORED, skipReason: null }, orderBy: { createdAt: "desc" }, take: 300, include: withSearches }),
@@ -138,7 +141,7 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
 
   const setupProblem = await agentSetupProblem();
 
-  const view = (candidate: (typeof candidates)[number]): AgentCandidateView => ({
+  const view = (candidate: (typeof scored)[number] & { application?: { preparation: { id: string } | null } | null }): AgentCandidateView => ({
     searches: candidate.searches,
     id: candidate.id,
     title: candidate.title.trim() || "Untitled posting",
@@ -159,6 +162,7 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     redFlags: stringsOf(candidate.redFlags),
     error: candidate.error,
     applicationId: candidate.applicationId,
+    ...(candidate.application?.preparation ? { inQueue: true } : {}),
     draftJobId: draftJob.get(candidate.id) ?? null,
     description: candidate.description,
   });

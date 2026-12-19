@@ -47,7 +47,7 @@ export function FieldRows({
   fields: readonly ScannedField[];
   plan: readonly PlannedField[];
   edits: Readonly<Record<string, RowEdit>>;
-  /** What the AI said is missing for a question it couldn't answer. */
+  /** What the AI said is missing for a question it couldn't answer, or (Xperia fork) what to check in one it drafted. */
   missing: Readonly<Record<string, string>>;
   attach: { resume: boolean; letter: boolean };
   hasFile: { resume: boolean; letter: boolean };
@@ -120,6 +120,8 @@ function FieldRow({
   const locked = isLeftAlone(row);
   const label = fieldLabel(field);
   const set = (text: string) => onEdit(row.id, { value: text, by: "user" });
+  // (Xperia fork) A draft keeps its note ("check it's true"); one the user wrote over needs none.
+  const note = !missing || edit?.by === "user" ? null : edit?.by === "ai" && shown ? `Check it: ${missing}` : `The AI couldn’t answer: ${missing}`;
   const controlId = `field-${row.id}`;
 
   let editor: ReactNode = null;
@@ -190,7 +192,7 @@ function FieldRow({
       </div>
       <p className="text-label text-muted">
         {describe(row.classification)}
-        {(row.why || missing) && ` · ${missing ? `The AI couldn’t answer: ${missing}` : row.why}`}
+        {(row.why || note) && ` · ${note ?? row.why}`}
       </p>
       {editor}
       {shown && field.kind !== "file" && !locked && (

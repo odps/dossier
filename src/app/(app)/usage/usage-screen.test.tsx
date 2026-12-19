@@ -22,6 +22,12 @@ const cells = (task: string) =>
     .map((cell) => cell.textContent);
 
 describe("UsageScreen (#290)", () => {
+  it("(Xperia fork) says this month's estimated cost against the budget, in euros", () => {
+    render(<UsageScreen figures={figures} period="30d" countingSince={null} budget={{ spent: 1.8, limit: 20 }} />);
+    expect(screen.getByText("This month: about €1.80 of €20.00.").closest("p")).toHaveTextContent(/all AI use counted\. Past the budget, Dossier does no AI work on its own; what you ask for is never held back\.$/);
+    expect(screen.getByRole("link", { name: "Settings → AI" })).toHaveAttribute("href", "/settings?section=ai");
+  });
+
   it("lists every task with its requests and tokens, most used first, and the sum", () => {
     render(<UsageScreen figures={figures} period="30d" countingSince={new Date("2026-11-01T09:00:00Z")} timeZone="UTC" />);
     expect(screen.getByRole("heading", { level: 1, name: "Usage" })).toBeInTheDocument();

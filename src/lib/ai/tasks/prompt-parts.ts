@@ -6,7 +6,7 @@ import { factTexts, formatDateRange, formatMonthYear, languageLevelLabel, resume
 
 import { splitFacts } from "../fact-limits";
 import type { AIProvider } from "../provider";
-import { wrapped } from "../untrusted";
+import { neutralised, wrapped } from "../untrusted";
 
 /** A bullets field as lines, without its **bold** marks (#368). */
 const bulletLines = (bullets: string) =>
@@ -142,19 +142,17 @@ export function postingForPrompt(posting: string): string {
  */
 export function jobForPrompt(extracted: Extracted, match: Match | null, { numbered = false }: { numbered?: boolean } = {}): string {
   const n = (index: number) => (numbered ? { n: index + 1 } : {});
-  return JSON.stringify(
-    {
-      title: extracted.title,
-      company: extracted.company,
-      role: extracted.role,
-      location: extracted.location,
-      requirements: match
-        ? match.items.map((item, index) => ({ ...n(index), requirement: item.requirement, ...(item.mustHave === undefined ? {} : { mustHave: item.mustHave }), inProfile: item.result, note: item.note }))
-        : extracted.requirements.map((requirement, index) => (numbered ? { ...n(index), requirement: requirement.text } : requirement.text)),
-    },
-    null,
-    2,
-  );
+  const job = {
+    title: extracted.title,
+    company: extracted.company,
+    role: extracted.role,
+    location: extracted.location,
+    requirements: match
+      ? match.items.map((item, index) => ({ ...n(index), requirement: item.requirement, ...(item.mustHave === undefined ? {} : { mustHave: item.mustHave }), inProfile: item.result, note: item.note }))
+      : extracted.requirements.map((requirement, index) => (numbered ? { ...n(index), requirement: requirement.text } : requirement.text)),
+  };
+  // (Xperia fork) It's read from the posting, so it's neutralised like the posting: no wrapper's tag or chat marker gets through.
+  return neutralised(JSON.stringify(job, null, 2));
 }
 
 /** The requirements a writing task numbered (jobForPrompt `numbered`), by their text. */

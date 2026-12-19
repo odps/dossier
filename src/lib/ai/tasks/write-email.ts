@@ -88,7 +88,7 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           `The job:\n${jobForPrompt(extracted, match)}`,
           letter.length > 0 && `The cover letter it goes with:\n${letter.join("\n\n")}`,
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
           `The posting, for who to send it to and how:\n${postingForPrompt(posting)}`,
         ]
           .filter(Boolean)

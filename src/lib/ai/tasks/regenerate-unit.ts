@@ -115,7 +115,7 @@ export const regenerateUnit: Task<RegenerateInput, Unit> = async (provider, inpu
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           `The job:\n${jobForPrompt(extracted, null)}`,
           `The whole ${what} now:\n${JSON.stringify(document, null, 2)}`,
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
           `Write a new version of "${unit.label}" (${unit.id}). Its current text:\n${unit.text}`,
         ]
           .filter(Boolean)

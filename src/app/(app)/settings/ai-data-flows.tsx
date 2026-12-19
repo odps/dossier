@@ -47,12 +47,21 @@ function flowsFor(provider: AiProvider, baseUrl: string): { lead: string; flows:
   const stays = [
     { title: "Your password and keys", text: "Never. Keys are stored encrypted here and sent only to their own service.", leaves: false },
     { title: "Your applications and notes", text: "Stay in your database. Exports are files you download.", leaves: false },
+    // (Xperia fork) What preparing an application keeps.
+    {
+      title: "Reviews, doubts and form answers",
+      text: "Stored encrypted in your database, and deleted 90 days after the application is sent or closed.",
+      leaves: false,
+    },
   ];
   if (where !== "hosted") {
     const place = where === "computer" ? "this computer" : "your network";
     return {
       lead: `Nothing leaves ${place}. With ${option.name} chosen, Dossier's AI runs on your own hardware.`,
-      flows: [{ title: "Your profile and the posting", text: `Sent to ${option.name} on ${place} when it tailors a resume or letter, or answers a reply.`, leaves: false }, ...stays],
+      flows: [
+        { title: "Your profile and the posting", text: `Sent to ${option.name} on ${place} when it tailors a resume or letter, reviews an application or answers a reply.`, leaves: false },
+        ...stays,
+      ],
     };
   }
   const to = option.vendor ?? "this server";
@@ -62,7 +71,17 @@ function flowsFor(provider: AiProvider, baseUrl: string): { lead: string; flows:
       : "With this server chosen, here's what leaves Dossier's, and when. How long it's kept is up to whoever runs it.",
     flows: [
       { title: "Your profile and the posting", text: `Sent to ${to} when it tailors a resume or letter, or answers a reply. Your contact details stay here; the notes on an application are never sent.`, leaves: true },
-      { title: "Postings, for scoring", text: "Sent when a posting is scored, by you or the job agent, to the scoring model in Settings → Scoring.", leaves: true },
+      {
+        title: "Postings, for scoring",
+        text: `Sent when a posting is scored, by you or the job agent, to the scoring model in Settings → Scoring. One that scores 5/10 or more is checked once more by ${to}, with only the lines your profile covers and the profile without your name or contact details.`,
+        leaves: true,
+      },
+      // (Xperia fork) Preparing an application to validate.
+      {
+        title: "Applications you prepare",
+        text: `Sent to ${to} when Dossier reviews an application or drafts a form's answers: your profile without your name or contact details, the posting, the resume and letter without sender or signature, and the form's questions. Never your work permit, salary, diversity answers or consent boxes.`,
+        leaves: true,
+      },
       { title: "A resume you import", text: `Sent whole to ${to}, contact details included, to read it into your profile.`, leaves: true },
       { title: "Replies, with Gmail connected", text: "Each reply it reads or answers, with the earlier mail in the thread.", leaves: true },
       ...stays,

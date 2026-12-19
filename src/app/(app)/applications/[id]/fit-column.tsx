@@ -189,9 +189,12 @@ export function FitColumn({
   open: openAsked,
   onOpenChange,
   title = "How you fit",
+  odds = null,
   children,
 }: {
   match: Match | null;
+  /** (Xperia fork) The posting's real chances, 1 to 10, said first in the phone's row. */
+  odds?: number | null;
   /** The overlay, when the page opens it, e.g. on Prepare (E30-6). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -232,7 +235,10 @@ export function FitColumn({
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-sm font-medium text-ink">{title}</span>
-            <span className="truncate text-meta text-muted">{total > 0 ? `${hit} of ${total} requirements covered` : "No requirements checked yet"}</span>
+            <span className="truncate text-meta text-muted">
+              {odds ? `${odds}/10 · ` : ""}
+              {total > 0 ? `${hit} of ${total} requirements covered` : "No requirements checked yet"}
+            </span>
           </span>
           <span aria-hidden="true" className="flex flex-none items-center gap-1 text-meta text-muted">
             {open ? "Hide" : "Show"}

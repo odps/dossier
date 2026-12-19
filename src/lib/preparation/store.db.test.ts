@@ -110,6 +110,12 @@ describe("applyFormAnswer", () => {
     expect((await loadPreparation("sent"))!.answers[0].value).toBe("");
     expect(await applyFormAnswer("form:why", " ")).toEqual([]);
   });
+
+  it("(Xperia fork) keeps the options chosen as values when the question takes several", async () => {
+    await saveAnswers("app-1", [answer("langs", "", { questionKey: "form:langs" })], "v1");
+    expect(await applyFormAnswer("form:langs", "Spanish\nEnglish", ["Spanish", "English"])).toEqual(["app-1"]);
+    expect((await loadPreparation("app-1"))!.answers[0]).toMatchObject({ value: "Spanish\nEnglish", values: ["Spanish", "English"], by: "user" });
+  });
 });
 
 describe("purgePreparations", () => {
@@ -144,5 +150,16 @@ describe("purgePreparations", () => {
       ["recent", "open", true],
     ]);
     expect(await purgePreparations(now)).toBe(0);
+  });
+
+  it("deletes a form's question, and the answer the user remembered for it, a year after it last changed", async () => {
+    const now = new Date("2026-12-18T10:00:00Z");
+    const days = (count: number) => new Date(now.getTime() - count * 24 * 60 * 60 * 1000);
+    await prisma().question.create({ data: { key: "form:old", kind: "form", status: "answered", contentEnc: "v1.x.y", updatedAt: days(400) } });
+    await prisma().question.create({ data: { key: "form:recent", kind: "form", status: "answered", contentEnc: "v1.x.y", updatedAt: days(300) } });
+    // Skills' questions stay: their keys are what keeps them from being asked again.
+    await prisma().question.create({ data: { key: "skill:kafka", kind: "skill", status: "answered", contentEnc: "v1.x.y", updatedAt: days(400) } });
+    await purgePreparations(now);
+    expect((await prisma().question.findMany({ orderBy: { key: "asc" } })).map((question) => question.key)).toEqual(["form:recent", "skill:kafka"]);
   });
 });

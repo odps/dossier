@@ -4,7 +4,8 @@ import { AI_INSTRUCTIONS_WARNING } from "@/lib/ai/untrusted";
 import type { PostingFit } from "@/lib/fit";
 import { coverageOf, fitWords, withoutPoints } from "@/lib/posting-coverage";
 import { FACTORS, type Breakdown, type FactorLine, type FitContext } from "@/lib/scoring/factors";
-import { gapsOf, oddsOf, VERIFY_FROM_ODDS, type Odds } from "@/lib/scoring/options";
+import { gapsOf, oddsOf, spell, VERIFY_FROM_ODDS, type Odds } from "@/lib/scoring/options";
+import { yearsInLine } from "@/lib/scoring/years";
 
 import { GapAnswers } from "./gap-answer";
 import { PreviewReasons } from "./listing";
@@ -17,6 +18,20 @@ const LANGUAGE = /^(?:english|ingl[ée]s|spanish|espa[ñn]ol|castellano|german|a
 /** A step above the level, or a place that takes a stretch, gets half its points and isn't in its favour. */
 const inFavour = ({ factor, points, max }: FactorLine, context: FitContext | undefined) =>
   context && (factor === "seniority" || factor === "location") ? context[factor] === "fits" : points >= max / 2;
+
+/**
+ * (Xperia fork) What a years line the profile doesn't cover says: its figures,
+ * or, when the AI found no evidence, the months of relevant work there are:
+ * enough of them, it's the rest of the line the profile doesn't show.
+ */
+function yearsLine({ text, evidence }: { text: string; evidence: string | null }, context: FitContext | undefined): string {
+  if (evidence) return `Years: “${text}”. You show ${evidence}.`;
+  const months = context?.relevantMonths ?? null;
+  if (months === null) return `Years: “${text}”`;
+  const asked = yearsInLine(text);
+  const enough = asked !== null && months >= asked * 12;
+  return `Years: “${text}”. You show ${spell(months)} of relevant work${enough ? ": enough years, but your profile doesn't show the rest of it" : ""}.`;
+}
 
 /** What the odds don't know for sure, in words; null when there's nothing to say. */
 function doubts(breakdown: Breakdown, odds: Odds): string | null {
@@ -49,7 +64,7 @@ export function FitDetails({ fit, older = false, note }: { fit: PostingFit & { /
         // Instructions for AI tools hidden in the posting (Xperia): first, since they say something about the employer.
         ...(breakdown.aiInstructions?.length ? [{ text: `${AI_INSTRUCTIONS_WARNING} “${breakdown.aiInstructions[0]}”`, good: false }] : []),
         ...warnings.map(({ text, quote }) => ({ text: quote ? `${text} “${quote}”` : text, good: false })),
-        ...gaps.years.map(({ text, evidence }) => ({ text: `Years: “${text}”${evidence ? `. You show ${evidence}.` : ""}`, good: false })),
+        ...gaps.years.map((line) => ({ text: yearsLine(line, breakdown.context), good: false })),
         ...breakdown.factors
           .filter((line) => line.max > 0 && line.reason.trim())
           .map((line) => ({ text: `${FACTORS.find((factor) => factor.id === line.factor)!.label}: ${line.reason}`, good: inFavour(line, breakdown.context) })),

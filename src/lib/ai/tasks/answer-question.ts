@@ -60,7 +60,7 @@ export const answerQuestion: Task<QuestionInput, string> = async (provider, { qu
           `The job:\n${jobForPrompt(extracted, null)}`,
           // Marked as material to read, like every task's posting (Xperia).
           posting.trim() && `The posting as pasted:\n${postingForPrompt(posting)}`,
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
         ]
           .filter(Boolean)
           .join("\n\n"),

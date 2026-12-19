@@ -1,5 +1,7 @@
 import "server-only";
 
+import { neverOpened } from "@/lib/job-search/never-opened";
+
 import { getSitePage, ROBOTS_TOKEN } from "./http";
 import { parseRobots, robotsAllow, type RobotsRules } from "./robots-rules";
 
@@ -15,7 +17,8 @@ const cache = new Map<string, { rules: RobotsRules; at: number }>();
 async function rulesFor(origin: string): Promise<RobotsRules> {
   const known = cache.get(origin);
   if (known && Date.now() - known.at < DAY_MS) return known.rules;
-  const page = await getSitePage(`${origin}/robots.txt`, { timeoutMs: TIMEOUT_MS });
+  // (Xperia fork) Not even a site's robots.txt is read on a site Dossier never opens, through a redirect either.
+  const page = await getSitePage(`${origin}/robots.txt`, { timeoutMs: TIMEOUT_MS, allow: async (address) => neverOpened(address) });
   let rules: RobotsRules;
   if (page.ok) rules = parseRobots(page.html, ROBOTS_TOKEN);
   // Missing (404, 410, …): nothing is off limits. Refused, failing or unreachable: everything is.

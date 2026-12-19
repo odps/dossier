@@ -25,6 +25,7 @@ import { byBestFit, coverageOf, coversLine, passes } from "@/lib/posting-coverag
 import { saveScore } from "@/lib/posting-scores";
 import { postingStates } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
+import { askAboutRepeatedSkills } from "@/lib/questions/skills";
 import { inBatches } from "@/lib/query-batches";
 import { levelsProblem, listProfiles, loadProfileLevels, loadProfileWorkplace, profileIdOr, type LevelsProblem } from "@/lib/profiles";
 import { breakdownOf, type PostingFit } from "@/lib/fit";
@@ -266,7 +267,24 @@ export async function runAgentScan({ manual, backlog = false }: { manual: boolea
     await reconcileInterruptedRuns();
     return scan({ manual, backlog }, { ...context, signal: AbortSignal.any([context.signal, signal]) }, now, requestNow);
   });
-  return result ?? stopped("An agent scan is already running.");
+  if (!result) return stopped("An agent scan is already running.");
+  if (!context.signal.aborted) await askAboutSkills();
+  return result;
+}
+
+/** (Xperia fork) After a run, the skills postings keep asking for that a searched profile doesn't mention, without AI. Its failure never costs the run. */
+async function askAboutSkills(): Promise<void> {
+  try {
+    const ids = new Set<string>();
+    for (const search of await listAgentSearches()) {
+      if (!search.enabled) continue;
+      if (search.allProfiles) for (const profile of await listProfiles()) ids.add(profile.id);
+      else ids.add(await profileIdOr(search.profileId));
+    }
+    for (const id of ids) await askAboutRepeatedSkills(id);
+  } catch (error) {
+    logServerError("agent: questions", error);
+  }
 }
 
 /** (Xperia fork) The searches as a run asks them: with the profile's other titles for the job, and for a backlog run any date, best match first. */

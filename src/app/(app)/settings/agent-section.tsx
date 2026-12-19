@@ -28,11 +28,21 @@ export type AgentSettings = {
   maxScores: number;
   maxDrafts: number;
   autoDraft: boolean;
+  /** (Xperia fork) The queue's lowest real chances, 1 to 10. */
+  minOdds: number;
+  /** The day whose run also looks for older postings, "0" Sunday … "6", or "off". */
+  backlogDay: BacklogDay;
+  /** Whether a written application is made ready to validate on its own. */
+  prepareApplications: "auto" | "ask";
 };
+
+type BacklogDay = "off" | "0" | "1" | "2" | "3" | "4" | "5" | "6";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const SCORE_COUNTS = Array.from({ length: 30 }, (_, index) => index + 1);
 const DRAFT_COUNTS = Array.from({ length: 11 }, (_, index) => index);
+const ODDS = Array.from({ length: 10 }, (_, index) => index + 1);
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -169,6 +179,45 @@ export function AgentSection({
           }
           checked={settings.autoDraft}
           onCheckedChange={(autoDraft) => change({ autoDraft })}
+        />
+      </Card>
+
+      <Card padding="none" className="grid gap-x-[18px] gap-y-5 px-7 py-[26px] sm:grid-cols-2">
+        <Select
+          label="Keep postings with chances of"
+          hint="Dossier's estimate of your chances, from 1 to 10, from what the posting asks and your profile shows. A posting it can't judge is kept."
+          value={String(settings.minOdds)}
+          onChange={(event) => change({ minOdds: Number(event.target.value) })}
+        >
+          {ODDS.map((odds) => (
+            <option key={odds} value={odds}>
+              {odds}/10{odds < 10 ? " or more" : ""}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label="Also look for older postings"
+          hint="That day's run also looks further back for postings still open, within the same request limits. To do it now, use “Search older ones too” on the Agent screen."
+          value={settings.backlogDay}
+          onChange={(event) => change({ backlogDay: event.target.value as BacklogDay })}
+        >
+          <option value="off">Never</option>
+          {WEEKDAYS.map((day, index) => (
+            <option key={day} value={String(index)}>
+              On {day}s
+            </option>
+          ))}
+        </Select>
+        <Toggle
+          className="sm:col-span-2"
+          label="Make applications ready to send on their own"
+          description={
+            settings.prepareApplications === "auto"
+              ? "Once a resume and cover letter are written, Dossier reviews them, checks the posting is still open and drafts the form's answers, within this month's AI budget (Settings → AI). Each one waits in Ready to validate: nothing is sent."
+              : "Off. Choose Prepare to send on an application when you want it ready to validate."
+          }
+          checked={settings.prepareApplications === "auto"}
+          onCheckedChange={(on) => change({ prepareApplications: on ? "auto" : "ask" })}
         />
       </Card>
 

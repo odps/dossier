@@ -15,6 +15,9 @@ export async function register() {
     // AI jobs left running by the previous process can't finish (E6-7).
     const { recoverInterruptedJobs } = await import("@/lib/jobs/runner");
     await recoverInterruptedJobs().catch((error: unknown) => logServerError("startup", error));
+    // (Xperia fork) And the applications they were making ready wait for the user to start them again.
+    const { resetInterruptedPreparations } = await import("@/lib/preparation/job");
+    await resetInterruptedPreparations().catch((error: unknown) => logServerError("startup", error));
 
     // Applications sent before 1.12 keep what they show now (#299).
     const { freezeSentApplications } = await import("@/lib/frozen-copy");
@@ -35,6 +38,14 @@ export async function register() {
     // The job agent's daily run, while it's on (E16-4).
     const { startAgentSchedule } = await import("@/lib/agent/schedule");
     startAgentSchedule();
+
+    // (Xperia fork) Every hour, whether the postings the user cares about are still open.
+    const { startPostingChecks } = await import("@/lib/jobs/posting-check");
+    startPostingChecks();
+    // And the applications' preparations: the ones the AI budget held back start again, and
+    // what's encrypted of applications sent or closed 90 days ago is deleted, once a day.
+    const { startPreparationSchedule } = await import("@/lib/preparation/schedule");
+    startPreparationSchedule();
 
     // Notifications' deliveries that are due, every minute (E26-1).
     const { startNotificationSchedule } = await import("@/lib/notifications/notify");

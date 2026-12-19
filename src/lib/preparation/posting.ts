@@ -58,12 +58,21 @@ export async function postingOf(application: Linked): Promise<ApplicationPosting
   return { found, stored: row !== null, atsRef: ref ? atsKey(ref) : "" };
 }
 
-/** What its score says of it, for its own profile: the odds, the verdict and the warnings. A hand-made application may have none. */
-export async function fitOf({ profileId, posting, agentCandidate }: Pick<Linked, "profileId" | "posting" | "agentCandidate">): Promise<{ odds: number | null; verdict: string; warnings: FitWarning[] }> {
+/**
+ * What its score says of it, for its own profile: the odds, the verdict, the
+ * warnings and the posting's instructions for AI tools. A hand-made
+ * application may have none.
+ */
+export async function fitOf({ profileId, posting, agentCandidate }: Pick<Linked, "profileId" | "posting" | "agentCandidate">): Promise<{
+  odds: number | null;
+  verdict: string;
+  warnings: FitWarning[];
+  aiInstructions: string[];
+}> {
   const from = posting ?? agentCandidate;
   const score = from
     ? await prisma.postingScore.findUnique({ where: { source_externalId_profileId: { source: from.source, externalId: from.externalId, profileId: await profileIdOr(profileId) } }, select: { breakdown: true } })
     : null;
   const breakdown = breakdownOf(score?.breakdown ?? null);
-  return { odds: oddsOf(breakdown)?.score ?? agentCandidate?.odds ?? null, verdict: breakdown?.verdict ?? "", warnings: breakdown?.warnings ?? [] };
+  return { odds: oddsOf(breakdown)?.score ?? agentCandidate?.odds ?? null, verdict: breakdown?.verdict ?? "", warnings: breakdown?.warnings ?? [], aiInstructions: breakdown?.aiInstructions ?? [] };
 }

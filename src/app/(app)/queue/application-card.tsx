@@ -11,6 +11,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ApplicationStatus, SentVia } from "@/generated/prisma/enums";
+import { AI_INSTRUCTIONS_WARNING } from "@/lib/ai/untrusted";
 import { formatShortCalendarDate } from "@/lib/dates";
 import { fitWords, NO_COVERAGE } from "@/lib/posting-coverage";
 import { approvePreparation, dropPreparation, prepareToSend, snoozePreparation } from "@/lib/preparation/actions";
@@ -108,9 +109,19 @@ export function ApplicationCard({ item, asked }: { item: QueueItem; /** The shar
               </Button>
             </Note>
           )}
-          {item.warnings.length > 0 && (
+          {(item.warnings.length > 0 || item.aiInstructions.length > 0) && (
             <Part title="Good to know">
               <ul className="flex flex-col gap-1.5 text-meta">
+                {/* What the posting tells AI tools to do: first, as it says something of the employer. */}
+                {item.aiInstructions.length > 0 && (
+                  <li className="break-words">
+                    <span aria-hidden="true" className="text-warning">
+                      –{" "}
+                    </span>
+                    {AI_INSTRUCTIONS_WARNING}
+                    <span className="text-muted"> “{item.aiInstructions[0]}”</span>
+                  </li>
+                )}
                 {item.warnings.map((warning) => (
                   <li key={warning.code} className="break-words">
                     <span aria-hidden="true" className="text-warning">
@@ -128,7 +139,7 @@ export function ApplicationCard({ item, asked }: { item: QueueItem; /** The shar
             <Part title={`Confirm before sending (${questions.length})`}>
               <div className="flex flex-col gap-3">
                 {questions.map((question) => (
-                  <QuestionCard key={question.id} question={question} />
+                  <QuestionCard key={question.id} question={question} level={5} />
                 ))}
               </div>
             </Part>

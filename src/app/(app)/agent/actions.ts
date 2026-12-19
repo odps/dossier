@@ -33,6 +33,10 @@ export const saveAgentSettings = action(
     maxScores: z.number().int().min(1).max(30).optional(),
     maxDrafts: z.number().int().min(0).max(10).optional(),
     autoDraft: z.boolean().optional(),
+    // (Xperia fork) The queue's lowest real chances, the day that also looks for older postings, and making applications ready on their own.
+    minOdds: z.number().int().min(1).max(10).optional(),
+    backlogDay: z.enum(["off", "0", "1", "2", "3", "4", "5", "6"]).optional(),
+    prepareApplications: z.enum(["auto", "ask"]).optional(),
   }).strict(),
   async (changes) => {
     if (changes.enabled) {
@@ -46,6 +50,9 @@ export const saveAgentSettings = action(
       agentMaxScores: changes.maxScores,
       agentMaxDrafts: changes.maxDrafts,
       agentAutoDraft: changes.autoDraft,
+      agentMinOdds: changes.minOdds,
+      agentBacklogDay: changes.backlogDay,
+      prepareApplications: changes.prepareApplications,
     });
     revalidatePath("/agent");
     revalidatePath("/settings");

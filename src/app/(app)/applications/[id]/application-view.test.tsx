@@ -1019,6 +1019,11 @@ describe("the Fit column and the Job posting tab (E8-7, E30-3)", () => {
     expect(row).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("(Xperia fork) says the odds first in the phone's row", () => {
+    open({ application: { ...props.application, odds: 7 } });
+    expect(screen.getByRole("button", { name: /^How you fit/ })).toHaveTextContent("How you fit7/10 · 1 of 2 requirements covered");
+  });
+
   it("keeps the posting as pasted on its tab", () => {
     open();
     expect(screen.getByRole("heading", { name: "Original posting" })).toBeInTheDocument();

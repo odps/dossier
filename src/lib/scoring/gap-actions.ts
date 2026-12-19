@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { resolveQuestion } from "@/lib/questions/resolve";
 import { ask, openContent, sealContent } from "@/lib/questions/store";
 import { skillFactText } from "@/lib/questions/types";
+import { questionWords } from "@/lib/questions/words";
+import { loadSettings } from "@/lib/settings-data";
 
 /**
  * (Xperia fork) Says, from a posting's fit, whether the user has a skill it
@@ -28,7 +30,9 @@ export const answerGap = action(
     const key = `skill:${skillKey(skill)}`;
     // "Don't ask me this" was about being asked: now it's the user who answers.
     await prisma.question.deleteMany({ where: { key, status: "dismissed" } });
-    await ask({ key, kind: "skill", text: `Have you used ${skill}?`, data: { skill, ...(profileId ? { profileId } : {}) } });
+    // Worded as askAboutRepeatedSkills words it, in the language the user reads studies in.
+    const { studyLanguage } = await loadSettings();
+    await ask({ key, kind: "skill", text: questionWords(studyLanguage).skill(skill), data: { skill, ...(profileId ? { profileId } : {}) } });
     const question = await prisma.question.findUnique({ where: { key }, select: { id: true, contentEnc: true } });
     if (!question) throw new ActionError("That couldn't be saved. Try again.");
     // Asked before about another profile: the skill goes in, or is hidden from, the one whose fit this is.

@@ -77,7 +77,7 @@ export const GREENHOUSE = `
 </form>`;
 
 /** A dropdown of Greenhouse's job boards: react-select, whose only input is the one typed in, and a second invisible one that makes it required. */
-export const reactSelect = (id: string, label: string, { required = false, chosen = "", multi = false }: { required?: boolean; chosen?: string; multi?: boolean } = {}) => `
+const reactSelect = (id: string, label: string, { required = false, chosen = "", multi = false }: { required?: boolean; chosen?: string; multi?: boolean } = {}) => `
   <div class="field-wrapper"><div class="select"><div class="select__container">
     <label id="${id}-label" for="${id}" class="label select__label">${label}${required ? `<span aria-hidden="true">*</span>` : ""}</label>
     <div class="select-shell remix-css-b62m3t-container"><span class="remix-css-a11yText"></span><div>

@@ -34,7 +34,7 @@ import {
 // doesn't show is a question for them, never something to cut or water down
 // (src/lib/preparation/review-edits.ts holds the edits to that).
 
-export const REVIEW_APPLICATION_VERSION = "review-application@1";
+const REVIEW_APPLICATION_VERSION = "review-application@1";
 
 export type ReviewInput = {
   profile: ProfileData;

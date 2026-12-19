@@ -21,8 +21,10 @@ import { answerRef, sameRef } from "./prepared";
 // posting and the facts for the application, never the notes. The drafts come
 // back to the window for the user to read and change. With `keep`, the form's
 // own fields are kept with the application, and every answer Dossier has for
-// them, so the next time they're there already. A question the profile can't
-// answer comes back empty, with what's missing, rather than made up.
+// them, so the next time they're there already; then the answers the user
+// remembered aren't in the result, which is kept unencrypted for a while (the
+// window reads them from the preparation, encrypted). A question the profile
+// can't answer comes back empty, with what's missing, rather than made up.
 
 export const FORM_ANSWERS_JOB = "form-answers";
 /** The most questions one request drafts, and how long each may be. */
@@ -93,7 +95,8 @@ export const formAnswersJob = defineJob({
         answers: fields.flatMap((field) => {
           if (!asked.has(field.id)) return [];
           const answer = made.find((entry) => sameRef(entry.ref, answerRef(field)));
-          return answer ? [{ id: field.id, text: answer.value, missing: answer.missing }] : [];
+          // What the user remembered stays encrypted with the preparation, where the window gets it.
+          return answer && answer.by !== "saved" ? [{ id: field.id, text: answer.value, missing: answer.missing }] : [];
         }),
       };
     }

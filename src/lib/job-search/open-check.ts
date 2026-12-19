@@ -23,8 +23,6 @@ import { EMPTY_QUERY, postingKey, type FoundPosting } from "./search";
 import { signalsOf, type PostingSignals } from "./signals";
 import { FREEHIRE_URL } from "./sources";
 
-export { postingSignalsSchema, type PostingSignals } from "./signals";
-
 // (Xperia fork) Whether the employer still lists a posting. In doubt it's
 // "unknown": calling an open posting closed is the worst mistake here. It's
 // only closed when its own system says it isn't there while the company's

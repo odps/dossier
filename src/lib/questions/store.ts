@@ -1,9 +1,10 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 import { Prisma } from "@/generated/prisma/client";
 import { normalizeExact } from "@/lib/form-filler/match";
+import { deriveKey } from "@/lib/keys";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, QUESTION } from "@/lib/secrets";
 
@@ -71,14 +72,21 @@ export async function openQuestions(applicationId?: string): Promise<QuestionVie
   });
 }
 
+/** The open questions the user can see: one whose words can't be read (another DOSSIER_SECRET) isn't shown, so it isn't counted either. */
 export async function countOpenQuestions(): Promise<number> {
-  return prisma.question.count({ where: OPEN });
+  return (await openQuestions()).length;
 }
+
+/**
+ * A question's key from what it's about, keyed with a secret of its own: a
+ * plain hash of a form's words or of a line of a resume would let anyone with
+ * the database confirm a guess of them.
+ */
+export const questionKeyOf = (parts: unknown): string => createHmac("sha256", deriveKey("question-key")).update(JSON.stringify(parts)).digest("hex");
 
 /** "form:<hash>": the same for the same words and options, whatever the form; `company` for a question only about that one. */
 export function formQuestionKey(label: string, options: readonly string[], company?: string): string {
-  const parts = [normalizeExact(label), options.map(normalizeExact), company ? normalizeExact(company) : ""];
-  return `form:${createHash("sha256").update(JSON.stringify(parts)).digest("hex")}`;
+  return `form:${questionKeyOf([normalizeExact(label), options.map(normalizeExact), company ? normalizeExact(company) : ""])}`;
 }
 
 /** What the user answered to a form's question before. */

@@ -85,6 +85,13 @@ describe("FitDetails (E25-6, E32-2)", () => {
       expect(within(gaps).getByRole("button", { name: "Answer about Docker" })).toBeInTheDocument();
     });
 
+    it("gives the months of relevant work for a years line the AI found nothing for, and says when they're enough", () => {
+      shown({ requirements: [...answers.requirements.slice(1), { text: "5+ years of product design", mustHave: true, covered: false, evidence: null }] }, { context: { ...context, relevantMonths: 136 } });
+      expect(screen.getByText("Years: “5+ years of product design”. You show 11.3 years of relevant work: enough years, but your profile doesn't show the rest of it.")).toBeInTheDocument();
+      shown({ requirements: [...answers.requirements.slice(1), { text: "3+ years with Kafka", mustHave: true, covered: false, evidence: null }] });
+      expect(screen.getByText("Years: “3+ years with Kafka”. You show 17 months of relevant work.")).toBeInTheDocument();
+    });
+
     it("says when the years are a guess, when nothing looked twice, and what the second look changed", () => {
       shown({}, { context: { ...context, relevantGuessed: true }, verified: false });
       expect(screen.getByText("Years estimated from your job titles · Not double-checked.")).toBeInTheDocument();

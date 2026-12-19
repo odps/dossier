@@ -48,7 +48,7 @@ function onCurve(share: number): number {
 }
 
 /** "17 months", "1 year", "3.5 years" */
-const spell = (months: number) => (months < 24 && months !== 12 ? `${months} ${months === 1 ? "month" : "months"}` : `${Math.round((months / 12) * 10) / 10} ${months === 12 ? "year" : "years"}`);
+export const spell = (months: number) => (months < 24 && months !== 12 ? `${months} ${months === 1 ? "month" : "months"}` : `${Math.round((months / 12) * 10) / 10} ${months === 12 ? "year" : "years"}`);
 
 /** The lowest ceiling that holds, or null. `unmetYears` is the most asked for by must-haves the profile doesn't fully show. */
 function ceilingFor(context: FitContext, unmetYears: number | null): { at: number; reason: string } | null {

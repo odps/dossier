@@ -6,7 +6,7 @@ import { factTexts, type ProfileData } from "@/lib/profile";
 
 import { checkFacts, guardSources } from "../fact-guard";
 import { LONG_ANSWER_TOKENS } from "../provider";
-import { aiInstructions, wrapped } from "../untrusted";
+import { aiInstructions, plantedIn, plantedWords, wrapped } from "../untrusted";
 import {
   applicationFacts,
   candidateFacts,
@@ -126,7 +126,7 @@ export const answerForm: Task<AnswerFormInput, FormAnswerDraft[]> = async (provi
             `The candidate's profile:\n${profileForPrompt(profile, { includeName: false })}`,
             `The job:\n${jobForPrompt(extracted, null)}`,
             posting.trim() && `The posting as pasted:\n${postingForPrompt(posting.trim().slice(0, POSTING_CHARACTERS))}`,
-            applicationFacts(facts),
+            applicationFacts(facts, profile),
             `The form's questions:\n${wrapped(
               "form",
               JSON.stringify(
@@ -162,12 +162,16 @@ export const answerForm: Task<AnswerFormInput, FormAnswerDraft[]> = async (provi
     return parts.length > 0 && parts.every((part) => known.includes(` ${part} `));
   };
   const sources = guardSources(profile, extracted, posting, facts);
+  // What the posting tells AI tools to write: an answer that says it was steered by the posting, and could go to the form by itself.
+  const planted = plantedWords(posting);
 
   const data = asked.map(({ question, own }): FormAnswerDraft => {
     const none = (missing: string): FormAnswerDraft => ({ id: question.id, value: "", evidence: "", missing: missing.slice(0, 500) });
     if (own) return none(own);
     const draft = drafts.get(question.id);
     if (!draft?.value) return none(draft?.missing || "Your profile doesn't say enough to answer this.");
+    const steered = plantedIn(draft.value, planted);
+    if (steered) return none(`The posting asks AI tools to write “${steered}”, and the draft did: answer this one yourself.`);
     // Not in the profile isn't false: without "Never invent experience" it stays, as something to check.
     const backed = shown(draft.evidence);
     if (!backed && options.strict) return none(draft.missing || "Dossier couldn't find this in your profile: answer it yourself.");

@@ -87,20 +87,37 @@ describe("the /fill window's actions", () => {
       frames: [],
       build: 2,
     };
-    expect(await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form, auto: true })).toMatchObject({ ok: true, data: { jobId: expect.any(String) } });
+    await prisma().application.update({ where: { id: "acme" }, data: { postingUrl: "https://careers.acme.example/jobs/engineer" } });
+    const origin = "https://careers.acme.example";
+    expect(await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form, origin, auto: true })).toMatchObject({ ok: true, data: { jobId: expect.any(String), kept: true } });
     expect(await prisma().job.findFirstOrThrow()).toMatchObject({ input: { keep: true } });
     // Only the fields: never where the page says it is.
     expect(await prisma().preparation.findUniqueOrThrow({ where: { applicationId: "acme" } })).toMatchObject({ formSource: "BROWSER", formUrl: "", formFields: form.fields });
 
     // A page's message that isn't one is ignored, and one read from Greenhouse isn't replaced.
     await prisma().preparation.update({ where: { applicationId: "acme" }, data: { formSource: "GREENHOUSE", formFields: [] } });
-    await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form });
-    await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form: { ...form, fields: "x" } });
+    await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form, origin });
+    await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form: { ...form, fields: "x" }, origin });
     expect(await prisma().preparation.findUniqueOrThrow({ where: { applicationId: "acme" } })).toMatchObject({ formSource: "GREENHOUSE", formFields: [] });
 
     budget.ok = false;
-    expect(await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], auto: true })).toEqual({ ok: true, data: { jobId: null } });
+    expect(await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], auto: true })).toEqual({ ok: true, data: { jobId: null, kept: false } });
     expect(await prisma().job.count()).toBe(3);
+  });
+
+  it("keeps a page's fields only from the application's own site, or when the user chose it in the window", async () => {
+    await prisma().application.update({ where: { id: "acme" }, data: { postingUrl: "https://careers.acme.example/jobs/engineer" } });
+    const field = { id: "f1", kind: "textarea", label: "Why us?", name: "why", htmlId: "why", placeholder: "", autocomplete: "", description: "", section: "", options: [], required: true, multiple: false, hasValue: false, maxLength: null, accept: "" };
+    // Another site, titled like Acme's form and saying it's Acme's: matched by its title, it drafts, but keeps nothing.
+    const form = { p: PROTOCOL, v: PROTOCOL_VERSION, type: "form", key: "k", page: { url: "https://careers.acme.example/apply", title: "Acme · Engineer", lang: "en" }, fields: [field], frames: [], build: 2 };
+    for (const origin of ["https://evil.example", null]) {
+      expect(await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form, origin, auto: true })).toMatchObject({ ok: true, data: { jobId: expect.any(String), kept: false } });
+    }
+    expect(await prisma().preparation.count()).toBe(0);
+    expect(await prisma().job.findMany({ select: { input: true } })).toEqual([{ input: expect.objectContaining({ keep: false }) }, { input: expect.objectContaining({ keep: false }) }]);
+    // Chosen by the user there: it's theirs to say which application it is.
+    expect(await draftFormAnswers({ applicationId: "acme", profileId: null, lang: "en", questions: [question], form, origin: "https://evil.example", chosen: true })).toMatchObject({ ok: true, data: { kept: true } });
+    expect(await prisma().preparation.findUniqueOrThrow({ where: { applicationId: "acme" } })).toMatchObject({ formSource: "BROWSER" });
   });
 
   it("gives the one automatic fill of a validated application once, within a day, while the setting is on", async () => {

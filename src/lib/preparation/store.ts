@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { ApplicationStatus, DocumentKind } from "@/generated/prisma/enums";
 import { sameRef } from "@/lib/form-filler/prepared";
 import { prisma } from "@/lib/prisma";
+import { openQuestions } from "@/lib/questions/store";
 import { decryptSecret, encryptSecret, PREPARATION } from "@/lib/secrets";
 
 import { PREPARATION_STAGES, preparedAnswerSchema, reviewSchema, type PreparationStage, type PreparedAnswer, type Review } from "./types";
@@ -36,6 +37,27 @@ const stageOf = (stage: string): PreparationStage => PREPARATION_STAGES.find((kn
 
 /** An application that may still be prepared: a draft nobody sent or put away. */
 export const UNSENT = { status: ApplicationStatus.DRAFT, sentAt: null, archivedAt: null } satisfies Prisma.ApplicationWhereInput;
+
+/** In "Ready to validate": not sent, and not put off. */
+export const inQueue = (now: Date): Prisma.PreparationWhereInput => ({ application: UNSENT, OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] });
+
+/** The stages "Ready to validate" shows a card for, with its doubts; the others are still on their way. */
+const ON_CARDS: PreparationStage[] = ["ready", "needs-you", "failed"];
+
+/**
+ * What waits in "Ready to validate", as the page shows it: the applications
+ * to look at (those that still need an answer included) and the questions:
+ * the shared ones, and the doubts of the applications it has a card for. A
+ * doubt of one put off, put away or still being made isn't counted.
+ */
+export async function queueCounts(now: Date = new Date()): Promise<{ ready: number; questions: number }> {
+  const [shown, open] = await Promise.all([prisma.preparation.findMany({ where: { ...inQueue(now), stage: { in: ON_CARDS } }, select: { applicationId: true, stage: true } }), openQuestions()]);
+  const cards = new Set(shown.map((row) => row.applicationId));
+  return {
+    ready: shown.filter((row) => row.stage !== "failed").length,
+    questions: open.filter((question) => question.applicationId === null || cards.has(question.applicationId)).length,
+  };
+}
 
 /** The documents the user validates; an email written since doesn't change them. */
 export const VALIDATED_DOCUMENTS = { where: { kind: { in: [DocumentKind.RESUME, DocumentKind.COVER_LETTER] } }, select: { updatedAt: true } } satisfies Prisma.DocumentFindManyArgs;
@@ -150,8 +172,8 @@ export async function settle(applicationId: string): Promise<PreparationStage> {
   return stage;
 }
 
-/** Puts the user's answer to a form's question in every application not sent that waits for it; gives their ids. */
-export async function applyFormAnswer(questionKey: string, answer: string): Promise<string[]> {
+/** Puts the user's answer to a form's question in every application not sent that waits for it; gives their ids. `values`: the options chosen, for a question that takes several. */
+export async function applyFormAnswer(questionKey: string, answer: string, values?: readonly string[]): Promise<string[]> {
   const value = answer.trim();
   if (!value) return [];
   const rows = await prisma.preparation.findMany({ where: { answersEnc: { not: null }, application: UNSENT }, select: { applicationId: true, answersEnc: true } });
@@ -159,7 +181,8 @@ export async function applyFormAnswer(questionKey: string, answer: string): Prom
   const changed: string[] = [];
   for (const row of rows) {
     if (!readAnswers(row.answersEnc).some(waits)) continue;
-    const did = await changeAnswers(row.applicationId, (stored) => stored.map((entry) => (waits(entry) ? { ...entry, value, by: "user" as const, review: false, missing: "" } : entry)));
+    const several = values && values.length > 1 ? { values: [...values] } : {};
+    const did = await changeAnswers(row.applicationId, (stored) => stored.map((entry) => (waits(entry) ? { ...entry, value, ...several, by: "user" as const, review: false, missing: "" } : entry)));
     if (did) changed.push(row.applicationId);
   }
   return changed;
@@ -167,10 +190,18 @@ export async function applyFormAnswer(questionKey: string, answer: string): Prom
 
 /** How long an application's review, answers and doubts are kept once it's sent or closed. */
 const KEPT_DAYS = 90;
+/** How long a form's question, and what the user answered to it, is kept since it last changed. */
+const FORM_ANSWER_DAYS = 365;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Deletes what's encrypted of applications sent or closed more than 90 days ago; gives how many. */
+/**
+ * Deletes what's encrypted of applications sent or closed more than 90 days
+ * ago; gives how many. Also the forms' questions, the answers the user
+ * remembered among them, a year after they last changed.
+ */
 export async function purgePreparations(now: Date = new Date()): Promise<number> {
-  const before = new Date(now.getTime() - KEPT_DAYS * 24 * 60 * 60 * 1000);
+  const before = new Date(now.getTime() - KEPT_DAYS * DAY_MS);
+  await prisma.question.deleteMany({ where: { kind: "form", applicationId: null, updatedAt: { lt: new Date(now.getTime() - FORM_ANSWER_DAYS * DAY_MS) } } });
   const over: Prisma.ApplicationWhereInput = {
     OR: [
       { sentAt: { lt: before } },

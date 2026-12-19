@@ -17,6 +17,7 @@ import { applicationFlag } from "@/lib/application-flag";
 import { cn } from "@/lib/cn";
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import type { PostingFit } from "@/lib/fit";
+import { oddsOf } from "@/lib/scoring/options";
 import { postingHighlights } from "@/lib/posting-highlights";
 import { DOCUMENTS_TO_WRITE, type DocumentsToWrite } from "@/lib/settings";
 import { TONES } from "@/lib/tones";
@@ -102,7 +103,8 @@ export function ReviewStep({
   knownGaps: readonly string[];
   roles: readonly { id: string; label: string }[];
   gapActions: GapActions;
-  score: { fit: PostingFit | null; scoring: boolean; step: string | null; onScore: () => void };
+  /** (Xperia fork) With the profile it's scored against, for adding a skill to it from How it fits. */
+  score: { fit: PostingFit | null; scoring: boolean; step: string | null; onScore: () => void; profileId?: string | null };
   /** Why the posting wasn't compared with the profile (#518), in place of How you fit. */
   scoreWaits?: { message: string; href: string };
   /** The reading's progress, in place of the review while it runs. */
@@ -201,8 +203,9 @@ export function ReviewStep({
           }
         />
 
-        <div className="flex min-h-0 flex-1">
-          <FitColumn match={match}>
+        {/* (Xperia fork) On a narrow page the fit's bar goes above the review, as in the application; in a row it took the whole width. */}
+        <div className="flex min-h-0 flex-1 @max-[780px]/page:flex-col">
+          <FitColumn match={match} odds={oddsOf(score.fit?.breakdown)?.score ?? null}>
             {match && scoreWaits ? (
               <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
                 How you fit waits: {scoreWaits.message}{" "}
@@ -213,7 +216,7 @@ export function ReviewStep({
             ) : match ? (
               <div className="flex flex-col gap-5">
                 <FitPanel
-                  summary={<Coverage match={match} profileName={profileName} />}
+                  summary={<Coverage match={match} profileName={profileName} odds={oddsOf(score.fit?.breakdown)?.score ?? null} />}
                   meta={[]}
                   match={match}
                   requirements={requirements}
@@ -223,7 +226,8 @@ export function ReviewStep({
                   {...gapActions}
                 />
                 <p className="text-meta leading-relaxed text-muted">
-                  Gaps aren&apos;t dealbreakers. I&apos;ll never invent experience: the important ones get addressed honestly in your letter.
+                  {/* (Xperia fork) What the profile doesn't mention is unknown, not missing (UNKNOWN_IS_NOT_A_GAP): the letter doesn't own up to it. */}
+                  Gaps aren&apos;t dealbreakers. What your profile doesn&apos;t mention may still be yours: say so and Dossier uses it. Your letter only admits a gap you&apos;ve said is real.
                 </p>
                 <ScoreDetails {...score} />
               </div>
@@ -296,13 +300,13 @@ export function ReviewStep({
 }
 
 /** The top of the Fit column before writing: coverage, never a score out of 100 (U1). */
-function Coverage({ match, profileName }: { match: Match; profileName: string }) {
+function Coverage({ match, profileName, odds }: { match: Match; profileName: string; /** (Xperia fork) The posting's real chances, 1 to 10. */ odds: number | null }) {
   const { hit, total } = matchScore(match);
   return (
     <div className="flex items-center gap-3.5">
       <ScoreRing hit={hit} total={total} size="lg" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-[15px] font-medium text-ink">{total > 0 ? coverageBand(match) : "No requirements found"}</p>
+        <p className="text-[15px] font-medium text-ink">{odds ? `${odds}/10 · ${coverageBand(match, odds)}` : total > 0 ? coverageBand(match) : "No requirements found"}</p>
         <p className="text-meta text-muted">
           {total > 0 ? `${hit} of ${total} covered` : "The posting doesn't list any"}
           {profileName && ` by ${profileName}`}
@@ -312,8 +316,10 @@ function Coverage({ match, profileName }: { match: Match; profileName: string })
   );
 }
 
+type ReviewStepScore = Parameters<typeof ReviewStep>[0]["score"];
+
 /** The posting's score with its reasons (public issue 66), folded away under the requirements. */
-function ScoreDetails({ fit, scoring, step, onScore }: { fit: PostingFit | null; scoring: boolean; step: string | null; onScore: () => void }) {
+function ScoreDetails({ fit, scoring, step, onScore, profileId }: ReviewStepScore) {
   return (
     <details className="border-t border-line pt-4">
       <summary className="cursor-pointer text-meta text-muted hover:text-ink">{fit ? "How it fits, in more ways · Why?" : "How it fits, in more ways"}</summary>
@@ -323,7 +329,7 @@ function ScoreDetails({ fit, scoring, step, onScore }: { fit: PostingFit | null;
             {step ?? "Starting…"}
           </p>
         ) : (
-          fit && <FitDetails fit={fit} />
+          fit && <FitDetails fit={profileId ? { ...fit, profileId } : fit} />
         )}
         <Button variant="secondary" size="sm" className="self-start" aria-disabled={scoring || undefined} onClick={() => !scoring && onScore()}>
           {scoring ? "Scoring…" : fit ? "Score it again" : "Score it"}

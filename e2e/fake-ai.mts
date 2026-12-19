@@ -116,6 +116,35 @@ const answers: Record<string, (messages: Message[]) => unknown> = {
     };
   },
 
+  // (Xperia fork) The second look at a posting that scored well: every line
+  // holds, quoted from a text of the candidate's, so no score changes.
+  fit_check: (messages) => {
+    const content = messages[1].content;
+    const candidate = JSON.parse(content.split("The candidate:\n")[1].split("\n\nThe job and its lines:")[0]) as unknown;
+    const texts = (value: unknown): string[] => (value !== null && typeof value === "object" ? Object.values(value).flatMap(texts) : typeof value === "string" ? [value] : []);
+    const quote = texts(candidate).find((text) => /\S\s+\S/.test(text) && text.split(/\s+/).length <= 15) ?? "";
+    const lines = (content.split("What the other reader said shows each line:\n")[1] ?? "").split("\n").flatMap((line) => /^(\d+): /.exec(line)?.[1] ?? []);
+    return {
+      checks: lines.map((line) => ({ line: Number(line), verdict: "holds", quote, why: "" })),
+      verdict: "Your product design work speaks for you; your profile doesn't show Kubernetes.",
+    };
+  },
+
+  // (Xperia fork) Dossier's review of an application before it's validated: nothing to change, one question to prepare.
+  application_review: () => ({
+    edits: [],
+    confirm: [],
+    hardQuestions: [{ question: "How did your design system work with engineering?", why: "The posting asks for one.", answer: "", honestGap: false }],
+    missed: [],
+    summary: "Clear and specific: nothing to change before sending.",
+  }),
+
+  // (Xperia fork) A form's questions: none answered, each with why.
+  form_answers: (messages) => {
+    const form = messages[1].content.split("The form's questions:\n")[1] ?? "";
+    return { answers: [...form.matchAll(/"id": "([^"]+)"/g)].map(([, id]) => ({ id, value: null, evidence: null, missing: "Your profile doesn't say." })) };
+  },
+
   cover_letter: () => ({
     recipient: "Ledgerly · Hiring team\nAmsterdam",
     greeting: "Dear Ledgerly team,",

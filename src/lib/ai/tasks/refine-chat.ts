@@ -117,7 +117,7 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
           `The resume's units:\n${JSON.stringify(resume, null, 2)}`,
           `The cover letter's units:\n${JSON.stringify(letter, null, 2)}`,
           email.length > 0 && `The email's units:\n${JSON.stringify(email, null, 2)}`,
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
         ]
           .filter(Boolean)
           .join("\n\n"),

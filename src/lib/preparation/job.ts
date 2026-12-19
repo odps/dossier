@@ -16,13 +16,12 @@ import { defineJob, findUnfinishedJobs, startJob, type JobContext, type JobDefin
 import { logServerError } from "@/lib/log";
 import { emit } from "@/lib/notifications/notify";
 import { prisma } from "@/lib/prisma";
-import { countOpenQuestions } from "@/lib/questions/store";
 import { loadSettings } from "@/lib/settings-data";
 
 import { makeAnswers } from "./answers";
 import { fitOf, postingOf, WITH_POSTING, type ApplicationPosting } from "./posting";
 import { reviewDocuments } from "./review";
-import { restage, settle, UNSENT } from "./store";
+import { queueCounts, restage, settle, UNSENT } from "./store";
 import { PREPARATION_STAGES, type PreparationStage } from "./types";
 
 // (Xperia fork) Makes a written application ready to validate: is it still
@@ -98,7 +97,8 @@ async function announce(applicationId: string, stage: PreparationStage, jobId: s
   if (rows.length === 0) return;
   await emit("queue.ready", {
     applications: rows.map((row) => ({ id: row.id, title: row.role.trim() || row.title, company: row.company, odds: row.preparation?.odds ?? null })),
-    questions: await countOpenQuestions(),
+    // As Ready to validate counts them.
+    questions: (await queueCounts()).questions,
   });
 }
 

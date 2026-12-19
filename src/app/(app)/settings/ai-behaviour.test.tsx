@@ -48,7 +48,7 @@ describe("AI behaviour (E10-2)", () => {
     expect(screen.queryByText(/^Heads up/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("switch", { name: "Never invent experience" }));
     expect(updateSettings).toHaveBeenLastCalledWith({ strict: false });
-    expect(screen.getByRole("status")).toHaveTextContent("Heads up: drafts may now stretch beyond your profile. Double-check before sending.");
+    expect(screen.getByRole("status")).toHaveTextContent("Heads up: drafts may now stretch beyond your profile. Prepare to send reviews them and asks you about what your profile doesn't show. Double-check before sending.");
   });
 
   it("goes back when a save fails", async () => {

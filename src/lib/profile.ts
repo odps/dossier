@@ -375,7 +375,7 @@ export function experienceMonths(profile: Pick<ProfileData, "experience"> & Part
 }
 
 /** (Xperia fork) Months in these date ranges, counting overlapping ones once. */
-export function monthsOf(entries: readonly DateSpan[], today: Date): number {
+function monthsOf(entries: readonly DateSpan[], today: Date): number {
   const now = today.getFullYear() * 12 + today.getMonth();
   const months = new Set<number>();
   for (const entry of entries) {

@@ -14,9 +14,12 @@ export const APPROVAL_MS = 24 * 60 * 60 * 1000;
 /** applicationScore() of a page that's the posting's own, or has its job's id. */
 const SURE = 80;
 
-/** Hiring systems where every company's forms are on one site: there the site alone doesn't say whose form it is. */
+/**
+ * Hiring systems, form builders and job sites where every company's forms
+ * are on one site: there the site alone doesn't say whose form it is.
+ */
 const SHARED =
-  /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|gem\.com|careers-page\.com|join\.com|jobvite\.com|icims\.com|google\.com|typeform\.com|airtable\.com|notion\.site|myworkdaysite\.com|successfactors\.(com|eu)|sapsf\.(com|eu)|oraclecloud\.com|rippling\.com|dover\.com|polymer\.co|ycombinator\.com|workatastartup\.com|tally\.so|jotform\.com|zohorecruit\.(com|eu))$/i;
+  /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|gem\.com|careers-page\.com|join\.com|jobvite\.com|icims\.com|google\.com|typeform\.com|airtable\.com|notion\.site|myworkdaysite\.com|successfactors\.(com|eu)|sapsf\.(com|eu)|oraclecloud\.com|rippling\.com|dover\.com|polymer\.co|ycombinator\.com|workatastartup\.com|tally\.so|jotform\.com|zohorecruit\.(com|eu)|office\.com|microsoft\.com|hsforms\.com|hubspot\.com|surveymonkey\.com|wufoo\.com|formstack\.com|cognitoforms\.com|paperform\.co|fillout\.com|forms\.app|zohopublic\.(com|eu)|adp\.com|paylocity\.com|ultipro\.com|dayforcehcm\.com|welcometothejungle\.com|tecnoempleo\.com|infoempleo\.com|talent\.com|wellfound\.com|getmanfred\.com|comeet\.(com|co)|jobylon\.com|jobscore\.com|brassring\.com|infojobs\.net|jobfluent\.com|ticjob\.es|hiringroom\.com|glassdoor\.(com|es))$/i;
 
 const urlOf = (address: string): URL | null => {
   try {
@@ -59,6 +62,19 @@ function isItsForm(origin: string, pageUrl: string, input: { postingUrl: string;
   });
 }
 
+/**
+ * Whether the page is the application's form, on its site: what lets the
+ * window fill it by itself, and keep its fields with the application.
+ * `origin` is the message's own (event.origin), never what the page says.
+ */
+export function isApplicationsPage(origin: string, pageUrl: string, application: { postingUrl: string; formUrl: string; atsRef: string }): boolean {
+  const own = urlOf(origin);
+  if (own?.protocol !== "https:" || own.origin !== origin || forbiddenFillHost(own.hostname)) return false;
+  // A page that says it's somewhere else isn't to be trusted with anything.
+  if (urlOf(pageUrl)?.origin !== origin) return false;
+  return isItsForm(origin, pageUrl, application);
+}
+
 /** `origin` is the message's own (event.origin, as ?from= was checked), never the address the page says it has. */
 export function autoFillDecision(input: {
   enabled: boolean;
@@ -78,11 +94,7 @@ export function autoFillDecision(input: {
   if (!enabled || !linked || sent || filledAt || !approvedAt || score < SURE) return "ask";
   const age = now.getTime() - approvedAt.getTime();
   if (age < 0 || age > APPROVAL_MS) return "ask";
-  const origin = urlOf(input.origin);
-  if (origin?.protocol !== "https:" || origin.origin !== input.origin || forbiddenFillHost(origin.hostname)) return "ask";
-  // A page that says it's somewhere else isn't to be trusted with anything.
-  if (urlOf(input.page.url)?.origin !== input.origin) return "ask";
-  return isItsForm(input.origin, input.page.url, input) ? "auto" : "ask";
+  return isApplicationsPage(input.origin, input.page.url, input) ? "auto" : "ask";
 }
 
 /**

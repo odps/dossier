@@ -354,6 +354,16 @@ function AgentPreview({
           The employer no longer lists this posting. Open it to make sure before you spend time on it.
         </p>
       )}
+      {/* (Xperia fork) Where it's validated: opening its form there approves it too. */}
+      {tab === "drafts" && candidate.inQueue && (
+        <p className="text-meta text-pretty text-muted">
+          Dossier is making this draft ready to send: its review, its doubts and the form&apos;s answers wait in{" "}
+          <Link href="/queue" className="font-medium text-ink underline underline-offset-2">
+            Ready to validate
+          </Link>
+          , where opening its form approves it.
+        </p>
+      )}
       {candidate.error && (
         <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
           The last try at a draft didn&apos;t work: {candidate.error}

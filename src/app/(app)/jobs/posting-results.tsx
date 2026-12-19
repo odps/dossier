@@ -738,37 +738,40 @@ function PostingDetail({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <PreviewCard label="How it fits">
-          {scoring && state.scores.length > 0 ? (
-            <p role="status" className="text-meta text-muted">
-              {scoring.step ?? "Starting…"}
-            </p>
-          ) : state.scores.length > 0 ? (
-            // Every profile's (E25-5), each under its name when there are several.
-            state.scores.map((fit) => (
-              <section key={fit.profileId} aria-label={fit.profileName ? `Score for “${fit.profileName}”` : undefined}>
-                <FitDetails fit={fit} older={fit.older} note={fit.profileName ? `For ${fit.profileName}` : undefined} />
-              </section>
-            ))
-          ) : (
-            <div className="flex flex-col items-start gap-3">
-              {scoring ? (
-                <p role="status" className="text-meta text-muted">
-                  {scoring.step ?? "Starting…"}
-                </p>
-              ) : (
-                <p className="text-sm text-muted">Not scored yet. Scoring checks each requirement against your profile.</p>
-              )}
-              {scoreButton}
-            </div>
-          )}
-        </PreviewCard>
-        {facts.length > 0 && (
-          <PreviewCard label="Facts">
-            <PreviewFacts facts={facts} />
+      {/* (Xperia fork) Side by side only when the preview itself is wide: beside the list at 1280 px, both cards broke words. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
+          <PreviewCard label="How it fits">
+            {scoring && state.scores.length > 0 ? (
+              <p role="status" className="text-meta text-muted">
+                {scoring.step ?? "Starting…"}
+              </p>
+            ) : state.scores.length > 0 ? (
+              // Every profile's (E25-5), each under its name when there are several.
+              state.scores.map((fit) => (
+                <section key={fit.profileId} aria-label={fit.profileName ? `Score for “${fit.profileName}”` : undefined}>
+                  <FitDetails fit={fit} older={fit.older} note={fit.profileName ? `For ${fit.profileName}` : undefined} />
+                </section>
+              ))
+            ) : (
+              <div className="flex flex-col items-start gap-3">
+                {scoring ? (
+                  <p role="status" className="text-meta text-muted">
+                    {scoring.step ?? "Starting…"}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted">Not scored yet. Scoring checks each requirement against your profile.</p>
+                )}
+                {scoreButton}
+              </div>
+            )}
           </PreviewCard>
-        )}
+          {facts.length > 0 && (
+            <PreviewCard label="Facts">
+              <PreviewFacts facts={facts} />
+            </PreviewCard>
+          )}
+        </div>
       </div>
 
       <div role="region" aria-label="Posting text" className="border-t border-line pt-5">

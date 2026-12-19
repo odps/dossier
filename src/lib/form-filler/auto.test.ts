@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { APPROVAL_MS, autoFillDecision, readyToAutoFill } from "./auto";
+import { APPROVAL_MS, autoFillDecision, isApplicationsPage, readyToAutoFill } from "./auto";
 import { planFill } from "./match";
 import type { FieldKind, ScannedField } from "./types";
 import { ANSWERS } from "./forms.test-data";
@@ -58,6 +58,24 @@ describe("autoFillDecision", () => {
     expect(decide({ ...sap, page: { url: "https://career5.successfactors.eu/career?company=evil&career_job_req_id=12345" }, score: 100 })).toBe("ask");
     expect(decide({ ...sap, page: { url: "https://career5.successfactors.eu/career?career_job_req_id=12345" }, score: 100 })).toBe("ask");
     expect(decide({ ...sap, page: { url: "https://career5.successfactors.eu/career?company=acme&career_job_req_id=12345&lang=en_US" }, score: 100 })).toBe("auto");
+    // Anyone can make a form there: another one that names the validated one's id is still another form.
+    const forms = { origin: "https://forms.office.com", postingUrl: "", formUrl: "https://forms.office.com/r/Acme12345", atsRef: "" };
+    expect(decide({ ...forms, page: { url: "https://forms.office.com/r/Acme12345" }, score: 100 })).toBe("auto");
+    expect(decide({ ...forms, page: { url: "https://forms.office.com/r/Evil98765?x=Acme12345" }, score: 80 })).toBe("ask");
+    // Every company's jobs on one host, as Comeet and Jobylon have them: another company's form with the id in its query is another form.
+    const comeet = { origin: "https://www.comeet.com", postingUrl: "https://www.comeet.com/jobs/acme/A1.B2C/data-engineer/C3.D4E", atsRef: "" };
+    expect(decide({ ...comeet, page: { url: "https://www.comeet.com/jobs/acme/A1.B2C/data-engineer/C3.D4E" }, score: 100 })).toBe("auto");
+    expect(decide({ ...comeet, page: { url: "https://www.comeet.com/jobs/evil/E5.F6G/apply?ref=C3.D4E" }, score: 80 })).toBe("ask");
+    const jobylon = { origin: "https://emp.jobylon.com", postingUrl: "https://emp.jobylon.com/jobs/123456-acme-data-engineer/", atsRef: "" };
+    expect(decide({ ...jobylon, page: { url: "https://emp.jobylon.com/applications/jobs/999999/create/?job=123456" }, score: 80 })).toBe("ask");
+  });
+
+  it("tells whether a page is the application's form, for keeping its fields too (isApplicationsPage)", () => {
+    const application = { postingUrl: base.postingUrl, formUrl: "", atsRef: base.atsRef };
+    expect(isApplicationsPage(GREENHOUSE, `${GREENHOUSE}/acme/jobs/123456`, application)).toBe(true);
+    expect(isApplicationsPage("https://evil.example", `${GREENHOUSE}/acme/jobs/123456`, application)).toBe(false);
+    expect(isApplicationsPage("https://evil.example", "https://evil.example/jobs?gh_jid=123456", application)).toBe(false);
+    expect(isApplicationsPage(GREENHOUSE, `${GREENHOUSE}/evil/jobs/999999`, application)).toBe(false);
   });
 
   it("only over https, and never on a site that forbids it", () => {

@@ -11,6 +11,7 @@ import { loadProfile } from "@/lib/profile-data";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import { MockProvider } from "../ai/providers/mock";
+import { askAboutRepeatedSkills } from "../questions/skills";
 
 import { listLibrary } from "../library";
 import { listSearches } from "../posting-searches";
@@ -95,6 +96,8 @@ vi.mock("@/lib/job-search/open-check", async (original) => ({
     return { state: web.states[posting.externalId] ?? "open", checkedAt: now, atsRef: null, signals: { misses: 0, how: "test" } };
   },
 }));
+// (Xperia fork) The questions about skills after a run, by profile.
+vi.mock("@/lib/questions/skills", () => ({ askAboutRepeatedSkills: vi.fn(async () => 0) }));
 vi.mock("@/lib/ai/budget", () => ({ automaticAiBudget: async (part: "search" | "prepare") => ({ spent: 0, limit: 20, allowedNow: 20, ok: web.budget[part]() }) }));
 vi.mock("@/lib/ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai")>()),
@@ -434,7 +437,7 @@ describe("runAgentScan (E16-3)", () => {
     // Added up by the engine (E25): only where the office manager's job is fits.
     expect(candidates.map((candidate) => [candidate.externalId, candidate.score])).toEqual([["a", 100], ["b", 100], ["c", 10]]);
     expect(candidates[0].reasons).toContain("Requirements 35/35: You show 1 of 1 must-have.");
-    expect(candidates[2].redFlags).toEqual(["Missing: Office Manager at Company c."]);
+    expect(candidates[2].redFlags).toEqual(["Not in your profile: Office Manager at Company c."]);
     expect((await prisma().postingScore.findFirstOrThrow({ where: { externalId: "a" } })).scoredWith).toBe("score-posting-jev@2 (jev-1.14.0)");
   });
 
@@ -857,5 +860,18 @@ describe("a run for older postings too (Xperia fork)", () => {
     expect(titles).toEqual(["Office Manager"]);
     // Not the search's own words again.
     expect(vi.mocked(searchPostings).mock.calls[0][2].alsoKeywords).toEqual(["Office manager"]);
+  });
+});
+
+describe("runAgentScan (Xperia fork): questions after a run", () => {
+  it("asks about the skills postings keep asking for, for each searched profile, and a failure there doesn't cost the run", async () => {
+    vi.mocked(askAboutRepeatedSkills).mockClear();
+    const result = await runAgentScan({ manual: true }, context(), now);
+    expect(result).toMatchObject({ scored: 3 });
+    expect(askAboutRepeatedSkills).toHaveBeenCalledExactlyOnceWith(TEST_PROFILE_ID);
+
+    vi.mocked(askAboutRepeatedSkills).mockRejectedValueOnce(new Error("unreadable"));
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    await expect(runAgentScan({ manual: true }, context(), new Date(now.getTime() + hour))).resolves.toMatchObject({ found: 3 });
   });
 });

@@ -16,6 +16,5 @@ export { answerQuestion } from "./answer-question";
 export { prepareInterview } from "./prepare-interview";
 export { writeMessage } from "./write-message";
 // (Xperia fork) Studying postings and preparing applications.
-export { verifyFit } from "./verify-fit";
 export { reviewApplication } from "./review-application";
 export { answerForm } from "./answer-form";

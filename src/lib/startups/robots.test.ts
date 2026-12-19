@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearRobotsCache, robotsAllowed } from "./robots";
 
-const site = vi.hoisted(() => ({ answer: { ok: false, error: "x" } as { ok: true; html: string; url: string } | { ok: false; error: string; status?: number }, asked: 0 }));
+const site = vi.hoisted(() => ({ answer: { ok: false, error: "x" } as { ok: true; html: string; url: string } | { ok: false; error: string; status?: number }, asked: 0, allow: undefined as ((url: string) => Promise<string | null>) | undefined }));
 vi.mock("./http", () => ({
   ROBOTS_TOKEN: "dossier",
-  getSitePage: async () => {
+  getSitePage: async (_url: string, options: { allow?: (url: string) => Promise<string | null> }) => {
     site.asked += 1;
+    site.allow = options.allow;
     return site.answer;
   },
 }));
@@ -35,5 +36,12 @@ describe("following a startup's robots.txt (#222)", () => {
     clearRobotsCache();
     site.answer = { ok: false, error: "unreachable" };
     expect(await robotsAllowed("https://a.com/careers")).toBe(false);
+  });
+
+  it("(Xperia fork) never follows its robots.txt onto a site Dossier never opens", async () => {
+    site.answer = { ok: false, error: "missing", status: 404 };
+    await robotsAllowed("https://acme.com/careers");
+    expect(await site.allow?.("https://www.linkedin.com/robots.txt")).toMatch(/doesn't let programs read/);
+    expect(await site.allow?.("https://acme.com/robots.txt")).toBeNull();
   });
 });

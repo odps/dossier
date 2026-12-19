@@ -31,6 +31,8 @@ export function GapAnswers({ gaps, profileId }: { gaps: readonly Gap[]; profileI
   const [open, setOpen] = useState<string | null>(null);
   const [answered, setAnswered] = useState<readonly string[]>([]);
   const heading = useId();
+  // Several lines about one skill get one Answer, on the first of them.
+  const firstOf = (skill: string) => gaps.find((gap) => gap.skill?.toLowerCase() === skill.toLowerCase())?.text;
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-2">
       <h3 id={heading} className="text-label font-medium text-muted">
@@ -41,15 +43,15 @@ export function GapAnswers({ gaps, profileId }: { gaps: readonly Gap[]; profileI
           <li key={text} className="flex flex-col gap-2 text-[13.5px] text-ink">
             <div className="flex items-start gap-3">
               <span className="min-w-0 flex-1 break-words">{text}</span>
-              {skill && answered.includes(skill) ? (
-                <span className="flex-none text-meta text-muted">Answered</span>
-              ) : (
-                skill && (
+              {skill &&
+                firstOf(skill) === text &&
+                (answered.includes(skill) ? (
+                  <span className="flex-none text-meta text-muted">Answered</span>
+                ) : (
                   <Button variant="text" size="sm" className="-my-1 flex-none" aria-expanded={open === text} aria-label={`Answer about ${skill}`} onClick={() => setOpen(open === text ? null : text)}>
                     Answer
                   </Button>
-                )
-              )}
+                ))}
             </div>
             {skill && open === text && (
               <AnswerForm
@@ -72,14 +74,16 @@ export function GapAnswers({ gaps, profileId }: { gaps: readonly Gap[]; profileI
 function AnswerForm({ skill, profileId, onDone, onCancel }: { skill: string; profileId: string | null; onDone: () => void; onCancel: () => void }) {
   const [level, setLevel] = useState<Level | null>(null);
   const [detail, setDetail] = useState("");
-  const [addSkill, setAddSkill] = useState(false);
+  // As the queue asks it (question-card.tsx): a proof of concept isn't a skill to list unless the user says so.
+  const [add, setAdd] = useState<boolean | null>(null);
+  const addSkill = level !== null && level !== "none" && (add ?? level !== "poc");
   const [pending, startTransition] = useTransition();
   const question = useId();
   const fact = level ? skillFactText(skill, level, detail.trim()) : "";
   const save = () =>
     startTransition(async () => {
       if (!level) return;
-      const result = toastResult(await answerGap({ profileId, skill, level, detail, addSkill: addSkill && level !== "none" }));
+      const result = toastResult(await answerGap({ profileId, skill, level, detail, addSkill: addSkill && profileId !== null }));
       if (result.ok) onDone();
     });
   return (
@@ -100,7 +104,7 @@ function AnswerForm({ skill, profileId, onDone, onCancel }: { skill: string; pro
           <Textarea
             label={
               <>
-                What you did with it <span className="font-normal text-muted">· optional</span>
+                Where, and what for? <span className="font-normal text-muted">· optional</span>
               </>
             }
             rows={2}
@@ -108,7 +112,7 @@ function AnswerForm({ skill, profileId, onDone, onCancel }: { skill: string; pro
             value={detail}
             onChange={(event) => setDetail(event.target.value)}
           />
-          {profileId && <Checkbox label={`Add ${skill} to this profile's skills too`} checked={addSkill} onChange={(event) => setAddSkill(event.target.checked)} />}
+          {profileId && <Checkbox label={`Add ${skill} to the profile's skills too`} checked={addSkill} onChange={(event) => setAdd(event.target.checked)} />}
         </>
       )}
       {fact && (

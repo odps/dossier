@@ -11,7 +11,7 @@ export type QuestionKind = (typeof QUESTION_KINDS)[number];
 export type AnswerLevel = (typeof ANSWER_LEVELS)[number];
 
 /** What each kind needs besides its text. */
-export const questionDataSchema = z.object({
+const questionDataSchema = z.object({
   // skill: which one, for which profile, and who asks for it.
   skill: z.string().optional(),
   profileId: z.string().optional(),

@@ -143,6 +143,14 @@ describe("AgentScreen (E16-6)", () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it("points a draft Dossier is making ready to Ready to validate, and says nothing of it otherwise (Xperia fork)", () => {
+    const { unmount } = open({ drafts: [card("d1", 91, { applicationId: "app-1", inQueue: true })] });
+    expect(screen.getByRole("link", { name: "Ready to validate" })).toHaveAttribute("href", "/queue");
+    unmount();
+    open();
+    expect(screen.queryByRole("link", { name: "Ready to validate" })).not.toBeInTheDocument();
+  });
+
   it("asks before dismissing a draft, since it deletes it", async () => {
     const user = userEvent.setup();
     open();

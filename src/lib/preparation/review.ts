@@ -9,6 +9,7 @@ import { checkStyle } from "@/lib/ai/style-check";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { reviewApplication } from "@/lib/ai/tasks";
 import { hasQuote, isReviewable, type ReviewOutput } from "@/lib/ai/tasks/review-application";
+import { plantedIn, plantedWords } from "@/lib/ai/untrusted";
 import { extractedOf, matchSchema, unitsSchema, type Unit, type UnitEdit } from "@/lib/application-data";
 import { lineText } from "@/lib/changed-lines";
 import { updateDocuments } from "@/lib/document-units";
@@ -16,7 +17,7 @@ import { withoutPrivateParts } from "@/lib/letter-frame";
 import { prisma } from "@/lib/prisma";
 import { loadFactTexts, loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings } from "@/lib/profiles";
-import { ask, sealContent, unitTextHash } from "@/lib/questions/store";
+import { ask, questionKeyOf, sealContent, unitTextHash } from "@/lib/questions/store";
 import { questionWords } from "@/lib/questions/words";
 import { sectionLayoutSchema, withoutSectionsOff } from "@/lib/resume-sections";
 import { loadSettings } from "@/lib/settings-data";
@@ -106,9 +107,15 @@ export async function reviewDocuments(applicationId: string, options: { signal: 
   );
   options.signal.throwIfAborted();
 
+  // What the posting tells AI tools to write never goes in on its own, nor as a suggestion: the review was steered by it.
+  const planted = plantedWords(application.postingText);
+  const textBefore = (document: Edit["document"], unitId: string) => seen[document].find((unit) => unit.id === unitId)?.text ?? "";
+  const steered = (document: Edit["document"], unitId: string, text: string) => plantedIn(text, planted, textBefore(document, unitId)) !== null;
+  const confirm = data.confirm.map((doubt) => (steered(doubt.document, doubt.unitId, doubt.safeText) ? { ...doubt, safeText: "" } : doubt));
+
   // A part with a question stays as it is until it's answered, unless the edit keeps the claim word for word.
-  const asked = (edit: Edit) => data.confirm.some((doubt) => doubt.unitId === edit.unitId && !hasQuote(edit.text, doubt.quote));
-  const proposed = data.edits.filter((edit) => !asked(edit));
+  const asked = (edit: Edit) => confirm.some((doubt) => doubt.unitId === edit.unitId && !hasQuote(edit.text, doubt.quote));
+  const proposed = data.edits.filter((edit) => !asked(edit) && !steered(edit.document, edit.unitId, edit.text));
 
   const result = await updateDocuments(
     applicationId,
@@ -191,11 +198,13 @@ export async function reviewDocuments(applicationId: string, options: { signal: 
       { document: "RESUME", units: texts.RESUME },
       { document: "COVER_LETTER", units: texts.COVER_LETTER },
     ],
-    confirm: data.confirm,
+    confirm,
     held: result.held,
     sources,
     profile,
     words: questionWords(settings.studyLanguage),
+    // What the resume or the letter already says of it, from before the review, is the user's to keep.
+    planted,
   });
   for (const { document, unitId, quote, question, why, safeText, proposed } of doubts) {
     const unit = texts[document].find((entry) => entry.id === unitId);
@@ -204,7 +213,7 @@ export async function reviewDocuments(applicationId: string, options: { signal: 
     const check = checkUnit(unitId, quote, sources);
     const terms = [...new Set([...check.unverified, ...(check.qualified ?? [])])].map((term) => term.toLowerCase()).sort();
     const doubt = {
-      key: `confirm:${applicationId}:${sha256(JSON.stringify([unitId, terms.length > 0 ? terms : lineText(quote).toLowerCase()]))}`,
+      key: `confirm:${applicationId}:${questionKeyOf([unitId, terms.length > 0 ? terms : lineText(quote).toLowerCase()])}`,
       kind: "confirm" as const,
       applicationId,
       text: question,

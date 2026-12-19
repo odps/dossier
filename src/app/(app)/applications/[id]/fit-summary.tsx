@@ -14,17 +14,21 @@ import { startCheckingRequirements } from "./actions";
  * The top of the Fit column (E30-1, design 3b): the 52 px ring, its words
  * and "5 of 7 requirements covered · Check again". Check again checks the
  * requirements against the profile as it is now; the old match stays until
- * the new one is in. Coverage only, never a score out of 100 (U1).
+ * the new one is in. Coverage only, never a score out of 100 (U1); (Xperia
+ * fork) with the posting's real chances, "4/10 · Partial fit".
  */
 export function FitSummary({
   applicationId,
   match,
+  odds,
   checking,
   canCheck,
   note,
 }: {
   applicationId: string;
   match: Match | null;
+  /** (Xperia fork) Its real chances, 1 to 10, which then give the words. */
+  odds?: number | null;
   checking: string | null;
   canCheck: boolean;
   /** In place of "5 of 7 requirements covered", e.g. while the documents are written (E31-5). */
@@ -57,7 +61,7 @@ export function FitSummary({
     <div className="flex items-center gap-3.5" aria-busy={busy || undefined}>
       <ScoreRing hit={hit} total={total} size="lg" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-[15px] font-medium text-ink">{match ? coverageBand(match) : "Not checked yet"}</p>
+        <p className="text-[15px] font-medium text-ink">{odds ? `${odds}/10 · ${coverageBand(match ?? { items: [] }, odds)}` : match ? coverageBand(match) : "Not checked yet"}</p>
         <p className="text-meta text-muted">
           {note ?? (total > 0 ? `${hit} of ${total} requirements covered` : "No requirements checked yet")}
           {canCheck && (

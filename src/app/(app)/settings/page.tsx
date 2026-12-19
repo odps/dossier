@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 
+import { automaticAiBudget } from "@/lib/ai/budget";
 import { loadAiConfig, loadAiSettingsView } from "@/lib/ai/config";
 import { agentPortal, jobSearchView, loadJobSearchConfig } from "@/lib/job-search/config";
 import { portalUpdates } from "@/lib/portals/updates";
@@ -33,6 +34,7 @@ import { USAGE_PING_HOST, usagePingChoice } from "@/lib/usage-ping";
 import { AgentSection } from "./agent-section";
 import { PortalCatalog } from "./browse-portals";
 import { AiBehaviour } from "./ai-behaviour";
+import { AiBudget } from "./ai-budget";
 import { AiDataFlows } from "./ai-data-flows";
 import { AiProviderSection } from "./ai-provider-section";
 import { DataSection } from "./data-section";
@@ -69,6 +71,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       ) : aiView ? (
         <>
           <AiProviderSection initial={aiView} />
+          <AiBudget
+            initial={{ aiMonthlyBudget: settings.aiMonthlyBudget, aiPriceInput: settings.aiPriceInput, aiPriceOutput: settings.aiPriceOutput, studyLanguage: settings.studyLanguage }}
+            spent={(await automaticAiBudget("prepare")).spent}
+          />
           <AiBehaviour initial={{ creativity: settings.creativity, strict: settings.strict, showDiff: settings.showDiff, dailyNoteAi: settings.dailyNoteAi }} />
         </>
       ) : section === "jobs" ? (
@@ -84,6 +90,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             maxScores: settings.agentMaxScores,
             maxDrafts: settings.agentMaxDrafts,
             autoDraft: settings.agentAutoDraft,
+            minOdds: settings.agentMinOdds,
+            backlogDay: settings.agentBacklogDay,
+            prepareApplications: settings.prepareApplications,
           }}
           searches={await listAgentSearches()}
           suggestedQuery={(await loadSearch())?.query}

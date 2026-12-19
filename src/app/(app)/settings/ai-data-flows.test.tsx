@@ -22,11 +22,14 @@ describe("AiDataFlows (E34-4)", () => {
     expect(within(column).getAllByRole("listitem").map((item) => item.querySelector(".font-medium")?.textContent)).toEqual([
       "Your profile and the posting, leaves this server",
       "Postings, for scoring, leaves this server",
+      "Applications you prepare, leaves this server",
       "A resume you import, leaves this server",
       "Replies, with Gmail connected, leaves this server",
       "Your password and keys, stays here",
       "Your applications and notes, stays here",
+      "Reviews, doubts and form answers, stays here",
     ]);
+    expect(column).toHaveTextContent("Never your work permit, salary, diversity answers or consent boxes.");
     expect(within(column).getByRole("link", { name: /Read the privacy page/ })).toHaveAttribute("href", "https://github.com/AienTech/dossier/blob/main/PRIVACY.md");
 
     act(() => publishAiChoice({ provider: "LOCAL", baseUrl: "http://ollama:11434" }));

@@ -11,7 +11,7 @@ import type { Extracted } from "@/lib/application-data";
 import { fullText } from "@/lib/job-search/find";
 import { postingText, type FoundPosting } from "@/lib/job-search/search";
 import { readPostingJob } from "@/lib/jobs/read-posting";
-import { cancelJob, defineJob, findUnfinishedJobs, type JobContext } from "@/lib/jobs/runner";
+import { cancelApplicationJobs, cancelJob, defineJob, findUnfinishedJobs, type JobContext } from "@/lib/jobs/runner";
 import { writeDocumentsJob } from "@/lib/jobs/write-documents";
 import { logServerError } from "@/lib/log";
 import { dismissPosting, storePosting, unmarkPosting } from "@/lib/postings";
@@ -194,6 +194,8 @@ export async function dismissCandidate(candidateId: string): Promise<{ undo: Dis
   if (candidate.status === AgentCandidateStatus.APPROVED) throw new ActionError("That draft was approved: it's in Applications now.");
 
   for (const job of await findUnfinishedJobs(draftJobKey(candidateId))) await cancelJob(job.id);
+  // (Xperia fork) And what works on its draft, like the preparation for Ready to validate: no AI spent on what's deleted.
+  if (candidate.applicationId) await cancelApplicationJobs(candidate.applicationId);
   const hadDraft = Boolean(candidate.applicationId) || candidate.status !== AgentCandidateStatus.SCORED;
   await dismissPosting(foundFromCandidate(candidate));
   await prisma.$transaction(async (tx) => {

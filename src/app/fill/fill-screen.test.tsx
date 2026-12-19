@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FillContext } from "@/lib/form-filler/context";
 import { ANSWERS } from "@/lib/form-filler/forms.test-data";
+import { answerRef } from "@/lib/form-filler/prepared";
 import { PROTOCOL, PROTOCOL_VERSION, type ScannedField } from "@/lib/form-filler/types";
 
 import { FillScreen } from "./fill-screen";
@@ -13,7 +14,14 @@ import { FillScreen } from "./fill-screen";
 
 const actions = vi.hoisted(() => ({ loadFill: vi.fn(), draftFormAnswers: vi.fn(), noteFormFilled: vi.fn(), claimAutoFill: vi.fn(), keepFormAnswers: vi.fn() }));
 vi.mock("./actions", () => actions);
-vi.mock("@/hooks/use-job", () => ({ useJob: () => null }));
+/** What the window does when its draft job changes, as the latest render gave it. */
+const job = vi.hoisted(() => ({ onChange: undefined as ((view: unknown) => void) | undefined }));
+vi.mock("@/hooks/use-job", () => ({
+  useJob: (_id: string | null, _revision: number, onChange: (view: unknown) => void) => {
+    job.onChange = onChange;
+    return null;
+  },
+}));
 
 const PAGE = "https://jobs.example";
 const context = (overrides: Partial<FillContext> = {}): FillContext => ({
@@ -25,6 +33,7 @@ const context = (overrides: Partial<FillContext> = {}): FillContext => ({
   answers: ANSWERS,
   prepared: [],
   approved: false,
+  inQueue: false,
   autoFill: "ask",
   ...overrides,
 });
@@ -75,7 +84,7 @@ beforeEach(() => {
   actions.loadFill.mockResolvedValue({ ok: true, data: context() });
   actions.noteFormFilled.mockResolvedValue({ ok: true, data: null });
   actions.claimAutoFill.mockResolvedValue({ ok: true, data: { claimed: true } });
-  actions.draftFormAnswers.mockResolvedValue({ ok: true, data: { jobId: null } });
+  actions.draftFormAnswers.mockResolvedValue({ ok: true, data: { jobId: null, kept: false } });
   actions.keepFormAnswers.mockResolvedValue({ ok: true, data: null });
 });
 afterEach(() => {
@@ -153,6 +162,21 @@ describe("FillScreen", () => {
     expect(actions.draftFormAnswers).not.toHaveBeenCalled();
   });
 
+  it("shows what to check in an AI draft prepared in the queue, as the queue did", async () => {
+    const why = { ...FORM.fields[1], name: "why", htmlId: "why" };
+    const prepared = [{ ref: { name: "why", htmlId: "why", label: "why us", kind: "textarea", options: "" }, value: "I led the Angular front end.", by: "ai" as const, review: true, required: false, evidence: "", missing: "Your profile doesn't mention Angular.", questionKey: null }];
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ prepared }) });
+    render(<FillScreen from={PAGE} />);
+    await fromPage({ ...FORM, fields: [FORM.fields[0], why] });
+    expect(await screen.findByRole("textbox", { name: "Why us?" })).toHaveValue("I led the Angular front end.");
+    expect(screen.getByText(/Check it: Your profile doesn't mention Angular\./)).toBeInTheDocument();
+
+    // Written over by the user: theirs, with nothing to check.
+    await userEvent.clear(screen.getByRole("textbox", { name: "Why us?" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Why us?" }), "The product.");
+    expect(screen.queryByText(/Check it: Your profile doesn't mention Angular/)).not.toBeInTheDocument();
+  });
+
   it("waits for a click when the fill was taken already, the form isn't the one validated, or the bookmarklet is older", async () => {
     actions.claimAutoFill.mockResolvedValue({ ok: true, data: { claimed: false } });
     actions.loadFill.mockResolvedValue({ ok: true, data: context({ approved: true, autoFill: "auto" }) });
@@ -186,11 +210,41 @@ describe("FillScreen", () => {
     render(<FillScreen from={PAGE} />);
     await fromPage(FORM);
     await waitFor(() => expect(actions.draftFormAnswers).toHaveBeenCalledTimes(1));
-    expect(actions.draftFormAnswers).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "acme", auto: true, form: FORM, questions: [{ id: "f1", label: "Why us?", description: "", options: [], maxLength: null }] }));
+    expect(actions.draftFormAnswers).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: "acme", auto: true, form: FORM, origin: PAGE, chosen: false, questions: [{ id: "f1", label: "Why us?", description: "", options: [], maxLength: null }] }),
+    );
     // Read again: not a second time.
     await fromPage(FORM);
     await waitFor(() => expect(actions.loadFill).toHaveBeenCalledTimes(2));
     expect(actions.draftFormAnswers).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the user chose the application in the window, and reads what was kept with it once the draft is done", async () => {
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ applicationId: null }) });
+    actions.draftFormAnswers.mockResolvedValue({ ok: true, data: { jobId: "job", kept: true } });
+    render(<FillScreen from={PAGE} />);
+    await fromPage(FORM);
+    actions.loadFill.mockResolvedValue({ ok: true, data: context() });
+    await userEvent.selectOptions(await screen.findByLabelText("Application"), "acme");
+    await waitFor(() => expect(actions.draftFormAnswers).toHaveBeenCalledWith(expect.objectContaining({ applicationId: "acme", form: FORM, origin: PAGE, chosen: true })));
+
+    // Done: the remembered answer comes from the preparation, not from the job's result.
+    const prepared = [{ ref: answerRef(FORM.fields[1]), value: "Remembered.", by: "saved" as const, review: true, evidence: "", missing: "", required: false, questionKey: null }];
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ prepared }) });
+    const calls = actions.loadFill.mock.calls.length;
+    act(() => job.onChange?.({ id: "job", type: "form-answers", status: "DONE", step: null, error: null, result: { answers: [] } }));
+    await waitFor(() => expect(actions.loadFill).toHaveBeenCalledTimes(calls + 1));
+    expect(actions.loadFill).toHaveBeenLastCalledWith({ key: "key", origin: PAGE, page: { url: `${PAGE}/apply`, title: "Apply" }, applicationId: "acme", profileId: "p1" });
+    expect(await screen.findByRole("textbox", { name: "Why us?" })).toHaveValue("Remembered.");
+  });
+
+  it("says to tell Ready to validate it was sent for an application prepared there, even one chosen here", async () => {
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ inQueue: true }) });
+    render(<FillScreen from={PAGE} />);
+    await fromPage(FORM);
+    await userEvent.click(await screen.findByRole("button", { name: "Fill the form on jobs.example" }));
+    await fromPage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results: [{ id: "f0", ok: true }] });
+    expect(screen.getByText(/Then say in Ready to validate that you sent it\./)).toBeInTheDocument();
   });
 
   it("only offers the answers to copy on a site that forbids filling", async () => {
@@ -210,5 +264,19 @@ describe("FillScreen", () => {
     await userEvent.click(screen.getByRole("button", { name: "For Acme" }));
     expect(actions.keepFormAnswers).toHaveBeenCalledWith({ applicationId: "acme", scope: "company", answers: [{ question: "Why us?", options: [], answer: "The product." }] });
     expect(screen.queryByRole("group", { name: "Remember these answers" })).not.toBeInTheDocument();
+  });
+  it("says in the outcome which file it couldn't attach, after the toast is gone", async () => {
+    actions.loadFill.mockResolvedValue({ ok: true, data: context({ applications: [{ id: "acme", company: "Acme", role: "Engineer", hasResume: true, hasLetter: false }] }) });
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 500 }));
+    render(<FillScreen from={PAGE} />);
+    await fromPage({ ...FORM, fields: [field("f0", { label: "First name" }), field("f1", { label: "Resume/CV", kind: "file", accept: ".pdf" })] });
+    await userEvent.click(await screen.findByRole("button", { name: "Fill the form on jobs.example" }));
+    await waitFor(() => expect(sent.at(-1)!.message).toMatchObject({ type: "fill", files: [] }));
+    expect(fetch).toHaveBeenCalledWith("/api/pdf?doc=resume&application=acme");
+
+    await fromPage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "filled", results: [{ id: "f0", ok: true }] });
+    expect(screen.getByText(/Filled 1 field\./)).toBeInTheDocument();
+    expect(screen.getByText("Resume/CV: The tailored resume's PDF couldn't be made: attach it yourself.")).toBeInTheDocument();
+    fetch.mockRestore();
   });
 });

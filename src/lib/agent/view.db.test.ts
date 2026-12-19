@@ -126,6 +126,18 @@ describe("the Agent screen's data (E16-6)", () => {
     expect(await countAgentQueue()).toBe(1);
   });
 
+  it("says which drafts Dossier is making ready to validate (Xperia fork)", async () => {
+    const prepared = await prisma().application.create({ data: { origin: "AGENT", awaitingReview: true, preparation: { create: {} } } });
+    const plain = await prisma().application.create({ data: { origin: "AGENT", awaitingReview: true } });
+    await candidate("prepared", 90, { status: "DRAFTED", applicationId: prepared.id });
+    await candidate("plain", 80, { status: "DRAFTED", applicationId: plain.id, createdAt: new Date("2026-10-19T00:00:00Z") });
+    const { drafts } = await loadAgentView(now);
+    expect(drafts.map((entry) => [entry.title, entry.inQueue ?? false])).toEqual([
+      ["Posting prepared", true],
+      ["Posting plain", false],
+    ]);
+  });
+
   it("offers neither a closed posting nor one with poor odds, saying why, and orders by the odds (Xperia fork)", async () => {
     const full = { covered: 3, requirements: 3 };
     await candidate("fair", 90, { ...full, odds: 6 });

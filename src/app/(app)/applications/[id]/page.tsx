@@ -39,6 +39,7 @@ import { listProfiles } from "@/lib/profiles";
 import { loadHistory } from "@/lib/application-history-data";
 import { channelOf } from "@/lib/contacts";
 import { loadApplicationContacts, loadContacts } from "@/lib/contacts-data";
+import { fitOf } from "@/lib/preparation/posting";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -88,6 +89,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const history = await loadHistory(id, application.messages);
   // Xperia fork: its contacts, every other one to add, and whether it came from a portal's posting.
   const [linkedContacts, allContacts, fromPosting] = await Promise.all([loadApplicationContacts(id), loadContacts(), prisma.posting.count({ where: { applicationId: id } })]);
+  // And its real chances, 1 to 10, from its posting's score for this profile, when it has one.
+  const { odds } = await fitOf({ profileId: application.profileId, ...(await prisma.application.findUniqueOrThrow({ where: { id }, select: { posting: true, agentCandidate: true } })) });
   // Where a mail linked here by mistake can go instead (public #134).
   const moveTo = emails.some((mail) => mail.direction === "INCOMING") ? await applicationChoices(id) : [];
 
@@ -149,6 +152,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         archived: application.archivedAt !== null,
         awaitingReview: application.awaitingReview,
         nextInterviewAt,
+        odds,
       }}
       timeZone={timeZone}
       flag={flag}

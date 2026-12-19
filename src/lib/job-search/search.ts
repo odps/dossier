@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { daysBetween, formatShortCalendarDate } from "@/lib/dates";
 import type { PostingFit } from "@/lib/fit";
-import { byBestFit, COVERS, coverageOf, type Covers } from "@/lib/posting-coverage";
+import { byBestFit, COVERS, rankOf, type Covers } from "@/lib/posting-coverage";
 
 import { countryCodeFor } from "./countries";
 import { sourceInfo } from "./sources";
@@ -187,9 +187,9 @@ export type SearchPage = {
  */
 export type ProfileFit = PostingFit & { profileId: string; profileName: string; older?: boolean };
 
-/** The best of a posting's scores: the best coverage (E32-2), the first profile's on a tie. */
+/** The best of a posting's scores: the best coverage (E32-2), (Xperia fork) the best odds before that, the first profile's on a tie. */
 export const bestFit = (scores: readonly ProfileFit[]): ProfileFit | null =>
-  scores.reduce<ProfileFit | null>((best, fit) => (best === null || byBestFit({ coverage: coverageOf(fit), at: 0 }, { coverage: coverageOf(best), at: 0 }) < 0 ? fit : best), null);
+  scores.reduce<ProfileFit | null>((best, fit) => (best === null || byBestFit(rankOf(fit), rankOf(best)) < 0 ? fit : best), null);
 
 /** Where a posting stands for the user (E14-5). */
 export type PostingState = {

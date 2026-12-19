@@ -8,7 +8,7 @@ import { loadProfileSettings } from "@/lib/profiles";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import { answerDoubt, dismissDoubt } from "./actions";
-import { ask, formQuestionKey, openQuestions, rememberedAnswer, unitTextHash } from "./store";
+import { ask, formQuestionKey, openContent, openQuestions, rememberedAnswer, unitTextHash } from "./store";
 import { skillFactText, type AnswerLevel, type QuestionData } from "./types";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "s".repeat(32) } }));
@@ -50,6 +50,8 @@ describe("a skill", () => {
     await asked();
     expect(await openQuestions()).toEqual([]);
     expect(JSON.stringify(await prisma().$queryRaw`SELECT "contentEnc" FROM "Question"`)).not.toContain("Two services");
+    // (Xperia fork) What the user said lives in the fact: the question doesn't keep it, even encrypted.
+    expect(openContent(stored.contentEnc)).toMatchObject({ answer: "", data: { skill: "Docker" } });
   });
 
   it("changes the same fact when it's answered again, and brings the skill back from what they lack", async () => {

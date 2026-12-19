@@ -10,7 +10,7 @@ import { postingOf, WITH_POSTING } from "@/lib/preparation/posting";
 import { approvalOf, loadPreparation } from "@/lib/preparation/store";
 import type { PreparedAnswer } from "@/lib/preparation/types";
 import { prisma } from "@/lib/prisma";
-import { relevantMonths, relevantRolesOf, type ProfileData } from "@/lib/profile";
+import type { ProfileData } from "@/lib/profile";
 import { loadProfile } from "@/lib/profile-data";
 import { workplaceFrom } from "@/lib/profile-workplace";
 import { listProfiles, loadProfileSettings, profileIdOr, type ProfileSummary } from "@/lib/profiles";
@@ -19,7 +19,7 @@ import { TONES } from "@/lib/tones";
 
 import { buildAnswers } from "./answers";
 import { applicationScore, matchApplication } from "./application-match";
-import { autoFillDecision } from "./auto";
+import { autoFillDecision, isApplicationsPage } from "./auto";
 import type { Answers } from "./match";
 import { preferenceExtras, profileExtrasFrom } from "./profile-extras";
 import { isBookmarkletKey, loadSavedAnswers } from "./settings";
@@ -43,9 +43,14 @@ export type FillContext = {
   prepared: PreparedAnswer[];
   /** Whether the user validated it in the queue, and nothing changed since. */
   approved: boolean;
+  /** (Xperia fork) Whether it's prepared, so Ready to validate asks whether it was sent once it's filled. */
+  inQueue: boolean;
   /** Whether the page may be filled without another click (autoFillDecision in auto.ts). */
   autoFill: "auto" | "ask";
 };
+
+/** Whether an address is on that origin. */
+const sameOrigin = (url: string, origin: string) => URL.canParse(url) && new URL(url).origin === origin;
 
 /** How many applications the window offers, newest first. */
 const LISTED = 200;
@@ -91,6 +96,8 @@ export async function loadFormAnswers(applicationId: string | null, profileId: s
     extras: profileExtrasFrom(preferenceExtras(profile.preferences), profileRow, fields, profile.basics),
     saved,
     relocate: profileRow.workplaceSeenAt ? workplaceFrom(profileRow.workplace).relocate : null,
+    // The jobs the user said count as experience for this profile (Ready to validate), else a guess by title.
+    relevantRoles: own.relevantRoles,
     application: application
       ? {
           role: application.role,
@@ -101,9 +108,6 @@ export async function loadFormAnswers(applicationId: string | null, profileId: s
       : null,
     today,
   });
-  // Years in the kind of work the profile is for (Which jobs count?, in the queue).
-  const months = relevantMonths(profile, relevantRolesOf(profile, own.relevantRoles).ids, today);
-  answers.relevantYears ??= months === null ? null : Math.floor(months / 12);
   return { answers, applicationId: application?.id ?? null, profileId: ownProfileId, profile };
 }
 
@@ -129,7 +133,8 @@ export async function loadFillContext({
   const [linked, rows, profiles, settings] = await Promise.all([
     key ? isBookmarkletKey(key) : false,
     prisma.application.findMany({
-      where: { archivedAt: null, awaitingReview: false },
+      // An agent's draft in Ready to validate too: opening its form there approves it, maybe not before the page asks.
+      where: { archivedAt: null, OR: [{ awaitingReview: false }, { preparation: { isNot: null } }] },
       orderBy: { updatedAt: "desc" },
       take: LISTED,
       select: {
@@ -160,7 +165,9 @@ export async function loadFillContext({
     ),
   }));
 
-  const chosen = applicationId === undefined ? (page ? matchApplication(page, candidates) : null) : applicationId;
+  // The page's word for where it is counts only on the site its message came from: elsewhere it could pass for any application's form.
+  const seen = page && origin && sameOrigin(page.url, origin) ? page : null;
+  const chosen = applicationId === undefined ? (seen ? matchApplication(seen, candidates) : null) : applicationId;
   const { profile, ...found } = await loadFormAnswers(chosen, profileId);
   void profile;
   const preparation = found.applicationId ? await loadPreparation(found.applicationId) : null;
@@ -184,5 +191,18 @@ export async function loadFillContext({
       now: new Date(),
     });
   }
-  return { linked, applications, profiles, ...found, prepared: preparation?.answers ?? [], approved: Boolean(preparation?.approvedAt), autoFill };
+  return { linked, applications, profiles, ...found, prepared: preparation?.answers ?? [], approved: Boolean(preparation?.approvedAt), inQueue: preparation !== null, autoFill };
+}
+
+/**
+ * Whether the page whose message came from `origin` is the application's
+ * form (isApplicationsPage): only then does it keep the page's fields, so
+ * another site can't leave its own form with the application.
+ */
+export async function isApplicationsForm(applicationId: string, origin: string | null, pageUrl: string): Promise<boolean> {
+  if (!origin) return false;
+  const application = await prisma.application.findUnique({ where: { id: applicationId }, select: { ...WITH_POSTING, preparation: { select: { formUrl: true } } } });
+  if (!application) return false;
+  const { atsRef } = await postingOf(application);
+  return isApplicationsPage(origin, pageUrl, { postingUrl: application.postingUrl, formUrl: application.preparation?.formUrl ?? "", atsRef });
 }

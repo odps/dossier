@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { Prisma } from "@/generated/prisma/client";
 import { DocumentKind } from "@/generated/prisma/enums";
 import { unitsSchema } from "@/lib/application-data";
 import { answerRef, sameRef } from "@/lib/form-filler/prepared";
@@ -12,13 +11,13 @@ import { prisma } from "@/lib/prisma";
 import { relevantRolesOf } from "@/lib/profile";
 import { loadProfile } from "@/lib/profile-data";
 import { listProfiles, loadProfileSettings } from "@/lib/profiles";
-import { countOpenQuestions, openQuestions } from "@/lib/questions/store";
+import { openQuestions } from "@/lib/questions/store";
 import type { QuestionView } from "@/lib/questions/types";
 import type { FitWarning } from "@/lib/scoring/factors";
 
 import { storedFields } from "./job";
 import { fitOf, postingOf, WITH_POSTING } from "./posting";
-import { approvalOf, readAnswers, readReview, UNSENT } from "./store";
+import { approvalOf, inQueue, queueCounts, readAnswers, readReview } from "./store";
 import { FORM_SOURCES, PREPARATION_STAGES, type FormSourceId, type PreparationStage, type PreparedAnswer, type Review } from "./types";
 
 // (Xperia fork) "Ready to validate" (/queue): the applications made ready,
@@ -35,6 +34,8 @@ export type QueueItem = {
   odds: number | null;
   verdict: string;
   warnings: FitWarning[];
+  /** Instructions for AI tools hidden in the posting, a few excerpts: worth knowing before sending. */
+  aiInstructions: string[];
   /** The employer no longer lists it. */
   closed: boolean;
   deadline: string | null;
@@ -57,9 +58,6 @@ export type QueueItem = {
   approvedAt: string | null;
   filledAt: string | null;
 };
-
-/** Not sent, and not put off. */
-const inQueue = (now: Date): Prisma.PreparationWhereInput => ({ application: UNSENT, OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: now } }] });
 
 const hostOf = (url: string): string => {
   try {
@@ -109,6 +107,7 @@ export async function loadQueue(now: Date = new Date()): Promise<{
         odds: fit.odds ?? row.odds,
         verdict: fit.verdict,
         warnings: fit.warnings,
+        aiInstructions: fit.aiInstructions,
         closed: posting.found?.openState === "closed",
         deadline: application.deadline?.toISOString().slice(0, 10) ?? null,
         stage: PREPARATION_STAGES.find((stage) => stage === row.stage) ?? "queued",
@@ -162,8 +161,7 @@ async function rolesToAsk(): Promise<Awaited<ReturnType<typeof loadQueue>>["role
   return asked;
 }
 
-/** For the menu's count, without decrypting anything. `ready` are the ones to look at, those that still need an answer included. */
+/** For the menu's count and the dashboard's card: what this page shows (queueCounts). */
 export async function countQueue(now: Date = new Date()): Promise<{ ready: number; questions: number }> {
-  const [ready, questions] = await Promise.all([prisma.preparation.count({ where: { ...inQueue(now), stage: { in: ["ready", "needs-you"] } } }), countOpenQuestions()]);
-  return { ready, questions };
+  return queueCounts(now);
 }

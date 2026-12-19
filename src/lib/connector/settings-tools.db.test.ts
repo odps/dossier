@@ -158,6 +158,26 @@ describe("dossier_settings_update", () => {
     expect((await loadSettings()).docLanguage).toBeNull();
   });
 
+  it("changes and reads the studies' settings: chances, older postings, preparing, filling and the budget in euros", async () => {
+    const { isError, json } = await tool("dossier_settings_update", {
+      agent_min_odds: 6,
+      agent_backlog_day: "0",
+      prepare_applications: "auto",
+      form_auto_fill: "ask",
+      ai_monthly_budget: 20,
+      ai_price_input: 2.2,
+      ai_price_output: 13,
+    });
+    expect(isError).toBe(false);
+    expect(json.saved).toEqual(expect.arrayContaining(["agent_min_odds", "agent_backlog_day", "prepare_applications", "form_auto_fill", "ai_monthly_budget", "ai_price_input", "ai_price_output"]));
+    expect(await loadSettings()).toMatchObject({ agentMinOdds: 6, agentBacklogDay: "0", prepareApplications: "auto", formAutoFill: "ask", aiMonthlyBudget: 20, aiPriceInput: 2.2, aiPriceOutput: 13 });
+    const read = (await tool("dossier_settings_get", { group: "all" })).json;
+    expect(read.agent).toMatchObject({ min_odds: 6, backlog_day: "0", prepare_applications: "auto", form_auto_fill: "ask" });
+    expect(read.ai).toMatchObject({ ai_monthly_budget: 20, ai_price_input: 2.2, ai_price_output: 13 });
+    expect(read.usage).toMatchObject({ this_month_eur: { spent: 0, budget: 20 } });
+    expect((await tool("dossier_settings_update", { agent_min_odds: 11 })).isError).toBe(true);
+  });
+
   it("refuses what Settings would refuse, in words", async () => {
     const retention = await tool("dossier_settings_update", { job_retention_hours: 5 });
     expect(retention.isError).toBe(true);

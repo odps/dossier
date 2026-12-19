@@ -13,6 +13,8 @@ export type QuestionWords = {
   suggested: (quote: string) => string;
   suggestedWhy: (terms: readonly string[]) => string;
   removed: (terms: readonly string[]) => string;
+  /** (Xperia fork) A document says what the posting tells AI tools to write. */
+  planted: (words: string) => string;
 };
 
 const ENGLISH: QuestionWords = {
@@ -24,6 +26,7 @@ const ENGLISH: QuestionWords = {
   suggested: (quote) => `The review would write this. Is it right? “${quote}”`,
   suggestedWhy: (terms) => `It isn't in your documents or your profile, so it wasn't put in: ${terms.join(", ")}.`,
   removed: (terms) => `The review would leave it out, as your profile doesn't mention it${terms.length > 0 ? `: ${terms.join(", ")}` : ""}. It stays until you say.`,
+  planted: (words) => `The posting tells AI tools to write “${words}”, and this says it: employers use that to spot applications written by AI. If you didn't mean it, say no and it comes out.`,
 };
 
 const SPANISH: QuestionWords = {
@@ -35,6 +38,7 @@ const SPANISH: QuestionWords = {
   suggested: (quote) => `La revisión escribiría esto. ¿Es así? «${quote}»`,
   suggestedWhy: (terms) => `No está en tus documentos ni en tu perfil, así que no se ha puesto: ${terms.join(", ")}.`,
   removed: (terms) => `La revisión lo quitaría porque tu perfil no lo menciona${terms.length > 0 ? `: ${terms.join(", ")}` : ""}. Se queda hasta que digas algo.`,
+  planted: (words) => `La oferta pide a las IA que escriban «${words}», y esto lo dice: las empresas lo usan para detectar candidaturas escritas por IA. Si no era tu intención, responde que no y se quita.`,
 };
 
 /** The words for a language as the user wrote it in Settings. */

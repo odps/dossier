@@ -32,6 +32,7 @@ import {
   testNotificationChannel,
 } from "@/app/(app)/settings/notifications-actions";
 import { listAgentSearches } from "@/lib/agent/searches";
+import { automaticAiBudget } from "@/lib/ai/budget";
 import { loadAiSettingsView, isAiUsable } from "@/lib/ai/config";
 import { AI_TIMEOUT_LIMITS } from "@/lib/ai/provider-options";
 import { lastNightlyBackup } from "@/lib/backup-schedule";
@@ -119,6 +120,11 @@ async function settingsGroup(group: Exclude<Group, "all">, period: DashboardPeri
         strict: settings.strict,
         show_diff: settings.showDiff,
         daily_note_ai: settings.dailyNoteAi,
+        // (Xperia fork) In euros.
+        ai_monthly_budget: settings.aiMonthlyBudget,
+        ai_price_input: settings.aiPriceInput,
+        ai_price_output: settings.aiPriceOutput,
+        study_language: settings.studyLanguage,
       };
     }
     case "job_search": {
@@ -151,6 +157,10 @@ async function settingsGroup(group: Exclude<Group, "all">, period: DashboardPeri
         max_scores: settings.agentMaxScores,
         max_drafts: settings.agentMaxDrafts,
         auto_draft: settings.agentAutoDraft,
+        min_odds: settings.agentMinOdds,
+        backlog_day: settings.agentBacklogDay,
+        prepare_applications: settings.prepareApplications,
+        form_auto_fill: settings.formAutoFill,
         searches: searches.length,
         last_runs: settings.agentRuns.slice(0, 3).map((run) => ({ at: run.at, manual: run.manual, message: run.message })),
       };
@@ -201,13 +211,14 @@ async function settingsGroup(group: Exclude<Group, "all">, period: DashboardPeri
       };
     }
     case "usage": {
-      const { figures, countingSince } = await loadUsage(period);
+      const [{ figures, countingSince }, budget] = await Promise.all([loadUsage(period), automaticAiBudget("prepare")]);
       return {
         period,
         counting_since: countingSince?.toISOString() ?? null,
         by_task: figures.rows.map((row) => ({ task: row.task, label: row.label, requests: row.requests, input_tokens: row.input.tokens, output_tokens: row.output.tokens, total_tokens: row.total })),
         total: { requests: figures.total.requests, input_tokens: figures.total.input.tokens, output_tokens: figures.total.output.tokens, total_tokens: figures.total.total },
-        note: "Dossier counts tokens as each server reports them; it doesn't know prices, so cost is the provider's tokens times its price.",
+        this_month_eur: { spent: Math.round(budget.spent * 100) / 100, budget: budget.limit },
+        note: "Dossier counts tokens as each server reports them. this_month_eur estimates the month's cost with the prices in the ai group (euros per million tokens), all AI use counted; past the budget Dossier does no AI work on its own.",
       };
     }
     case "connector":
@@ -264,7 +275,7 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
       title: "Read the settings",
       description:
         "Dossier's settings by group, as Settings shows them: general (date format, paper, language, time zone), documents (tone, file-name pattern, ATS-safe layout, themes), " +
-        "ai (provider, model, effort), job_search (portals and their fields), agent (job agent schedule), scoring, notifications, google (Gmail link, read-only), data (backups), usage (AI tokens) and connector. " +
+        "ai (provider, model, effort, monthly budget in euros), job_search (portals and their fields), agent (job agent schedule, preparing applications), scoring, notifications, google (Gmail link, read-only), data (backups), usage (AI tokens and this month's cost) and connector. " +
         "Never returns a key, password or token: only whether one is set ('set', 'env', 'none' or 'unreadable').",
       inputSchema: z.object({
         group: z.enum(GROUPS).default("all"),
@@ -285,7 +296,7 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
     {
       title: "Change settings",
       description:
-        "Changes the settings given and leaves the rest: documents and locale, AI behaviour, backups and data, the dashboard's reminders, the scoring model and the job agent's schedule. " +
+        "Changes the settings given and leaves the rest: documents and locale, AI behaviour and its monthly budget, backups and data, the dashboard's reminders, the scoring model, the job agent's schedule and preparing applications. " +
         "Each is saved as Settings saves it; if one is refused, the ones before it stay saved and the answer says which. " +
         "AI provider and model: dossier_settings_ai_update. Keys: dossier_settings_secret_set.",
       inputSchema: z.object({
@@ -316,6 +327,14 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
         agent_max_scores: z.number().int().min(1).max(30).optional(),
         agent_max_drafts: z.number().int().min(0).max(10).optional(),
         agent_auto_draft: z.boolean().optional().describe("Prepare drafts for the best postings on its own (never sends anything)"),
+        agent_min_odds: z.number().int().min(1).max(10).optional().describe("The lowest real chances, 1 to 10, for a posting to wait in the agent's queue"),
+        agent_backlog_day: z.enum(["off", "0", "1", "2", "3", "4", "5", "6"]).optional().describe("The day (0 Sunday … 6 Saturday) whose run also looks for older postings still open, or off"),
+        prepare_applications: z.enum(["auto", "ask"]).optional().describe("auto: a written application is made ready to validate on its own (review, form answers); ask: only when the user asks"),
+        form_auto_fill: z.enum(["approved", "ask"]).optional().describe("approved: a form opened from Ready to validate fills without another click (never submitted); ask: always a click"),
+        ai_monthly_budget: z.number().min(0).max(1000).optional().describe("Euros a month of AI use, all of it counted, past which Dossier does no AI work on its own; 0 for none"),
+        ai_price_input: z.number().min(0).max(1000).optional().describe("Euros per million input tokens, for the budget"),
+        ai_price_output: z.number().min(0).max(1000).optional().describe("Euros per million output tokens, for the budget"),
+        study_language: z.string().trim().min(1).max(60).optional().describe("The language of what Dossier writes for the user: verdicts, doubts, hard questions"),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
@@ -339,6 +358,11 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
           job_retention_hours: "jobRetentionHours",
           archive_after_days: "archiveAfterDays",
           update_check: "updateCheck",
+          form_auto_fill: "formAutoFill",
+          ai_monthly_budget: "aiMonthlyBudget",
+          ai_price_input: "aiPriceInput",
+          ai_price_output: "aiPriceOutput",
+          study_language: "studyLanguage",
         } as const;
         const plainGiven = (Object.keys(plainKeys) as (keyof typeof plainKeys)[]).filter((key) => input[key] !== undefined);
         const plain: Record<string, unknown> = Object.fromEntries(plainGiven.map((key) => [plainKeys[key], input[key]]));
@@ -365,8 +389,11 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
           maxScores: input.agent_max_scores,
           maxDrafts: input.agent_max_drafts,
           autoDraft: input.agent_auto_draft,
+          minOdds: input.agent_min_odds,
+          backlogDay: input.agent_backlog_day,
+          prepareApplications: input.prepare_applications,
         });
-        const agentFields = ["agent_enabled", "agent_hour", "agent_covers", "agent_max_scores", "agent_max_drafts", "agent_auto_draft"] as const;
+        const agentFields = ["agent_enabled", "agent_hour", "agent_covers", "agent_max_scores", "agent_max_drafts", "agent_auto_draft", "agent_min_odds", "agent_backlog_day", "prepare_applications"] as const;
         if (Object.keys(agent).length > 0) steps.push({ fields: agentFields.filter((key) => input[key] !== undefined), run: () => via(saveAgentSettings(agent)) });
         if (steps.length === 0) throw new ToolError("Nothing to change: give at least one setting.");
 

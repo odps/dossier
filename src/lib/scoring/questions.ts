@@ -13,7 +13,7 @@ import type { Answer, ChoiceQuestion, NoulQuestion, Question, ScoreQuestion } fr
 // reads its own part of the profile; the requirements read all of it.
 
 /** (Xperia fork) The roles that count as experience for the profile's jobs, whether that's a guess from their titles, and how many months they make; null when not known. */
-export type RelevantExperience = { roleIds: string[] | null; guessed: boolean; months: number | null };
+type RelevantExperience = { roleIds: string[] | null; guessed: boolean; months: number | null };
 
 /** What a profile is scored with: its sections, the levels it's for and where it wants to work. */
 export type ScoringProfile = { data: ProfileData; levels: LevelRange; workplace: Workplace; relevant?: RelevantExperience };

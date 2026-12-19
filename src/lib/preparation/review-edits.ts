@@ -1,4 +1,5 @@
 import { checkUnit, lostFacts, mentions, type FactCheck, type FactSources } from "@/lib/ai/fact-guard";
+import { plantedIn } from "@/lib/ai/untrusted";
 import { CLICHES } from "@/lib/ai/tasks/prompt-parts";
 import { hasQuote, isReviewable, plainWords, type ReviewOutput } from "@/lib/ai/tasks/review-application";
 import { ownText } from "@/lib/ai/tasks/tailor-resume";
@@ -141,19 +142,34 @@ const MAX_DOUBTS = 10;
  * what its edits would have added or dropped (`held`), and what the fact guard
  * found that neither of them settled: a claim the posting asks for and the
  * profile doesn't show, one without its nuance, or a figure from nowhere.
- * Other names it can't find are the review's to judge.
+ * Other names it can't find are the review's to judge. (Xperia fork) First of
+ * all, a part that says what the posting tells AI tools to write (`planted`,
+ * plantedWords): the writer may have been steered by it.
  */
-export function doubtsOf({ documents, confirm, held, sources, profile, words }: {
+export function doubtsOf({ documents, confirm, held, sources, profile, words, planted = [] }: {
   documents: readonly { document: Document; units: readonly Unit[] }[];
   confirm: ReviewOutput["confirm"];
   held: readonly { document: Document; unitId: string; verdict: Extract<EditVerdict, { verdict: "ask" }> }[];
   sources: FactSources;
   profile: ProfileData;
   words: QuestionWords;
+  planted?: readonly string[];
 }): Doubt[] {
   const unitOf = (document: Document, unitId: string) => documents.find((entry) => entry.document === document)?.units.find((unit) => unit.id === unitId);
   const doubts: Doubt[] = [];
   const asks = (unitId: string, piece: string) => doubts.some((doubt) => doubt.unitId === unitId && (hasQuote(doubt.quote, piece) || hasQuote(piece, doubt.quote)));
+  for (const { document, units } of documents) {
+    for (const unit of units) {
+      if (!isReviewable(unit.id)) continue;
+      for (const piece of piecesOf(unit.id, unit.text)) {
+        const said = plantedIn(piece, planted);
+        if (said === null || asks(unit.id, piece)) continue;
+        const safe = safeTextFor({ unit, quote: piece, proposed: "", sources, profile });
+        // Saying no never leaves the word in.
+        doubts.push({ document, unitId: unit.id, quote: piece, question: words.claim(piece), why: words.planted(said), safeText: safe !== null && plantedIn(safe, planted) === null ? safe : null });
+      }
+    }
+  }
   for (const { document, unitId, quote, question, why, safeText } of confirm) {
     const unit = unitOf(document, unitId);
     if (unit && hasQuote(unit.text, quote) && !asks(unitId, quote)) doubts.push({ document, unitId, quote, question, why, safeText: safeTextFor({ unit, quote, proposed: safeText, sources, profile }) });

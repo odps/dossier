@@ -7,6 +7,7 @@ import type { Extracted } from "@/lib/application-data";
 import { readPostingJob } from "@/lib/jobs/read-posting";
 import { defineJob } from "@/lib/jobs/runner";
 import { writeDocumentsJob } from "@/lib/jobs/write-documents";
+import { startPreparingAfter } from "@/lib/preparation/job";
 import { profileIdOr } from "@/lib/profiles";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -61,6 +62,8 @@ export const connectorDraftJob = defineJob({
       claim: { kind: "manual", writeJobId: context.id, readJobId: context.id, postingId },
       profileId,
     });
+    // (Xperia fork) On to the review and the form, when Settings say so, as New application's.
+    await startPreparingAfter(applicationId);
     return { applicationId };
   },
 });

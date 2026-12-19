@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { PageHeader } from "@/components/page-header";
 import { cn } from "@/lib/cn";
 import { DASHBOARD_PERIODS, type DashboardPeriod } from "@/lib/dashboard";
@@ -15,12 +17,15 @@ export function UsageScreen({
   period,
   countingSince,
   timeZone,
+  budget,
 }: {
   figures: UsageFigures;
   period: DashboardPeriod;
   /** The first request counted, ever; null before there was one. */
   countingSince: Date | null;
   timeZone?: string;
+  /** (Xperia fork) This month's estimated cost and the budget, in euros. */
+  budget?: { spent: number; limit: number };
 }) {
   const within = DASHBOARD_PERIODS.find((entry) => entry.value === period)?.label.toLowerCase();
   const unreported = figures.total.input.unreported + figures.total.output.unreported > 0;
@@ -30,6 +35,18 @@ export function UsageScreen({
         title="Usage"
         description="The tokens each kind of AI request used, as your AI provider and Jev counted them. Input is what Dossier sent, output what came back, thinking included."
       />
+      {budget && (
+        <p className="max-w-[960px] px-page pb-3 text-meta text-muted">
+          <strong className="font-medium text-ink">
+            This month: about €{budget.spent.toFixed(2)} of €{budget.limit.toFixed(2)}.
+          </strong>{" "}
+          Estimated with the prices in{" "}
+          <Link href="/settings?section=ai" className="text-link underline underline-offset-2">
+            Settings → AI
+          </Link>
+          , all AI use counted. Past the budget, Dossier does no AI work on its own; what you ask for is never held back.
+        </p>
+      )}
       <PeriodFilter period={period} path="/usage" remember={false}>
         <PeriodScoped className="flex max-w-[960px] flex-col gap-3 px-page pb-[72px]">
           {/* Each task a card in a narrow column, its figures named (table-cards, globals.css). */}

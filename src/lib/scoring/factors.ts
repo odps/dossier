@@ -2,6 +2,8 @@
 // judges, and how Dossier adds the answers up. The model judges each factor;
 // code only weighs the answers, applies the caps and words the breakdown.
 
+import { shortOfYears } from "./years";
+
 export const FACTORS = [
   { id: "requirements", label: "Requirements", weight: 35 },
   { id: "work", label: "Work experience", weight: 25 },
@@ -242,7 +244,8 @@ export function fitLines(breakdown: Breakdown): { reasons: string[]; redFlags: s
     redFlags: [
       ...(breakdown.aiInstructions?.length ? [AI_INSTRUCTIONS_FLAG] : []),
       ...(breakdown.cap ? [capLine(breakdown.cap)] : []),
-      ...short.slice(0, 3).map((requirement) => `${isPartly(requirement) ? "Partly" : "Missing"}: ${shortened(requirement.text, 160)}`),
+      // (Xperia fork) What the profile doesn't mention isn't missing, only unknown: "Not in your profile", or too few years when that's what it lacks.
+      ...short.slice(0, 3).map((requirement) => `${isPartly(requirement) ? "Partly" : shortOfYears(requirement.evidence) ? "Too few years" : "Not in your profile"}: ${shortened(requirement.text, 160)}`),
     ].slice(0, 4),
   };
 }

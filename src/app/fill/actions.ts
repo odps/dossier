@@ -6,7 +6,7 @@ import { action, ActionError } from "@/lib/action";
 import { automaticAiBudget } from "@/lib/ai/budget";
 import { formAnswersJob, FORM_ANSWERS_JOB, MAX_DRAFT_QUESTIONS } from "@/lib/form-filler/answers-job";
 import { APPROVAL_MS } from "@/lib/form-filler/auto";
-import { loadFillContext } from "@/lib/form-filler/context";
+import { isApplicationsForm, loadFillContext } from "@/lib/form-filler/context";
 import { fillNote, HOST } from "@/lib/form-filler/note";
 import { readPageMessage } from "@/lib/form-filler/window";
 import { startJob } from "@/lib/jobs/runner";
@@ -45,8 +45,10 @@ const HOUR_MS = 60 * 60 * 1000;
 /**
  * Starts drafting answers to the form's questions with AI; returns the job to
  * follow. With `form`, the page's own message, an unsent application keeps
- * its fields and answers for the next time. `auto` is the window's own first
- * try, which the month's AI budget holds back: then there's no job.
+ * its fields and answers for the next time (`kept`), but only from its own
+ * form's site, or when the user chose it in the window: any page can match
+ * an application by its title. `auto` is the window's own first try, which
+ * the month's AI budget holds back: then there's no job.
  */
 export const draftFormAnswers = action(
   z.object({
@@ -67,23 +69,30 @@ export const draftFormAnswers = action(
       .max(MAX_DRAFT_QUESTIONS, `Draft at most ${MAX_DRAFT_QUESTIONS} answers at a time.`),
     /** Checked like every message of the page's (readPageMessage). */
     form: z.unknown().optional(),
+    /** The page's origin, as the browser gave it with its message; never what the page says. */
+    origin: z.string().max(300).nullable().default(null),
+    /** Whether the user chose the application in the window, rather than the page's address or title. */
+    chosen: z.boolean().default(false),
     auto: z.boolean().default(false),
   }),
-  async ({ form, auto, ...input }): Promise<{ jobId: string | null }> => {
+  async ({ form, origin, chosen, auto, ...input }): Promise<{ jobId: string | null; kept: boolean }> => {
     const recent = await prisma.job.count({ where: { key: FORM_ANSWERS_JOB, createdAt: { gte: new Date(Date.now() - HOUR_MS) } } });
     if (recent >= DRAFTS_PER_HOUR) {
-      if (auto) return { jobId: null };
+      if (auto) return { jobId: null, kept: false };
       throw new ActionError("That's a lot of drafts for one hour. Try again later, or write these answers yourself.");
     }
-    if (auto && !(await automaticAiBudget("prepare")).ok) return { jobId: null };
+    if (auto && !(await automaticAiBudget("prepare")).ok) return { jobId: null, kept: false };
     if (input.applicationId && !(await prisma.application.count({ where: { id: input.applicationId } }))) throw new ActionError("That application no longer exists.");
     const message = form === undefined ? null : readPageMessage(form);
     const keep =
-      message?.type === "form" && input.applicationId !== null && (await prisma.application.count({ where: { id: input.applicationId, ...UNSENT } })) > 0
+      message?.type === "form" &&
+      input.applicationId !== null &&
+      (await prisma.application.count({ where: { id: input.applicationId, ...UNSENT } })) > 0 &&
+      (chosen || (await isApplicationsForm(input.applicationId, origin, message.page.url)))
         ? await keepFormFields(input.applicationId, message.fields)
         : false;
     const jobId = await startJob(formAnswersJob, { ...input, keep }, { key: FORM_ANSWERS_JOB, applicationId: input.applicationId ?? undefined });
-    return { jobId };
+    return { jobId, kept: keep };
   },
 );
 

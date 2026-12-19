@@ -73,7 +73,7 @@ export const writeMessage: Task<MessageInput, { subject: string; body: string }>
           `The job:\n${jobForPrompt(extracted, null)}`,
           sent && `The application was sent ${sent}.`,
           offer && `The offer: ${[offer.salary && `salary ${offer.salary}`, offer.startDate && `starting ${offer.startDate}`].filter(Boolean).join(", ") || "no details kept"}. The posting said: ${offer.postedSalary || "no salary"}.`,
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
           // Xperia fork.
           kind === "follow-up" && followUps > 0 && `This is follow-up number ${followUps + 1}: keep it shorter than the first, and don't repeat it.`,
           recipient &&

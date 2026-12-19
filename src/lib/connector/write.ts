@@ -12,6 +12,7 @@ import { extractedOf, SIGN_OFF_UNIT, trimmedSchema, unitsSchema, type Extracted,
 import { documentLabels } from "@/lib/document-labels";
 import { updateDocuments } from "@/lib/document-units";
 import { FRAME_LABELS, isFrameUnit, withFrame, type Frame } from "@/lib/letter-frame";
+import { startPreparingAfter } from "@/lib/preparation/job";
 import { prisma } from "@/lib/prisma";
 import { loadFactTexts, loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings } from "@/lib/profiles";
@@ -173,6 +174,8 @@ export async function saveWrittenApplication(input: WrittenApplication): Promise
     claim: { kind: "connector", postingId: input.postingId },
     profileId: input.profileId,
   });
+  // (Xperia fork) On to Dossier's review and the form, when Settings say so: Claude's draft is checked like Dossier's.
+  await startPreparingAfter(applicationId);
   return { applicationId, unverified: unverifiedOf([...resume, ...letter]) };
 }
 

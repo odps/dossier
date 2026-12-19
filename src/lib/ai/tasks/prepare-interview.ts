@@ -80,7 +80,7 @@ export const prepareInterview: Task<PrepareInput, PrepareItem[]> = async (provid
           `The candidate's profile:\n${profileForPrompt(profile)}`,
           `The job:\n${jobForPrompt(extracted, match)}`,
           `The interview: round ${interview.round}${interview.minutes ? `, ${interview.minutes} minutes` : ""}${interview.place ? `, ${interview.place}` : ""}${interview.people.trim() ? `, with ${interview.people.split("\n").join(", ")}` : ""}.`,
-          applicationFacts(facts),
+          applicationFacts(facts, profile),
         ]
           .filter(Boolean)
           .join("\n\n"),

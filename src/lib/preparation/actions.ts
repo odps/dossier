@@ -8,7 +8,7 @@ import { action, ActionError } from "@/lib/action";
 import { approveCandidate, dismissCandidate } from "@/lib/agent/draft";
 import { normalizeExact } from "@/lib/form-filler/match";
 import { sameRef } from "@/lib/form-filler/prepared";
-import { cancelApplicationJobs, cancelJob, findUnfinishedJobs } from "@/lib/jobs/runner";
+import { cancelJob, findUnfinishedJobs } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/prisma";
 import { saveProfileSettings } from "@/lib/profiles";
 import { resolveQuestion } from "@/lib/questions/resolve";
@@ -103,7 +103,7 @@ export const snoozePreparation = action(z.object({ id, undo: z.boolean().default
 export const dropPreparation = action(z.object({ id }), async ({ id: applicationId }, { toast }): Promise<null> => {
   const draft = draftOf(await unsent(applicationId));
   if (draft) {
-    await cancelApplicationJobs(applicationId);
+    // Deleted with what works on it (dismissCandidate stops those jobs first).
     await dismissCandidate(draft);
     toast("Dismissed. The agent won't bring it back.");
   } else {
@@ -122,6 +122,6 @@ export const saveRelevantRoles = action(z.object({ profileId: id, roleIds: z.arr
   if (!(await prisma.profile.count({ where: { id: profileId } }))) throw new ActionError("That profile no longer exists.");
   await saveProfileSettings(profileId, { relevantRoles: [...new Set(roleIds)] });
   refresh();
-  toast("Saved. New scores count your years from these.");
+  toast(roleIds.length > 0 ? "Saved. New scores count your years from these." : "Saved. New scores count none of these jobs as years of experience.");
   return null;
 });

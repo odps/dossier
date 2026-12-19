@@ -1,4 +1,5 @@
 import type { Breakdown } from "@/lib/scoring/factors";
+import { oddsOf } from "@/lib/scoring/options";
 
 // Coverage for postings (E32-2, U1, decided 16 and 17 November 2026): how
 // many of a posting's requirements the profile covers, from its score's
@@ -35,8 +36,8 @@ export function byBestFit<T extends { coverage: Coverage; at: number; odds?: num
   return (b.odds ?? 0) - (a.odds ?? 0) || share(b.coverage) - share(a.coverage) || a.coverage.mustMissing - b.coverage.mustMissing || b.at - a.at;
 }
 
-/** The better of two coverages, as Best fit orders them. */
-export const betterCoverage = (a: Coverage, b: Coverage): Coverage => (byBestFit({ coverage: a, at: 0 }, { coverage: b, at: 0 }) <= 0 ? a : b);
+/** (Xperia fork) A score as Best fit ranks it, its odds first: for choosing between profiles' scores of one posting. */
+export const rankOf = (fit: { breakdown?: Breakdown | null } | null | undefined) => ({ coverage: coverageOf(fit), at: 0, odds: oddsOf(fit?.breakdown)?.score ?? null });
 
 /** A cut-off: the agent's minimum and the Positions filter. */
 export const COVERS = ["any", "half", "two-thirds", "all"] as const;

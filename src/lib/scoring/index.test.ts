@@ -97,7 +97,7 @@ describe("loadPostingScorer (E25)", () => {
     // The missing must-have costs its 35 points; the cap of 69 doesn't come into it.
     expect(data.score).toBe(65);
     expect(data.breakdown?.cap).toBeNull();
-    expect(data.redFlags).toEqual(["Missing: You know Figma."]);
+    expect(data.redFlags).toEqual(["Not in your profile: You know Figma."]);
     expect(provider.calls[0].messages[0].content).toContain("0: You know Figma.");
     expect(scoreWithJev).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe("the second look at a posting worth it (Xperia fork)", () => {
       context: { seniority: "fits", location: "fits", thin: false, relevantMonths: null, relevantGuessed: false },
       warnings: [],
     });
-    expect(data.redFlags).toContain("Missing: You know design tokens.");
+    expect(data.redFlags).toContain("Not in your profile: You know design tokens.");
     // All of it is kept as a stored score is read.
     expect(breakdownOf(JSON.parse(JSON.stringify(data.breakdown)))).toEqual(data.breakdown);
   });

@@ -85,7 +85,7 @@ describe("the breakdown as lines", () => {
     expect(factorText(breakdown.factors[0])).toBe("Requirements 18/35: You show 1 of 2 must-haves.");
     expect(fitLines(breakdown)).toEqual({
       reasons: breakdown.factors.map(factorText),
-      redFlags: ["Capped at 69: “Kubernetes” is a must-have you don't show.", "Missing: Kubernetes"],
+      redFlags: ["Capped at 69: “Kubernetes” is a must-have you don't show.", "Not in your profile: Kubernetes"],
     });
   });
 });
@@ -117,6 +117,9 @@ describe("partly shown requirements (Xperia)", () => {
   it("names them as partly shown among the red flags", () => {
     const { breakdown } = addUp(answers({ requirements: [partly("5+ years"), partly("Kubernetes"), must("Figma")] }));
     expect(fitLines(breakdown).redFlags).toEqual(["Capped at 69: “5+ years” and “Kubernetes” are must-haves you only partly show.", "Partly: 5+ years", "Partly: Kubernetes"]);
+    // (Xperia fork) One that's short of years says so, not that it's unknown.
+    const years: RequirementAnswer = { text: "5+ years", mustHave: true, covered: false, evidence: "17 months of relevant work (asks for 5 years)" };
+    expect(fitLines(addUp(answers({ requirements: [years, must("Figma")] })).breakdown).redFlags.at(-1)).toBe("Too few years: 5+ years");
   });
 });
 

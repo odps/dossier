@@ -27,6 +27,18 @@ vi.mock("@/lib/profile-data", async () => {
   return { loadProfile: async () => demoProfile() };
 });
 vi.mock("@/lib/notifications/notify", () => ({ emit: vi.fn(async () => 0) }));
+// (Xperia fork) What stops the jobs working on a draft, such as its preparation, before it's deleted.
+const runner = vi.hoisted(() => ({ cancelled: [] as string[] }));
+vi.mock("@/lib/jobs/runner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/jobs/runner")>();
+  return {
+    ...actual,
+    cancelApplicationJobs: async (applicationId: string) => {
+      runner.cancelled.push(applicationId);
+      await actual.cancelApplicationJobs(applicationId);
+    },
+  };
+});
 // The AI model scores, as Settings → Scoring has it by default (E25-7).
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => true }));
@@ -95,6 +107,7 @@ beforeEach(async () => {
   await resetDatabase(prisma());
   await seedBuiltIns(prisma());
   Object.assign(source, { text: null, failWriting: 0 });
+  runner.cancelled = [];
   // Trimming renders PDFs: not what these tests are about.
 });
 afterAll(() => prisma().$disconnect());
@@ -289,6 +302,8 @@ describe("dismissing (E16-5)", () => {
     });
     expect(await prisma().posting.findFirstOrThrow()).toMatchObject({ externalId: "ledgerly-1", dismissedAt: expect.any(Date) });
     expect(applicationId).toBeTruthy();
+    // (Xperia fork) Whatever worked on it, its preparation for Ready to validate included, was stopped first.
+    expect(runner.cancelled).toEqual([applicationId]);
   });
 
   it("cancels a draft in progress, which then isn't made", async () => {

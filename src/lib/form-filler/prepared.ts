@@ -65,15 +65,17 @@ function valueOn(field: ScannedField, answer: PreparedAnswer): { value: string; 
  * to look at. Consent, sensitive and diversity questions, files and fields
  * the page already filled are never touched. `unmatched` counts the required
  * answers that found no field, or a changed one: then nothing fills by itself.
+ * `notes`, by field, are what to check in an AI draft, as the queue showed them.
  */
 export function mergePrepared(
   fields: readonly ScannedField[],
   plan: readonly PlannedField[],
   prepared: readonly PreparedAnswer[],
-): { plan: PlannedField[]; edits: Record<string, RowEdit>; unmatched: number } {
+): { plan: PlannedField[]; edits: Record<string, RowEdit>; unmatched: number; notes: Record<string, string> } {
   const refs = fields.map(answerRef);
   const merged = [...plan];
   const edits: Record<string, RowEdit> = {};
+  const notes: Record<string, string> = {};
   const taken = new Set<number>();
   let unmatched = 0;
 
@@ -123,6 +125,8 @@ export function mergePrepared(
       continue;
     }
     edits[row.id] = { ...on, by: answer.by === "ai" ? "ai" : "user" };
+    // A draft the profile doesn't back ("check it's true before sending") keeps saying so on the form too.
+    if (answer.by === "ai" && answer.missing) notes[row.id] = answer.missing;
   }
-  return { plan: merged, edits, unmatched };
+  return { plan: merged, edits, unmatched, notes };
 }

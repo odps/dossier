@@ -11,8 +11,9 @@ import { seedBuiltIns } from "../../../prisma/seed/built-ins";
 import { startPreparingAfter } from "./job";
 
 // (Xperia fork) Where a written application goes on to be prepared: after
-// New application writes it, and after the agent drafts one. Whether it
-// starts is startPreparing's to say (job.db.test.ts).
+// New application writes it, after the agent drafts one, and after Claude
+// chat has one written or saves its own. Whether it starts is
+// startPreparing's to say (job.db.test.ts).
 
 vi.mock("@/lib/prisma", async () => {
   const { createTestClient } = await import("@/test/db");
@@ -92,5 +93,29 @@ describe("after the agent drafts one", () => {
     const two = await candidate("x2");
     await agentDraftJob.run({ candidateId: two.id, auto: true }, context());
     expect(emit).toHaveBeenCalledWith("draft.ready", expect.objectContaining({ company: "Acme" }));
+  });
+});
+
+describe("after Claude chat has one written, or saves its own", () => {
+  it("goes on to be prepared, as New application's does", async () => {
+    const { connectorDraftJob } = await import("@/lib/connector/draft");
+    // The job that writes it claims the application, so it's a real one.
+    const job = await prisma().job.create({ data: { type: connectorDraftJob.type, input: {} } });
+    const { applicationId } = await connectorDraftJob.run({ posting: "Acme is hiring a Data Engineer.", postingUrl: "", note: "", postingId: null, profileId: null }, { ...context(), id: job.id });
+    expect(startPreparingAfter).toHaveBeenCalledWith(applicationId);
+
+    vi.mocked(startPreparingAfter).mockClear();
+    const { saveWrittenApplication } = await import("@/lib/connector/write");
+    const saved = await saveWrittenApplication({
+      posting: "Acme is hiring a Data Engineer.",
+      postingUrl: "",
+      postingId: null,
+      details: { company: "Acme", role: "Data Engineer", location: "", mode: "", salary: "", deadline: null, language: "English" },
+      resume: { summary: "Data engineer.", roles: [], projects: [], skills: [], education: [] },
+      letter: { recipient: "", greeting: "", paragraphs: [{ label: "", text: "Hello." }], sign_off: "" },
+      match: [],
+      note: "",
+    });
+    expect(startPreparingAfter).toHaveBeenCalledWith(saved.applicationId);
   });
 });

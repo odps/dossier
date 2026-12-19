@@ -32,8 +32,8 @@ const FILL_WAIT_MS = 60_000;
 
 type Outcome = { filled: number; /** Filled, with something to check in it. */ check: { label: string; why: string }[]; failed: { label: string; why: string }[] };
 
-type Planned = { plan: PlannedField[]; edits: Record<string, RowEdit>; unmatched: number };
-const NOTHING: Planned = { plan: [], edits: {}, unmatched: 0 };
+type Planned = { plan: PlannedField[]; edits: Record<string, RowEdit>; unmatched: number; notes: Record<string, string> };
+const NOTHING: Planned = { plan: [], edits: {}, unmatched: 0, notes: {} };
 
 /** What goes in each field: Dossier's plan, with the answers prepared for this application on it. */
 const planned = (form: FormMessage, context: FillContext): Planned => mergePrepared(form.fields, planFill(form.fields, context.answers, form.page.lang), context.prepared);
@@ -74,6 +74,10 @@ export function FillScreen({ from }: { from: string | null }) {
   const [filling, setFilling] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [draftJob, setDraftJob] = useState<string | null>(null);
+  /** Whether the running draft keeps the form with the application: then what it prepared comes from there, encrypted. */
+  const draftKept = useRef(false);
+  /** The application the user chose in this window, rather than the page's address or title. */
+  const chosenHere = useRef<string | null>(null);
   /** Whether this fill started by itself. */
   const [auto, setAuto] = useState(false);
   const [kept, setKept] = useState(false);
@@ -99,6 +103,8 @@ export function FillScreen({ from }: { from: string | null }) {
 
   /** The documents the last Fill attached, for the note. */
   const sentFiles = useRef<("resume" | "letter")[]>([]);
+  /** (Xperia fork) The file fields it couldn't attach to, so the outcome says so after the toast is gone. */
+  const missedFiles = useRef<{ id: string; why: string }[]>([]);
 
   /** Drafts what's left with AI; `first` is the window's own try, with nothing to say when it can't. */
   const draft = async (form: FormMessage, context: FillContext, rows: readonly PlannedField[], first = false) => {
@@ -114,12 +120,14 @@ export function FillScreen({ from }: { from: string | null }) {
       profileId: context.applicationId ? null : context.profileId,
       lang: form.page.lang,
       questions: asked,
-      // Its fields and answers stay with the application, for the next time.
-      ...(context.linked && context.applicationId ? { form } : {}),
+      // Its fields and answers stay with the application, for the next time: from its own form's site, or once the user chose it here.
+      ...(context.linked && context.applicationId ? { form, origin: from, chosen: chosenHere.current === context.applicationId } : {}),
       auto: first,
     });
-    if (result.ok) setDraftJob(result.data.jobId);
-    else if (!first) toast(result.error);
+    if (result.ok) {
+      draftKept.current = result.data.kept;
+      setDraftJob(result.data.jobId);
+    } else if (!first) toast(result.error);
   };
 
   const fill = async (form: FormMessage, context: FillContext, plan: readonly PlannedField[], edits: Readonly<Record<string, RowEdit>>) => {
@@ -131,6 +139,7 @@ export function FillScreen({ from }: { from: string | null }) {
     const { values, files: wanted, unanswered } = buildFill(form.fields, plan, edits, attach);
     const files: FillFile[] = [];
     sentFiles.current = [];
+    missedFiles.current = [];
     for (const { id, doc } of wanted) {
       const what = doc === "resume" ? "tailored resume" : "cover letter";
       try {
@@ -139,7 +148,9 @@ export function FillScreen({ from }: { from: string | null }) {
         files.push({ id, name: fileNameFrom(response.headers.get("content-disposition"), `${doc}.pdf`), type: "application/pdf", data: await response.arrayBuffer(), review: false });
         sentFiles.current.push(doc);
       } catch {
-        toast(`The ${what}'s PDF couldn't be made: attach it yourself.`);
+        const why = `The ${what}'s PDF couldn't be made: attach it yourself.`;
+        missedFiles.current.push({ id, why });
+        toast(why);
       }
     }
     page.postMessage({ p: PROTOCOL, v: PROTOCOL_VERSION, type: "fill", values, files, unanswered } satisfies DossierMessage, from);
@@ -178,8 +189,9 @@ export function FillScreen({ from }: { from: string | null }) {
       },
       filled: (message) => {
         setFilling(false);
-        const failed = message.results.filter((result) => !result.ok).map((result) => ({ label: labelOf(form, result.id), why: result.why ?? "It didn't take the value." }));
-        const filled = message.results.length - failed.length;
+        const refused = message.results.filter((result) => !result.ok).map((result) => ({ label: labelOf(form, result.id), why: result.why ?? "It didn't take the value." }));
+        const filled = message.results.length - refused.length;
+        const failed = [...refused, ...missedFiles.current.map(({ id, why }) => ({ label: labelOf(form, id), why }))];
         const check = message.results.filter((result) => result.ok && result.why).map((result) => ({ label: labelOf(form, result.id), why: result.why! }));
         setOutcome({ filled, check, failed });
         if (context?.applicationId) {
@@ -238,9 +250,16 @@ export function FillScreen({ from }: { from: string | null }) {
     }
     if (job.status === "DONE" && job.result) {
       const drafts = job.result.answers;
+      // Kept with the application: what the user remembered is there, encrypted, and not in the job's result.
+      if (draftKept.current && form && context?.applicationId) {
+        void loadFill({ key: form.key, origin: from, page: { url: form.page.url, title: form.page.title }, applicationId: context.applicationId, profileId: context.profileId }).then((result) => {
+          if (result.ok) setContext(result.data);
+        });
+      }
       // What the user wrote while it was drafting stays.
       setEdits((current) => ({ ...Object.fromEntries(drafts.filter((draft) => draft.text).map((draft) => [draft.id, { value: draft.text, by: "ai" as const }])), ...current }));
-      setMissing((current) => ({ ...current, ...Object.fromEntries(drafts.filter((draft) => !draft.text).map((draft) => [draft.id, draft.missing || "Your profile doesn't say enough to answer this."])) }));
+      // And what each says: what's missing for one it couldn't answer, what to check in one it drafted.
+      setMissing((current) => ({ ...current, ...Object.fromEntries(drafts.filter((draft) => !draft.text || draft.missing).map((draft) => [draft.id, draft.missing || "Your profile doesn't say enough to answer this."])) }));
       const empty = drafts.filter((draft) => !draft.text).length;
       toast(empty > 0 ? `Drafted ${drafts.length - empty}. ${empty} need${empty === 1 ? "s" : ""} something your profile doesn't say.` : "Drafted. Read each answer before you fill.");
       setDraftJob(null);
@@ -258,6 +277,7 @@ export function FillScreen({ from }: { from: string | null }) {
 
   const chooseApplication = (value: string) => {
     setAuto(false);
+    chosenHere.current = value || null;
     void load({ key: form?.key ?? null, origin: form ? from : null, page: form ? { url: form.page.url, title: form.page.title } : null, applicationId: value || null, profileId: context?.profileId ?? null }).then((loaded) => {
       // Chosen here, not validated in the queue: it never fills by itself, but its answers can be drafted.
       if (loaded && form) return onItsOwn(form, { ...loaded, autoFill: "ask" }, true);
@@ -376,14 +396,16 @@ export function FillScreen({ from }: { from: string | null }) {
             fields={form.fields}
             plan={plan}
             edits={allEdits}
-            missing={missing}
+            // What to check in a draft prepared in the queue, unless one drafted here says more.
+            missing={{ ...merged.notes, ...missing }}
             attach={attach}
             hasFile={{ resume: context.answers.files.resume, letter: context.answers.files.coverLetter }}
             onEdit={(id, edit) => setEdits((current) => ({ ...current, [id]: edit }))}
             onAttach={(doc, on) => setAttach((current) => ({ ...current, [doc]: on }))}
           />
 
-          <section className={cn("sticky bottom-0 flex flex-col gap-3 rounded-panel border border-line-card bg-card p-4 shadow-raised")}>
+          {/* (Xperia fork) On a phone it stays where it is: kept on screen, it took a quarter of it. */}
+          <section className={cn("sticky bottom-0 flex flex-col gap-3 rounded-panel border border-line-card bg-card p-4 shadow-raised max-sm:static")}>
             {application && (
               <div className="flex flex-col gap-2">
                 <Checkbox label="Note on the application that I filled this form (no values)" checked={note} onChange={(event) => setNote(event.target.checked)} />
@@ -398,7 +420,7 @@ export function FillScreen({ from }: { from: string | null }) {
               <div role="status" className="text-meta">
                 <p>
                   Filled {outcome.filled} field{outcome.filled === 1 ? "" : "s"}. Go back to the page: green fields are filled, amber ones need you. Check everything, then submit it yourself.
-                  {context.approved || auto ? " Then say in Ready to validate that you sent it." : ""}
+                  {context.inQueue || auto ? " Then say in Ready to validate that you sent it." : ""}
                 </p>
                 {outcome.check.length > 0 && <Failures items={outcome.check} />}
                 {outcome.failed.length > 0 && <Failures items={outcome.failed} />}

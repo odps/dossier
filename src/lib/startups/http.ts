@@ -66,11 +66,12 @@ export async function getJson(url: string, options: { signal?: AbortSignal } = {
  * A page of a startup's own site, with the posting fetcher's guards (public
  * addresses only, time and size limits). `url` in the answer is where it
  * ended up after redirects, as the real address even in the tests.
+ * (Xperia fork) `allow` is asked about it and every redirect, as fetchHtml does.
  */
-export async function getSitePage(url: string, { timeoutMs }: { timeoutMs?: number } = {}): Promise<FetchedPage> {
+export async function getSitePage(url: string, { timeoutMs, allow }: { timeoutMs?: number; allow?: (url: string) => Promise<string | null> } = {}): Promise<FetchedPage> {
   const base = env.DOSSIER_JOBS_TEST_BASE_URL;
-  if (!base) return fetchHtml(url, { timeoutMs, userAgent: STARTUPS_USER_AGENT });
-  const page = await fetchHtml(testAddress(url, base), { timeoutMs, userAgent: STARTUPS_USER_AGENT, lookup: dnsLookup });
+  if (!base) return fetchHtml(url, { timeoutMs, userAgent: STARTUPS_USER_AGENT, allow });
+  const page = await fetchHtml(testAddress(url, base), { timeoutMs, userAgent: STARTUPS_USER_AGENT, lookup: dnsLookup, allow });
   if (!page.ok) return page;
   const prefix = `${base.replace(/\/+$/, "")}/startups/`;
   return { ...page, url: page.url.startsWith(prefix) ? `https://${page.url.slice(prefix.length)}` : page.url };

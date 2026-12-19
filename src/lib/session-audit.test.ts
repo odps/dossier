@@ -30,6 +30,10 @@ const OPEN_ROUTES = new Set([
   // has a session. Both answer 404 on a server the desktop app didn't start.
   "src/app/api/desktop/browser-link/route.ts",
   "src/app/api/desktop/browser-sign-in/route.ts",
+  // (Xperia fork) The homeserver's gateway collects the notifications for its
+  // Telegram bot, server to server, with no session: it checks the gateway's
+  // key and account instead (gatewayUser with requireKey).
+  "src/app/api/avisos/route.ts",
 ]);
 
 const sources = globSync("src/**/*.{ts,tsx}").filter((file) => !/\.test\.tsx?$/.test(file) && !file.startsWith("src/generated/"));
@@ -86,6 +90,10 @@ describe("session checks (E11-5)", () => {
     for (const file of [...OPEN_ROUTES].filter((entry) => /\/api\/(mcp|oauth)\//.test(entry))) {
       expect(read(file), file).toContain("if (!(await connectorSince())) return new Response(null, { status: 404 });");
     }
+  });
+
+  it("(Xperia fork) checks the gateway's key in the notifications route itself", () => {
+    expect(read("src/app/api/avisos/route.ts")).toContain("if (!gatewayUser(request.headers, { requireKey: true })) {");
   });
 
   it("defines every route handler with route()", () => {

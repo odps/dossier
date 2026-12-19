@@ -3,7 +3,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { breakdownOf, type PostingFit } from "@/lib/fit";
 import type { FoundPosting } from "@/lib/job-search/search";
-import { byBestFit, coverageOf } from "@/lib/posting-coverage";
+import { byBestFit, rankOf } from "@/lib/posting-coverage";
 import { prisma } from "@/lib/prisma";
 
 // Scores kept per posting and profile (#208, E25-5): from Score in Positions, or the job agent.
@@ -18,7 +18,8 @@ export async function saveScore(posting: Pick<FoundPosting, "source" | "external
 
 /**
  * The profile a posting fits best (E32-2): the best coverage of its scores,
- * the first profile on a tie; null when it wasn't scored.
+ * (Xperia fork) the best odds before that, the first profile on a tie; null
+ * when it wasn't scored.
  */
 export async function bestProfileFor(posting: Pick<FoundPosting, "source" | "externalId">): Promise<string | null> {
   const rows = await prisma.postingScore.findMany({
@@ -26,5 +27,5 @@ export async function bestProfileFor(posting: Pick<FoundPosting, "source" | "ext
     orderBy: [{ profile: { sort: "asc" } }, { profileId: "asc" }],
     select: { profileId: true, breakdown: true },
   });
-  return rows.map((row) => ({ id: row.profileId, coverage: coverageOf({ breakdown: breakdownOf(row.breakdown) }), at: 0 })).sort(byBestFit)[0]?.id ?? null;
+  return rows.map((row) => ({ id: row.profileId, ...rankOf({ breakdown: breakdownOf(row.breakdown) }) })).sort(byBestFit)[0]?.id ?? null;
 }

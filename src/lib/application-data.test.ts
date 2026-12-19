@@ -89,6 +89,10 @@ describe("JSON column schemas", () => {
     expect(coverageBand(of(1, 2))).toBe("Partial fit");
     expect(coverageBand(of(1, 4))).toBe("Long shot");
     expect(coverageBand({ items: [] })).toBe("Not checked yet");
+    // (Xperia fork) The posting's real chances decide the words when it has them.
+    expect(coverageBand(of(5, 2), 3)).toBe("Long shot");
+    expect(coverageBand(of(1, 4), 8)).toBe("Strong fit");
+    expect(coverageBand(of(5, 2), null)).toBe("Strong fit");
   });
 
   it("records chat edits with the text they replaced", () => {

@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
+
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Prisma } from "@/generated/prisma/client";
+import { normalizeExact } from "@/lib/form-filler/match";
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { ask, countOpenQuestions, formQuestionKey, openQuestions, rememberAnswer, rememberedAnswer } from "./store";
+import { ask, countOpenQuestions, formQuestionKey, openQuestions, questionKeyOf, rememberAnswer, rememberedAnswer } from "./store";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "s".repeat(32) } }));
 const shared = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
@@ -75,6 +78,8 @@ describe("asking", () => {
     // As after DOSSIER_SECRET changed.
     await db.question.updateMany({ data: { contentEnc: "v1.AAAA.BBBB" } });
     expect(await openQuestions()).toEqual([]);
+    // Nor counted, so a counter never points at nothing.
+    expect(await countOpenQuestions()).toBe(0);
     await ask({ key: "skill:docker", kind: "skill", text: "¿Docker?" });
     expect((await openQuestions()).map((question) => question.text)).toEqual(["¿Docker?"]);
   });
@@ -133,5 +138,12 @@ describe("a form question's key", () => {
     const keys = ["C", "C++", "C#"].map((skill) => formQuestionKey(`Years of experience with ${skill}?`, []));
     expect(new Set(keys).size).toBe(3);
     expect(formQuestionKey("Notice period", ["< 1 month", "> 1 month"])).not.toBe(formQuestionKey("Notice period", ["> 1 month", "< 1 month"]));
+  });
+
+  it("(Xperia fork) isn't a plain hash of the words, which would confirm a guess of them", () => {
+    const key = formQuestionKey("Notice period", [], "Ledgerly");
+    const parts = [normalizeExact("Notice period"), [], normalizeExact("Ledgerly")];
+    expect(key).not.toBe(`form:${createHash("sha256").update(JSON.stringify(parts)).digest("hex")}`);
+    expect(questionKeyOf(parts)).toBe(key.slice("form:".length));
   });
 });

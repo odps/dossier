@@ -28,11 +28,26 @@ describe("answering what the profile doesn't mention (Xperia fork)", () => {
     await user.click(screen.getByRole("radio", { name: "Own project" }));
     await user.type(screen.getByRole("textbox"), "A bot");
     expect(screen.getByText("Docker: personal. A bot")).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Add Docker to this profile's skills too" }));
+    // As in the queue: ticked for a job or a project of their own, not for a proof of concept.
+    expect(screen.getByRole("checkbox", { name: "Add Docker to the profile's skills too" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Only a proof of concept" }));
+    expect(screen.getByRole("checkbox", { name: "Add Docker to the profile's skills too" })).not.toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Own project" }));
+    expect(screen.getByRole("textbox", { name: /^Where, and what for\?/ })).toHaveValue("A bot");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(actions.answerGap).toHaveBeenCalledWith({ profileId: "p1", skill: "Docker", level: "personal", detail: "A bot", addSkill: true });
     expect(await screen.findByText("Answered")).toBeInTheDocument();
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  });
+
+  it("asks once about a skill several lines name, on the first of them", async () => {
+    const user = userEvent.setup();
+    render(<GapAnswers gaps={[{ text: "Hands-on Kubernetes", skill: "Kubernetes" }, { text: "Kubernetes operators in production", skill: "kubernetes" }]} profileId="p1" />);
+    expect(screen.getAllByRole("button", { name: "Answer about Kubernetes" })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Answer about Kubernetes" }));
+    await user.click(screen.getByRole("radio", { name: "In a job" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findAllByText("Answered")).toHaveLength(1);
   });
 
   it("never adds a skill the user says they don't have, and asks for no details", async () => {
