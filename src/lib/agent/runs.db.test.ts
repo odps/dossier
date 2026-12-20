@@ -124,6 +124,14 @@ describe("durable source-request budget", () => {
     await expect(reserveRun(now, false, slots(4, "FREEHIRE"))).rejects.toThrow("Invalid Agent source reservation");
   });
 
+  it("takes three searches on more than 20 portals (Xperia fork)", async () => {
+    const portals = Array.from({ length: 25 }, (_, index) => `PORTAL_${index}`);
+    const run = await reserveRun(now, false, [...portals, ...portals, ...portals]);
+    if (typeof run === "string") throw new Error(run);
+    expect(run.sourceRequests).toBe(75);
+    expect((await loadSettings()).agentRuns[0].sourceRequests).toBe(75);
+  });
+
   it("counts a slot from before against every portal", async () => {
     await saveSettings({ agentRuns: [{ at: now.toISOString(), sourceRequests: 2, manual: false, message: "Finished" }] });
     const runs = (await loadSettings()).agentRuns;

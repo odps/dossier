@@ -40,7 +40,7 @@ import { attributeAgentCandidates } from "./attribution";
 import { agentDedupeKey, candidateCoverage, candidateData, stringsOf, type FitSkip, type SkipReason } from "./candidates";
 import { agentDraftJob, draftJobKey, foundFromCandidate } from "./draft";
 import type { FitProfile } from "./fit-filter";
-import { AGENT_MAX_PAGES_PER_SEARCH } from "./limits";
+import { AGENT_MAX_PAGES_PER_SEARCH, AGENT_MAX_SLOTS_PER_RUN } from "./limits";
 import { reconcileInterruptedRuns, recordRunEnd, recordSourceRequest, releaseSlots, reserveRun } from "./runs";
 import { listAgentSearches } from "./searches";
 import { withAgentScanLock } from "./scan-lock";
@@ -166,6 +166,10 @@ async function setupProblemFor(searches: readonly SavedAgentSearch[], config: Jo
   if (planSlots(plan).length === 0) {
     const countries = [...new Set(plan.map((entry) => countryName(entry.search.query.country)))].join(", ");
     return `None of the portals switched on for the job agent lists jobs in ${countries}. Switch on one that does in Settings → Job search.`;
+  }
+  // (Xperia fork) Said here, so it shows in Settings, rather than as a run that fails every 15 minutes.
+  if (planSlots(plan).length > AGENT_MAX_SLOTS_PER_RUN) {
+    return `The job agent can send at most ${AGENT_MAX_SLOTS_PER_RUN} requests a run, and its searches and portals need ${planSlots(plan).length}. Switch off a search or some portals in Settings → Job search.`;
   }
   return null;
 }

@@ -7,5 +7,10 @@ export const AGENT_MAX_SOURCE_REQUESTS_PER_DAY = 3;
  * and more only while the 24-hour budget keeps one request free for Run now.
  */
 export const AGENT_MAX_PAGES_PER_SEARCH = 3;
-/** Slots one run can reserve: three searches on every portal it may ask. */
-export const AGENT_MAX_SLOTS_PER_RUN = 60;
+/**
+ * Slots one run can reserve: three searches on every portal it may ask.
+ * (Xperia fork) 60 assumed about 20 portals; with the company boards on there
+ * are more, and every run failed before starting. The real limit is per
+ * portal (above); this only bounds what the run ledger stores.
+ */
+export const AGENT_MAX_SLOTS_PER_RUN = 300;
