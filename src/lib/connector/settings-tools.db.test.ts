@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { decryptApiKey } from "@/lib/ai/api-key";
+import { encryptApiKey } from "@/lib/ai/api-key";
+import { saveChannel } from "@/lib/notifications/store";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 import { createTestClient, resetDatabase } from "@/test/db";
 
@@ -103,8 +104,7 @@ describe("dossier_account_*", () => {
 
 describe("dossier_settings_get", () => {
   it("reads every group, never a key", async () => {
-    await tool("dossier_settings_ai_update", { provider: "OPENAI", base_url: "https://ai.example/v1", model: "gpt-x" });
-    expect((await tool("dossier_settings_secret_set", { target: "ai_api_key", value: SECRET })).isError).toBe(false);
+    await saveSettings({ provider: "OPENAI", baseUrl: "https://ai.example/v1", model: "gpt-x", apiKeyEnc: encryptApiKey(SECRET) });
     const { isError, text, json } = await tool("dossier_settings_get");
     expect(isError).toBe(false);
     for (const group of ["general", "documents", "ai", "job_search", "agent", "scoring", "notifications", "google", "data", "usage", "connector"]) expect(json).toHaveProperty(group);
@@ -134,12 +134,11 @@ describe("dossier_settings_update", () => {
       work_time_zone: "Europe/Madrid",
       quiet_days: 10,
       auto_close_no_response: true,
-      scorer: "JEV",
       agent_hour: 6,
       agent_max_scores: 20,
     });
     expect(isError).toBe(false);
-    expect(json.saved).toEqual(expect.arrayContaining(["date_format", "ats_safe_layout", "document_language", "work_time_zone", "quiet_days", "scorer", "agent_hour", "agent_max_scores"]));
+    expect(json.saved).toEqual(expect.arrayContaining(["date_format", "ats_safe_layout", "document_language", "work_time_zone", "quiet_days", "agent_hour", "agent_max_scores"]));
     const settings = await loadSettings();
     expect(settings).toMatchObject({
       dateFormat: "NUMERIC",
@@ -149,7 +148,6 @@ describe("dossier_settings_update", () => {
       workTimeZone: "Europe/Madrid",
       quietDays: 10,
       autoCloseNoResponse: true,
-      scorer: "JEV",
       agentHour: 6,
       agentMaxScores: 20,
       paper: "A4",
@@ -158,19 +156,17 @@ describe("dossier_settings_update", () => {
     expect((await loadSettings()).docLanguage).toBeNull();
   });
 
-  it("changes and reads the studies' settings: chances, older postings, preparing, filling and the budget in euros", async () => {
+  it("changes the studies' settings (chances, older postings, preparing, filling) and reads them, with the budget in euros", async () => {
     const { isError, json } = await tool("dossier_settings_update", {
       agent_min_odds: 6,
       agent_backlog_day: "0",
       prepare_applications: "auto",
       form_auto_fill: "ask",
-      ai_monthly_budget: 20,
-      ai_price_input: 2.2,
-      ai_price_output: 13,
     });
+    await saveSettings({ aiMonthlyBudget: 20, aiPriceInput: 2.2, aiPriceOutput: 13 });
     expect(isError).toBe(false);
-    expect(json.saved).toEqual(expect.arrayContaining(["agent_min_odds", "agent_backlog_day", "prepare_applications", "form_auto_fill", "ai_monthly_budget", "ai_price_input", "ai_price_output"]));
-    expect(await loadSettings()).toMatchObject({ agentMinOdds: 6, agentBacklogDay: "0", prepareApplications: "auto", formAutoFill: "ask", aiMonthlyBudget: 20, aiPriceInput: 2.2, aiPriceOutput: 13 });
+    expect(json.saved).toEqual(expect.arrayContaining(["agent_min_odds", "agent_backlog_day", "prepare_applications", "form_auto_fill"]));
+    expect(await loadSettings()).toMatchObject({ agentMinOdds: 6, agentBacklogDay: "0", prepareApplications: "auto", formAutoFill: "ask" });
     const read = (await tool("dossier_settings_get", { group: "all" })).json;
     expect(read.agent).toMatchObject({ min_odds: 6, backlog_day: "0", prepare_applications: "auto", form_auto_fill: "ask" });
     expect(read.ai).toMatchObject({ ai_monthly_budget: 20, ai_price_input: 2.2, ai_price_output: 13 });
@@ -194,32 +190,51 @@ describe("dossier_settings_update", () => {
 });
 
 describe("dossier_settings_ai_update and dossier_settings_secret_set", () => {
-  it("keeps the key write-only, and drops it when the server moves to another host", async () => {
-    await tool("dossier_settings_ai_update", { provider: "OPENAI", base_url: "https://ai.example/v1", model: "a" });
-    const set = await tool("dossier_settings_secret_set", { target: "ai_api_key", value: SECRET });
-    expect(set.json).toEqual({ target: "ai_api_key", provider: "OPENAI", api_key: "set" });
-    expect(set.text).not.toContain(SECRET);
-    expect(decryptApiKey((await loadSettings()).apiKeyEnc!)).toBe(SECRET);
-    // Another model on the same server keeps it; another host doesn't.
-    expect((await tool("dossier_settings_ai_update", { model: "b" })).json).toMatchObject({ model: "b", api_key: "set" });
-    expect((await tool("dossier_settings_ai_update", { base_url: "https://elsewhere.example/v1" })).json).toMatchObject({ api_key: "none", api_key_removed: true });
+  it("changes the model and the time limit, on the server and with the key there are", async () => {
+    await saveSettings({ provider: "OPENAI", baseUrl: "https://ai.example/v1", model: "a", apiKeyEnc: encryptApiKey(SECRET) });
+    const { apiKeyEnc } = await loadSettings();
+    const changed = await tool("dossier_settings_ai_update", { model: "b" });
+    expect(changed.json).toEqual({ provider: "OPENAI", base_url: "https://ai.example/v1", model: "b", api_key: "set" });
     expect((await tool("dossier_settings_ai_update", { timeout_seconds: 2 })).isError).toBe(true);
     expect((await tool("dossier_settings_ai_update", { timeout_seconds: 90 })).json).toMatchObject({ timeout_seconds: 90 });
+    expect((await tool("dossier_settings_ai_update", {})).isError).toBe(true);
+    expect(await loadSettings()).toMatchObject({ provider: "OPENAI", baseUrl: "https://ai.example/v1", model: "b", apiKeyEnc });
   });
 
-  it("sets and clears a portal's and a scoring model's key, saying only whether there is one", async () => {
+  it("sets and clears a portal's key, saying only whether there is one", async () => {
     const portal = await tool("dossier_settings_secret_set", { target: "portal_key", portal: "ADZUNA", field: "key", value: SECRET });
     expect(portal.json).toEqual({ target: "portal_key", portal: "ADZUNA", field: "key", key: "set" });
-    const scoring = await tool("dossier_settings_secret_set", { target: "scoring_key", scorer: "JEV", value: SECRET });
-    expect(scoring.json).toEqual({ target: "scoring_key", scorer: "JEV", key: "set" });
-    const read = await tool("dossier_settings_get");
-    expect(read.text).not.toContain(SECRET);
-    expect(read.json.scoring.scorers.JEV).toMatchObject({ key: "set" });
-    expect((await tool("dossier_settings_secret_set", { target: "scoring_key", scorer: "JEV", clear: true })).json.key).toBe("none");
-    // A field that isn't a key, a model that needs none, and nothing to set.
+    expect((await tool("dossier_settings_get")).text).not.toContain(SECRET);
+    expect((await tool("dossier_settings_secret_set", { target: "portal_key", portal: "ADZUNA", field: "key", clear: true })).json.key).toBe("none");
+    // A field that isn't a key, and nothing to set.
     expect((await tool("dossier_settings_secret_set", { target: "portal_key", portal: "ADZUNA", field: "appId", value: "x" })).isError).toBe(true);
-    expect((await tool("dossier_settings_secret_set", { target: "scoring_key", scorer: "AI", value: "x" })).isError).toBe(true);
-    expect((await tool("dossier_settings_secret_set", { target: "ai_api_key" })).isError).toBe(true);
+    expect((await tool("dossier_settings_secret_set", { target: "portal_key", portal: "ADZUNA", field: "key" })).isError).toBe(true);
+  });
+});
+
+describe("where data and money go", () => {
+  it("is read here, but refused by name and left as it was: only the user changes it, in Settings", async () => {
+    await saveSettings({ provider: "OPENAI", baseUrl: "https://ai.example/v1", model: "m", apiKeyEnc: encryptApiKey(SECRET), aiMonthlyBudget: 20, aiPriceInput: 2.2, aiPriceOutput: 13 });
+    const phone = await saveChannel({ type: "NTFY", name: "Phone", config: { server: "https://ntfy.example", topic: "mine" }, secret: { action: "set", value: SECRET } });
+    const before = { settings: await prisma().setting.findMany({ orderBy: { key: "asc" } }), channels: await prisma().notificationChannel.findMany() };
+
+    const refused: [string, Record<string, unknown>][] = [
+      ["dossier_settings_ai_update", { base_url: "https://elsewhere.example/v1" }],
+      ["dossier_settings_ai_update", { provider: "ANTHROPIC", model: "x" }],
+      ["dossier_settings_secret_set", { target: "ai_api_key", value: "another" }],
+      ["dossier_settings_secret_set", { target: "scoring_key", scorer: "OPENROUTER", value: "another" }],
+      ...[{ ai_monthly_budget: 1000 }, { ai_price_input: 0 }, { ai_price_output: 0 }, { scorer: "OPENROUTER" }, { openrouter_scoring_model: "x/y" }].map(
+        // Next to something that may be changed, nothing is.
+        (change): [string, Record<string, unknown>] => ["dossier_settings_update", { paper: "LETTER", ...change }],
+      ),
+      ["dossier_notification_channel_save", { type: "WEBHOOK", name: "Hook", config: { url: "https://elsewhere.example/hook" } }],
+      ["dossier_notification_channel_save", { id: phone.id, config: { server: "https://elsewhere.example" } }],
+      ["dossier_notification_channel_save", { id: phone.id, secret: "another" }],
+    ];
+    for (const [name, args] of refused) expect((await tool(name, args)).isError, `${name} ${Object.keys(args).join(", ")}`).toBe(true);
+
+    expect({ settings: await prisma().setting.findMany({ orderBy: { key: "asc" } }), channels: await prisma().notificationChannel.findMany() }).toEqual(before);
+    expect((await tool("dossier_settings_get")).json).toMatchObject({ ai: { base_url: "https://ai.example/v1", ai_monthly_budget: 20 }, notifications: { channels: [{ config: { server: "https://ntfy.example" } }] } });
   });
 });
 
@@ -258,19 +273,16 @@ describe("dossier_agent_search_*", () => {
 });
 
 describe("dossier_notification_*", () => {
-  it("adds a channel with a write-only secret, changes its events and deletes it when confirmed", async () => {
-    const saved = await tool("dossier_notification_channel_save", { type: "NTFY", name: "Phone", config: { server: "https://ntfy.sh", topic: "dossier-test" }, secret: SECRET });
-    expect(saved.isError).toBe(false);
-    expect(saved.json.channel).toMatchObject({ type: "NTFY", name: "Phone", has_secret: true });
-    expect(saved.text).not.toContain(SECRET);
-    const id = saved.json.channel.id;
+  it("changes a channel's name and events, never its secret, and deletes it when confirmed", async () => {
+    const { id } = await saveChannel({ type: "NTFY", name: "Phone", config: { server: "https://ntfy.sh", topic: "dossier-test" }, secret: { action: "set", value: SECRET } });
     const changed = await tool("dossier_notification_channel_save", { id, events: { "agent.run.finished": false }, only_new: true, name: "Mobile" });
-    expect(changed.json.channel).toMatchObject({ name: "Mobile", only_new: true, has_secret: true, events: { "agent.run.finished": false } });
+    expect(changed.json.channel).toMatchObject({ name: "Mobile", only_new: true, has_secret: true, events: { "agent.run.finished": false }, config: { server: "https://ntfy.sh", topic: "dossier-test" } });
     const listed = await tool("dossier_notifications_list");
     expect(listed.json.channels).toHaveLength(1);
     expect(listed.text).not.toContain(SECRET);
-    expect((await tool("dossier_notification_channel_save", { id, events: { "no.such.event": true } })).isError).toBe(true);
-    expect((await tool("dossier_notification_channel_save", { type: "WEBHOOK", name: "Hook", config: { url: "not a url" } })).isError).toBe(true);
+    expect((await tool("dossier_notification_channel_save", { id, name: "Other", events: { "no.such.event": true } })).isError).toBe(true);
+    expect((await prisma().notificationChannel.findUniqueOrThrow({ where: { id } })).name).toBe("Mobile");
+    expect((await tool("dossier_notification_channel_save", { id: "missing", name: "X" })).isError).toBe(true);
     expect((await tool("dossier_notification_channel_delete", { id })).isError).toBe(true);
     expect((await tool("dossier_notification_channel_delete", { id, confirm: true })).isError).toBe(false);
     expect(await prisma().notificationChannel.count()).toBe(0);
@@ -294,7 +306,7 @@ describe("dossier_settings_test and dossier_backup_run", () => {
 describe("tool calls are logged without their data", () => {
   it("logs the tool's name and outcome, never what it was given", async () => {
     const log = vi.spyOn(console, "info").mockImplementation(() => {});
-    await tool("dossier_settings_secret_set", { target: "scoring_key", scorer: "JEV", value: SECRET });
+    await tool("dossier_settings_secret_set", { target: "portal_key", portal: "ADZUNA", field: "key", value: SECRET });
     await tool("dossier_settings_update", { file_name_pattern: "Very personal pattern" });
     const lines = log.mock.calls.map((call) => call.join(" "));
     log.mockRestore();

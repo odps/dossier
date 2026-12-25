@@ -3,7 +3,7 @@ import "server-only";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { AiProvider, Creativity, DateFormat, PaperSize, Tone } from "@/generated/prisma/enums";
+import { Creativity, DateFormat, PaperSize, Tone } from "@/generated/prisma/enums";
 import { rememberAutoClose, rememberQuietDays } from "@/app/(app)/actions";
 import { deleteRecurringSearch, moveRecurringSearch, saveAgentSettings, saveRecurringSearch } from "@/app/(app)/agent/actions";
 import {
@@ -11,12 +11,8 @@ import {
   listAiModels,
   saveAiProvider,
   saveAiTimeout,
-  saveApiKey,
-  saveOpenRouterScoringModel,
   savePortalField,
   savePortalKey,
-  saveScorer,
-  saveScoringKey,
   setPortalOn,
   testAiConnection,
   testPortal,
@@ -43,7 +39,6 @@ import { saveGoogleSettings } from "@/lib/google/actions";
 import { countryCodeFor } from "@/lib/job-search/countries";
 import { jobSearchView, loadJobSearchConfig } from "@/lib/job-search/config";
 import { EXPERIENCE_LEVELS, POSTED_WITHIN, RADII_KM, SEARCH_SORTS, type ExperienceLevel, type PostedWithin, type SearchQuery } from "@/lib/job-search/search";
-import { CHANNEL_TYPES, CHANNEL_INFO } from "@/lib/notifications/channels";
 import { EVENT_NAMES, EVENTS } from "@/lib/notifications/events";
 import { listChannels, listDeliveries } from "@/lib/notifications/store";
 import { COVERS } from "@/lib/posting-coverage";
@@ -67,6 +62,13 @@ import { chooseProfile, confirm, given, page, paging, tool, ToolError, via, type
 // secrets one-way: a key can be set or removed, never read. The Google
 // account is only shown, and nothing here sends a message but the
 // notification test the user asks for.
+//
+// What decides where data and money go isn't here at all: the AI provider's
+// server and key, which model scores (each is another company), where a
+// notification channel sends, and the AI budget with its prices. An agent
+// reads postings anyone can write, so a posting that talks it round could
+// otherwise send the profile elsewhere for good. The user changes those in
+// Settings; the tools read them, and refuse them by name (strictObject).
 
 const GROUPS = ["all", "general", "documents", "ai", "job_search", "agent", "scoring", "notifications", "google", "data", "usage", "connector"] as const;
 type Group = (typeof GROUPS)[number];
@@ -296,10 +298,10 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
     {
       title: "Change settings",
       description:
-        "Changes the settings given and leaves the rest: documents and locale, AI behaviour and its monthly budget, backups and data, the dashboard's reminders, the scoring model, the job agent's schedule and preparing applications. " +
+        "Changes the settings given and leaves the rest: documents and locale, AI behaviour, backups and data, the dashboard's reminders, the job agent's schedule and preparing applications. " +
         "Each is saved as Settings saves it; if one is refused, the ones before it stay saved and the answer says which. " +
-        "AI provider and model: dossier_settings_ai_update. Keys: dossier_settings_secret_set.",
-      inputSchema: z.object({
+        "AI model: dossier_settings_ai_update. The AI server, the monthly budget and its prices, and the scoring model can only be changed by the user, in Dossier's Settings.",
+      inputSchema: z.strictObject({
         date_format: z.enum(DateFormat).optional().describe("DAY_MONTH_YEAR (27 September 2026), MONTH_DAY_YEAR (September 27, 2026) or NUMERIC (27-09-2026)"),
         paper: z.enum(PaperSize).optional(),
         document_language: z.string().trim().min(1).max(60).nullable().optional().describe("The language documents are written in, e.g. 'Spanish' (added to the list if new); null for the posting's language"),
@@ -319,8 +321,6 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
         update_check: z.boolean().optional(),
         quiet_days: z.number().int().min(1).max(60).optional().describe("Days without news before Needs you suggests a follow-up"),
         auto_close_no_response: z.boolean().optional(),
-        scorer: z.enum(SCORERS).optional().describe(`What scores postings: ${SCORERS.map((scorer) => `${scorer} (${SCORER_INFO[scorer].name})`).join(", ")}`),
-        openrouter_scoring_model: z.string().max(200).optional().describe("The OpenRouter model that scores; '' for the default"),
         agent_enabled: z.boolean().optional().describe("The job agent's daily run"),
         agent_hour: z.number().int().min(0).max(23).optional().describe("The hour it runs, in the user's time zone"),
         agent_covers: z.enum(COVERS).optional().describe("How much of a posting's requirements the profile must cover to queue it"),
@@ -331,9 +331,6 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
         agent_backlog_day: z.enum(["off", "0", "1", "2", "3", "4", "5", "6"]).optional().describe("The day (0 Sunday … 6 Saturday) whose run also looks for older postings still open, or off"),
         prepare_applications: z.enum(["auto", "ask"]).optional().describe("auto: a written application is made ready to validate on its own (review, form answers); ask: only when the user asks"),
         form_auto_fill: z.enum(["approved", "ask"]).optional().describe("approved: a form opened from Ready to validate fills without another click (never submitted); ask: always a click"),
-        ai_monthly_budget: z.number().min(0).max(1000).optional().describe("Euros a month of AI use, all of it counted, past which Dossier does no AI work on its own; 0 for none"),
-        ai_price_input: z.number().min(0).max(1000).optional().describe("Euros per million input tokens, for the budget"),
-        ai_price_output: z.number().min(0).max(1000).optional().describe("Euros per million output tokens, for the budget"),
         study_language: z.string().trim().min(1).max(60).optional().describe("The language of what Dossier writes for the user: verdicts, doubts, hard questions"),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -359,9 +356,6 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
           archive_after_days: "archiveAfterDays",
           update_check: "updateCheck",
           form_auto_fill: "formAutoFill",
-          ai_monthly_budget: "aiMonthlyBudget",
-          ai_price_input: "aiPriceInput",
-          ai_price_output: "aiPriceOutput",
           study_language: "studyLanguage",
         } as const;
         const plainGiven = (Object.keys(plainKeys) as (keyof typeof plainKeys)[]).filter((key) => input[key] !== undefined);
@@ -378,10 +372,6 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
         if (input.work_time_zone !== undefined) steps.push({ fields: ["work_time_zone"], run: () => via(saveGoogleSettings({ workTimeZone: input.work_time_zone })) });
         if (input.quiet_days !== undefined) steps.push({ fields: ["quiet_days"], run: () => via(rememberQuietDays({ days: input.quiet_days! })) });
         if (input.auto_close_no_response !== undefined) steps.push({ fields: ["auto_close_no_response"], run: () => via(rememberAutoClose({ on: input.auto_close_no_response! })) });
-        if (input.scorer !== undefined) steps.push({ fields: ["scorer"], run: () => via(saveScorer({ scorer: input.scorer! })) });
-        if (input.openrouter_scoring_model !== undefined) {
-          steps.push({ fields: ["openrouter_scoring_model"], run: () => via(saveOpenRouterScoringModel({ model: input.openrouter_scoring_model! })) });
-        }
         const agent = given({
           enabled: input.agent_enabled,
           hour: input.agent_hour,
@@ -414,14 +404,12 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
   server.registerTool(
     "dossier_settings_ai_update",
     {
-      title: "Change the AI provider and model",
+      title: "Change the AI model",
       description:
-        "Changes Dossier's own AI model: provider, server address and model (fields not given stay), and how long one request may take. " +
-        "Another provider, or an address on another host, removes the saved API key, so it's never sent where it wasn't meant to go; set a new one with dossier_settings_secret_set. " +
+        "Changes which model Dossier's own AI uses, on the server it has already, and how long one request may take. " +
+        "The provider, the server's address and the API key can only be changed by the user, in Dossier's Settings → AI provider. " +
         "Writing style and effort are creativity and strict in dossier_settings_update.",
-      inputSchema: z.object({
-        provider: z.enum(AiProvider).optional().describe("LOCAL (Ollama or llama.cpp), OPENAI (any OpenAI-compatible server), ANTHROPIC, MISTRAL or LMSTUDIO"),
-        base_url: z.string().max(500).optional().describe("The server's address, for LOCAL, OPENAI and LMSTUDIO"),
+      inputSchema: z.strictObject({
         model: z.string().max(200).optional().describe("The model's name, as dossier_settings_test target ai_models lists them"),
         timeout_seconds: z.number().int().min(AI_TIMEOUT_LIMITS.min).max(AI_TIMEOUT_LIMITS.max).nullable().optional().describe("null for the default"),
       }),
@@ -430,13 +418,13 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
     async (input) =>
       tool("dossier_settings_ai_update", async () => {
         let result: Record<string, unknown> = {};
-        if (input.provider !== undefined || input.base_url !== undefined || input.model !== undefined) {
+        if (input.model !== undefined) {
           const current = await loadAiSettingsView();
-          const saved = await via(saveAiProvider({ provider: input.provider ?? current.provider, baseUrl: input.base_url ?? current.baseUrl, model: input.model ?? current.model }));
-          result = { api_key: saved.keyState, ...("keyRemoved" in saved && saved.keyRemoved ? { api_key_removed: true } : {}) };
+          const saved = await via(saveAiProvider({ provider: current.provider, baseUrl: current.baseUrl, model: input.model }));
+          result = { api_key: saved.keyState };
         }
         if (input.timeout_seconds !== undefined) result.timeout_seconds = (await via(saveAiTimeout({ seconds: input.timeout_seconds }))).seconds;
-        if (Object.keys(result).length === 0) throw new ToolError("Nothing to change: give provider, base_url, model or timeout_seconds.");
+        if (Object.keys(result).length === 0) throw new ToolError("Nothing to change: give model or timeout_seconds.");
         const view = await loadAiSettingsView();
         return { provider: view.provider, base_url: view.baseUrl, model: view.model, ...result };
       }),
@@ -445,36 +433,26 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
   server.registerTool(
     "dossier_settings_secret_set",
     {
-      title: "Set or remove a key",
+      title: "Set or remove a job portal's key",
       description:
-        "Write-only: saves an API key, encrypted, as Settings' masked key fields do, or removes it (clear: true). A key is never returned, by this tool or any other; the answer only says whether one is set. " +
-        "target ai_api_key is the key of the AI provider in use; portal_key needs portal and field (a secret field from dossier_settings_get group job_search); scoring_key needs scorer. " +
+        "Write-only: saves a job portal's key, encrypted, as Settings' masked key fields do, or removes it (clear: true). A key is never returned, by this tool or any other; the answer only says whether one is set. " +
+        "portal and field name a secret field from dossier_settings_get group job_search. The AI provider's key and the scoring models' can only be changed by the user, in Dossier's Settings. " +
         "Only pass a key the user gave for this.",
-      inputSchema: z.object({
-        target: z.enum(["ai_api_key", "portal_key", "scoring_key"]),
-        portal: z.string().max(40).optional(),
-        field: z.string().max(40).optional(),
-        scorer: z.enum(SCORERS).optional(),
+      inputSchema: z.strictObject({
+        target: z.literal("portal_key"),
+        portal: z.string().max(40),
+        field: z.string().max(40),
         value: z.string().trim().min(1).max(1000).optional().describe("The key; never echoed back"),
         clear: z.literal(true).optional().describe("Removes the saved key instead"),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
-    async ({ target, portal, field, scorer, value, clear }) =>
+    async ({ target, portal, field, value, clear }) =>
       tool("dossier_settings_secret_set", async () => {
         const change = secretChange(value, clear);
-        if (target === "ai_api_key") {
-          const { provider } = await loadAiSettingsView();
-          return { target, provider, api_key: (await via(saveApiKey({ provider, change }))).keyState };
-        }
-        if (target === "portal_key") {
-          if (!portal || !field) throw new ToolError("Give portal and field for a portal's key.");
-          const view = await via(savePortalKey({ portal, field, change }));
-          const saved = view.portals.find((entry) => entry.id === portal)?.fields.find((entry) => entry.name === field);
-          return { target, portal, field, key: saved && "keyState" in saved ? saved.keyState : null };
-        }
-        if (!scorer) throw new ToolError("Give scorer for a scoring model's key.");
-        return { target, scorer, key: (await via(saveScoringKey({ scorer, change }))).keys[scorer] ?? null };
+        const view = await via(savePortalKey({ portal, field, change }));
+        const saved = view.portals.find((entry) => entry.id === portal)?.fields.find((entry) => entry.name === field);
+        return { target, portal, field, key: saved && "keyState" in saved ? saved.keyState : null };
       }),
   );
 
@@ -682,62 +660,31 @@ export function registerSettingsTools(server: McpServer, { linkTo }: SuiteContex
   server.registerTool(
     "dossier_notification_channel_save",
     {
-      title: "Add or change a notification channel",
+      title: "Change a notification channel",
       description:
-        `Adds a channel (type, name and config needed), or changes one by id, leaving what isn't given. Types: ${CHANNEL_TYPES.map((type) => `${type} (${CHANNEL_INFO[type].hint})`).join(" ")} ` +
-        "config: EMAIL {host, port, user, from, to}; WEBHOOK {url}; NTFY {server, topic}; HOMESERVER {} (Xperia fork). secret is write-only: the SMTP password or the ntfy access token, never returned; a webhook's is made by Dossier. " +
-        "events turns events on or off by name; resume: true restarts a paused channel.",
-      inputSchema: z.object({
-        id: z.string().min(1).max(100).optional(),
-        type: z.enum(CHANNEL_TYPES).optional(),
+        "Changes a channel the user has already added, by id, leaving what isn't given: its name, which events it gets (events, by name), only_new, and resume: true to restart a paused one. " +
+        "Channels are added, and where one sends (server, address, topic, recipient) and its secret are changed, only by the user, in Dossier's Settings → Notifications.",
+      inputSchema: z.strictObject({
+        id: z.string().min(1).max(100),
         name: z.string().trim().min(1).max(60).optional(),
-        config: z
-          .object({
-            host: z.string().max(253).optional(),
-            port: z.number().int().min(1).max(65535).optional(),
-            user: z.string().max(320).optional(),
-            from: z.string().max(320).optional(),
-            to: z.string().max(320).optional(),
-            url: z.string().max(2000).optional(),
-            server: z.string().max(2000).optional(),
-            topic: z.string().max(64).optional(),
-          })
-          .optional(),
-        secret: z.string().trim().min(1).max(1000).optional(),
-        clear_secret: z.literal(true).optional(),
         events: z.record(z.string().max(60), z.boolean()).optional().describe("Event name → on, from dossier_notifications_list"),
         only_new: z.boolean().optional().describe("Only when there's something new"),
         resume: z.literal(true).optional(),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    async (input) =>
+    async ({ id, name, events, only_new, resume }) =>
       tool("dossier_notification_channel_save", async () => {
-        const current = input.id ? (await listChannels()).find((channel) => channel.id === input.id) : undefined;
-        if (input.id && !current) throw new ToolError("There's no notification channel with that id.");
-        let channelId = input.id;
-        if (!current || input.type || input.name || input.config || input.secret || input.clear_secret) {
-          const type = input.type ?? current?.type;
-          if (!type || !(input.name ?? current?.name) || !(input.config || current)) throw new ToolError("Give type, name and config to add a channel.");
-          const saved = await via(
-            saveNotificationChannel({
-              ...(channelId ? { id: channelId } : {}),
-              type,
-              name: input.name ?? current!.name,
-              config: { ...(current?.config ?? {}), ...(input.config ?? {}) },
-              secret: input.clear_secret ? { action: "clear" } : input.secret ? { action: "set", value: input.secret } : { action: "keep" },
-            }),
-          );
-          channelId = saved.id;
-        }
-        for (const [event, on] of Object.entries(input.events ?? {})) {
+        const current = (await listChannels()).find((channel) => channel.id === id);
+        if (!current) throw new ToolError("There's no notification channel with that id.");
+        for (const event of Object.keys(events ?? {})) {
           if (!(EVENT_NAMES as string[]).includes(event)) throw new ToolError(`There's no event called “${event}”. dossier_notifications_list names them.`);
-          await via(setNotificationEvent({ id: channelId!, event, on }));
         }
-        if (input.only_new !== undefined) await via(setNotificationOnlyNew({ id: channelId!, onlyNew: input.only_new }));
-        if (input.resume) await via(resumeNotificationChannel({ id: channelId! }));
-        const saved = (await listChannels()).find((channel) => channel.id === channelId)!;
-        return { added: !input.id, channel: channelView(saved) };
+        if (name) await via(saveNotificationChannel({ id, type: current.type, name, config: current.config, secret: { action: "keep" } }));
+        for (const [event, on] of Object.entries(events ?? {})) await via(setNotificationEvent({ id, event, on }));
+        if (only_new !== undefined) await via(setNotificationOnlyNew({ id, onlyNew: only_new }));
+        if (resume) await via(resumeNotificationChannel({ id }));
+        return { channel: channelView((await listChannels()).find((channel) => channel.id === id)!) };
       }),
   );
 

@@ -52,6 +52,7 @@ import { asSignedIn } from "@/lib/action";
 import { registerAccountTools } from "./account-tools";
 import { connectorDraftJob } from "./draft";
 import { readPastedPosting } from "./handoff";
+import { OUTSIDE_TEXT_RULE, postingBlock, postingField, postingWarning, withoutTags } from "./outside";
 import { registerProfileTools } from "./profile-tools";
 import { registerSettingsTools } from "./settings-tools";
 import type { Caller } from "./suite";
@@ -83,18 +84,18 @@ function postingLine(posting: ShownPosting | FoundPosting, number: number) {
   const state = "state" in posting ? posting.state : null;
   return {
     number,
-    title: posting.title,
-    company: posting.company,
-    place: posting.place,
+    title: postingField(posting.title),
+    company: postingField(posting.company),
+    place: postingField(posting.place),
     remote: posting.remote,
-    salary: posting.salary || undefined,
+    salary: postingField(posting.salary) || undefined,
     posted: posting.postedAt?.slice(0, 10),
-    via: posting.via || undefined,
+    via: postingField(posting.via) || undefined,
     url: posting.url || undefined,
     saved: state?.saved || undefined,
     applied: state?.applicationId ? true : undefined,
     fit: state?.score ?? undefined,
-    snippet: posting.description.replace(/\s+/g, " ").slice(0, 280),
+    snippet: postingBlock(posting.description.replace(/\s+/g, " ").slice(0, 280)),
   };
 }
 
@@ -249,8 +250,10 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
         "from facts in the profile only (never invent experience, employers, numbers or degrees; say what's missing instead), " +
         "show the user a short summary, then save it with save_application. Read or update applications with the other tools. " +
         "Nothing is ever sent for the user: drafts wait in Dossier for them to review and download as PDFs. " +
+        `${OUTSIDE_TEXT_RULE} ` +
         "(Xperia fork) The dossier_* tools read and change the account, the settings and the profiles; start with dossier_account_info. " +
-        "Ask the user before any dossier_* tool that deletes (they need confirm: true), and never ask for or repeat a key: dossier_settings_secret_set only takes one the user gave for it.",
+        "Ask the user before any dossier_* tool that deletes (they need confirm: true), and never ask for or repeat a key: dossier_settings_secret_set only takes one the user gave for it. " +
+        "Where data and money go (the AI server and its key, the scoring model, where notifications are sent, the AI budget and its prices) is changed by the user in Dossier's Settings, never from here.",
     },
   );
   logCalls(server, caller);
@@ -298,7 +301,8 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
       title: "Search for jobs",
       description:
         "Searches every job portal switched on in Settings → Job search that lists jobs in the country, and keeps what they find in Positions. A portal that limits searches, such as JSearch, counts it as one of them. " +
-        "Returns a search_id and numbered postings; pass both to get_posting, save_job_scores or save_application, or the search_id to more_jobs.",
+        "Returns a search_id and numbered postings; pass both to get_posting, save_job_scores or save_application, or the search_id to more_jobs. " +
+        OUTSIDE_TEXT_RULE,
       inputSchema: z.object({
         keywords: z.string().trim().min(1).max(200).describe("Job title, skill or company, e.g. 'product designer'"),
         place: z.string().max(200).optional().describe("City or region. Defaults to the profile's city. Use '' for the whole country."),
@@ -430,7 +434,7 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
         saved.push({
           number: entry.number,
           posting_id: entry.posting_id,
-          title: posting.title,
+          title: postingField(posting.title),
           covered: `${coverage.hit} of ${coverage.total}`,
           fit: fitWords(coverage, odds?.score),
           ...(odds ? { odds: `${odds.score}/10` } : {}),
@@ -466,10 +470,10 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
       return text(
         rows.map((row) => ({
           id: row.id,
-          title: row.title,
-          company: row.company,
-          role: row.role,
-          location: row.location,
+          title: postingField(row.title),
+          company: postingField(row.company),
+          role: postingField(row.role),
+          location: postingField(row.location),
           status: statusInfo(row.status).label,
           updated: row.updatedAt.toISOString().slice(0, 10),
           posting: row.postingUrl || undefined,
@@ -483,7 +487,7 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
     "get_application",
     {
       title: "Read an application",
-      description: "One application with its posting, how the profile matches it, and the tailored resume and cover letter as text. Private notes and contact details are left out.",
+      description: "One application with its posting, how the profile matches it, and the tailored resume and cover letter as text. Private notes and contact details are left out. " + OUTSIDE_TEXT_RULE,
       inputSchema: z.object({ id: z.string().min(1).max(100) }),
       annotations: { readOnlyHint: true },
     },
@@ -509,16 +513,17 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
       const doc = (kind: DocumentKind) => documentText(application.documents.find((document) => document.kind === kind)?.units);
       return text({
         id: application.id,
-        title: application.title,
-        company: application.company,
-        role: application.role,
-        location: application.location,
+        title: postingField(application.title),
+        company: postingField(application.company),
+        role: postingField(application.role),
+        location: postingField(application.location),
         mode: application.mode,
-        salary: application.salary,
+        salary: postingField(application.salary),
         status: statusInfo(application.status).label,
         posting_url: application.postingUrl || undefined,
-        posting: application.postingText.slice(0, 20_000),
-        match: application.match,
+        posting: postingBlock(application.postingText.slice(0, 20_000)),
+        warning: postingWarning(application.postingText),
+        match: withoutTags(application.match),
         resume: doc(DocumentKind.RESUME),
         cover_letter: doc(DocumentKind.COVER_LETTER),
         link: linkTo(`/applications/${application.id}`),
@@ -531,7 +536,8 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
     {
       title: "Read a posting",
       description:
-        "The whole text of a job posting, from a search (search_id and number), one Dossier handed over (posting_id or paste_id) or a link (posting_url), to write an application from or score.",
+        "The whole text of a job posting, from a search (search_id and number), one Dossier handed over (posting_id or paste_id) or a link (posting_url), to write an application from or score. " +
+        OUTSIDE_TEXT_RULE,
       inputSchema: z.object({
         posting_id: postingSource.posting_id,
         paste_id: postingSource.paste_id,
@@ -544,7 +550,15 @@ export function createDossierServer(origin: string, caller: Caller = { via: "oau
     async (input) => {
       const posting = await resolvePosting(input);
       if ("error" in posting) return failure(posting.error);
-      return text({ url: posting.url || undefined, title: posting.title, company: posting.company, place: posting.place, text: posting.text });
+      const field = (value: string | undefined) => (value === undefined ? undefined : postingField(value));
+      return text({
+        url: posting.url || undefined,
+        title: field(posting.title),
+        company: field(posting.company),
+        place: field(posting.place),
+        warning: postingWarning(posting.text),
+        text: postingBlock(posting.text),
+      });
     },
   );
 
