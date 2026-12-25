@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -30,6 +30,8 @@ beforeEach(async () => {
   dataDir.path = await mkdtemp(path.join(tmpdir(), "dossier-backups-"));
   await resetDatabase(prisma());
   await prisma().application.create({ data: { company: "Ledgerly" } });
+  // (Xperia fork) Off by default here.
+  await saveSettings({ nightlyBackup: true });
 });
 afterAll(async () => {
   await rm(dataDir.path, { recursive: true, force: true });
@@ -100,6 +102,25 @@ describe("nightly backups (E10-7)", () => {
     await saveSettings({ nightlyBackup: false });
     expect(await runNightlyBackup()).toBe("off");
     expect(await backups()).toEqual([]);
+  });
+
+  it("are off by default, and the old ones still go while they're off (Xperia fork)", async () => {
+    await prisma().setting.deleteMany();
+    const dir = path.join(dataDir.path, "backups");
+    await mkdir(dir);
+    const daysAgo = async (name: string, days: number) => {
+      const then = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      await writeFile(path.join(dir, name), "{}");
+      await utimes(path.join(dir, name), then, then);
+    };
+    const [old, older, recent] = ["dossier-backup-nightly-2026-09-01-030000.json", "dossier-backup-nightly-2026-08-31-030000.json", "dossier-backup-nightly-2026-09-20-030000.json"];
+    await daysAgo(old, 15);
+    await daysAgo(recent, 5);
+    expect(await catchUpBackup()).toBe("off");
+    expect(await backups()).toEqual([recent]);
+    await daysAgo(older, 16);
+    expect(await runNightlyBackup()).toBe("off");
+    expect(await backups()).toEqual([recent]);
   });
 
   it("remove backups past the retention", async () => {

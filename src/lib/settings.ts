@@ -172,7 +172,8 @@ const settingsSchema = z.object({
   atsSafeLayout: flag(false),
   /** What New application writes unless chosen there (#367). */
   documentsToWrite: z.enum(DOCUMENTS_TO_WRITE).catch("both"),
-  nightlyBackup: flag(true),
+  /** (Xperia fork) Off: it's everything in plain JSON, and the homeserver backs up the database encrypted. Upstream has it on. */
+  nightlyBackup: flag(false),
   /** Finished background jobs are deleted after this many hours (JOB_RETENTION_OPTIONS). */
   jobRetentionHours: z.coerce.number().refine(isJobRetention).catch(DEFAULT_JOB_RETENTION_HOURS),
   /** The Applications screen as last left (LST-7): view, filter and sort, e.g. "-match". */

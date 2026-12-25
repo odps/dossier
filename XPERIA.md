@@ -17,6 +17,7 @@ Copia de [AienTech/dossier](https://github.com/AienTech/dossier) (AGPL-3.0) que 
 | `.github/workflows/termux.yml` | Con un tag `xperia-v<versión>.<n>`, publica `dossier-termux.tar.gz`, todo JavaScript y sin módulos nativos, si antes pasan lint, tipos y todos los tests con PostgreSQL. |
 | `src/lib/connector/outside.ts`, `settings-tools.ts` | Por MCP, el texto de las ofertas sale marcado como ajeno, y lo que decide adónde van los datos y el dinero solo se cambia en la web. Ver `docs/mcp.md`. |
 | `src/lib/pdf/render.ts`, `src/lib/jobs/zip-pdfs.ts` | 60 s como mucho por PDF; si Chromium se cuelga, se mata y el siguiente PDF abre otro. Hasta 20 en espera. |
+| `src/lib/settings.ts`, `src/lib/backup-schedule.ts` | La copia JSON nocturna viene apagada, porque va sin cifrar y las copias del homeserver ya van cifradas. Aunque esté apagada, las viejas se borran a los 14 días. |
 | `src/lib/notifications` | El secreto de un canal se borra si cambia su servidor, y el correo por SMTP exige TLS en todos los puertos. |
 
 ## Variables en el homeserver

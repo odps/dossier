@@ -13,7 +13,8 @@ import { loadSettings, saveSettings } from "@/lib/settings-data";
 // DOSSIER_BACKUP_RETENTION_DAYS are removed. A plain timer in this process,
 // so it's only safe with a single instance of the app (E12-5). A computer
 // that's off at 03:00, as the desktop app's often is, gets the backup soon
-// after Dossier starts, once the last one is over a day old (#325).
+// after Dossier starts, once the last one is over a day old (#325). (Xperia
+// fork) They're off unless turned on, and the old ones go all the same.
 
 const HOUR = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,11 +38,15 @@ export async function pruneBackups(now: Date, days = env.DOSSIER_BACKUP_RETENTIO
 }
 
 /**
- * One night's run: a backup if they're on, then tidying up. A failure is
+ * One night's run: a backup if they're on, then tidying up, also while
+ * they're off, or the last ones would stay for good. A failure is
  * kept in Settings, so the row can show it, and cleared by the next success.
  */
 export async function runNightlyBackup(now = new Date()): Promise<"written" | "off"> {
-  if (!(await loadSettings()).nightlyBackup) return "off";
+  if (!(await loadSettings()).nightlyBackup) {
+    await pruneBackups(now);
+    return "off";
+  }
   try {
     await writeBackup("nightly", now);
     await pruneBackups(now);
@@ -63,7 +68,7 @@ export async function lastNightlyBackup(): Promise<Date | null> {
 
 /** At the start: the backup the last night missed, when the newest is over a day old or there's none. */
 export async function catchUpBackup(now = new Date()): Promise<"written" | "off" | "recent"> {
-  if (!(await loadSettings()).nightlyBackup) return "off";
+  if (!(await loadSettings()).nightlyBackup) return runNightlyBackup(now);
   const last = await lastNightlyBackup();
   if (last && now.getTime() - last.getTime() < DAY_MS) return "recent";
   return runNightlyBackup(now);

@@ -49,7 +49,7 @@ describe("stored settings", () => {
       atsSafeLayout: false,
       includeRefs: false,
       documentsToWrite: "both",
-      nightlyBackup: true,
+      nightlyBackup: false,
       jobRetentionHours: 24,
       applicationsView: "board",
       applicationsFilter: "all",
