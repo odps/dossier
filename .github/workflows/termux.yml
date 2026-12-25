@@ -9,6 +9,9 @@ name: Termux
 # the seed and scripts/termux/start.ts, all JavaScript: no native module goes
 # along (better-sqlite3 has no Android build, and PostgreSQL is used), and the
 # job fails if one would.
+#
+# Nothing is built or released unless lint, types and every test pass first,
+# with PostgreSQL as on the homeserver: upstream's CI is switched off here.
 
 on:
   push:
@@ -16,16 +19,61 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: termux-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      # The database tests make their own "dossier_test" database here.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dossier
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dossier"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dossier
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Dependencies
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn generate
+
+      - run: yarn lint
+      - run: yarn typecheck
+      - run: yarn test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Only this job may make the release.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
