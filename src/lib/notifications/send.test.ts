@@ -80,7 +80,7 @@ describe("ntfy (E26-2)", () => {
 describe("email (E26-2)", () => {
   it("sends the subject, the text and the link through the SMTP server, TLS on 465", async () => {
     await sendMessage({ type: "EMAIL", name: "Inbox", config: { host: "smtp.example.com", port: 465, user: "me", from: "dossier@example.com", to: "me@example.com" }, secret: "pw" }, message);
-    expect(mail.options[0]).toMatchObject({ host: "smtp.example.com", port: 465, secure: true, auth: { user: "me", pass: "pw" } });
+    expect(mail.options[0]).toMatchObject({ host: "smtp.example.com", port: 465, secure: true, requireTLS: false, auth: { user: "me", pass: "pw" } });
     expect(mail.sent[0]).toMatchObject({ from: "dossier@example.com", to: "me@example.com", subject: message.title, text: `${message.text}\n\n${message.link}` });
   });
 
@@ -90,6 +90,7 @@ describe("email (E26-2)", () => {
     await expect(sendMessage(channel, message)).rejects.toThrow("The SMTP server didn't accept the user and password.");
     mail.fail = Object.assign(new Error("connect ECONNREFUSED"), { code: "ESOCKET" });
     await expect(sendMessage(channel, message)).rejects.toThrow("Couldn't reach the SMTP server: check its name and port.");
-    expect(mail.options.at(-1)).toMatchObject({ secure: false });
+    // (Xperia fork) Never without encryption: a server that offers none gets nothing.
+    expect(mail.options.at(-1)).toMatchObject({ secure: false, requireTLS: true });
   });
 });
