@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -54,6 +54,8 @@ describe("nightly backups (E10-7)", () => {
     expect(await runNightlyBackup(now)).toBe("written");
     expect(await backups()).toEqual(["dossier-backup-nightly-2026-09-28-030000.json"]);
     expect(await lastNightlyBackup()).toBeInstanceOf(Date);
+    // (Xperia fork) Only Dossier's own user may read it. Windows has no such modes.
+    if (process.platform !== "win32") expect((await stat(path.join(dataDir.path, "backups", (await backups())[0]))).mode & 0o777).toBe(0o600);
     const parsed = parseExport(await readFile(path.join(dataDir.path, "backups", (await backups())[0]), "utf8"));
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.error);
