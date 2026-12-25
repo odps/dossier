@@ -7,7 +7,7 @@
 //      gateway signs people in (DOSSIER_TRUST_PROXY_AUTH, src/proxy.ts).
 //   2. The migrations in ./migrations that aren't applied yet, with the same
 //      bookkeeping as `prisma migrate deploy` (_prisma_migrations), so either
-//      can take over from the other.
+//      can take over from the other. Each is all or nothing (./migrate.ts).
 //   3. The seed (built-in themes), as in the image: ./seed.mjs.
 //   4. The standalone server: ./server.js.
 //
@@ -16,14 +16,14 @@
 // each app its own); unset, public.
 
 import { spawnSync } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import pg from "pg";
-
 import { hashPassword } from "../../src/lib/auth/password-hash";
+
+import { migrate, MigrationError } from "./migrate";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -62,65 +62,6 @@ function withSchema(url: string, schema: string): string {
   return parsed.toString();
 }
 
-const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
-
-/** Applies the pending migrations, as `prisma migrate deploy` would. */
-async function migrate(url: string, schema: string, dir: string): Promise<void> {
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
-  try {
-    // The homeserver makes the schema; CREATE SCHEMA IF NOT EXISTS would
-    // still need the right to create schemas, which the app's role lacks.
-    const { rowCount } = await client.query(`SELECT 1 FROM pg_namespace WHERE nspname = $1`, [schema]);
-    if (!rowCount) await client.query(`CREATE SCHEMA ${quote(schema)}`);
-    // Extensions (citext) live in public: keep it on the path.
-    await client.query(`SET search_path TO ${quote(schema)}, public`);
-    await client.query(`CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
-      "id" VARCHAR(36) PRIMARY KEY NOT NULL,
-      "checksum" VARCHAR(64) NOT NULL,
-      "finished_at" TIMESTAMPTZ,
-      "migration_name" VARCHAR(255) NOT NULL,
-      "logs" TEXT,
-      "rolled_back_at" TIMESTAMPTZ,
-      "started_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
-      "applied_steps_count" INTEGER NOT NULL DEFAULT 0
-    )`);
-    const { rows } = await client.query<{ migration_name: string; finished_at: Date | null; rolled_back_at: Date | null }>(
-      `SELECT migration_name, finished_at, rolled_back_at FROM "_prisma_migrations"`,
-    );
-    const failed = rows.find((r) => !r.finished_at && !r.rolled_back_at);
-    if (failed) fail(`the migration ${failed.migration_name} failed before; fix it by hand (see _prisma_migrations).`);
-    const applied = new Set(rows.filter((r) => r.finished_at && !r.rolled_back_at).map((r) => r.migration_name));
-
-    const names = readdirSync(dir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && existsSync(path.join(dir, d.name, "migration.sql")))
-      .map((d) => d.name)
-      .sort();
-    let count = 0;
-    for (const name of names) {
-      if (applied.has(name)) continue;
-      const sql = readFileSync(path.join(dir, name, "migration.sql"));
-      const checksum = createHash("sha256").update(sql).digest("hex");
-      const id = randomUUID();
-      await client.query(`INSERT INTO "_prisma_migrations" (id, checksum, migration_name) VALUES ($1, $2, $3)`, [id, checksum, name]);
-      try {
-        await client.query("BEGIN");
-        await client.query(sql.toString("utf8"));
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK");
-        await client.query(`UPDATE "_prisma_migrations" SET logs = $2 WHERE id = $1`, [id, String(error)]);
-        fail(`the migration ${name} failed: ${String(error)}`);
-      }
-      await client.query(`UPDATE "_prisma_migrations" SET finished_at = now(), applied_steps_count = 1 WHERE id = $1`, [id]);
-      count++;
-    }
-    console.log(count ? `Applied ${count} migration(s).` : "The database is up to date.");
-  } finally {
-    await client.end();
-  }
-}
-
 async function main() {
   const dataDir = path.resolve(process.env.DOSSIER_DATA_DIR || path.join(here, "data"));
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -136,7 +77,11 @@ async function main() {
   // The browser itself is the system's (DOSSIER_CHROMIUM_PATH).
   process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(dataDir, "ms-playwright");
 
-  await migrate(url, schema, path.join(here, "migrations"));
+  const applied = await migrate(url, schema, path.join(here, "migrations")).catch((error: unknown) => {
+    if (error instanceof MigrationError) fail(error.message);
+    throw error;
+  });
+  console.log(applied ? `Applied ${applied} migration(s).` : "The database is up to date.");
   process.env.DATABASE_URL = withSchema(url, schema);
 
   const seed = spawnSync(process.execPath, [path.join(here, "seed.mjs")], { stdio: "inherit", env: process.env });

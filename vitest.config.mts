@@ -53,7 +53,7 @@ export default defineConfig({
         test: {
           name: "db",
           environment: "node",
-          include: ["src/**/*.db.test.ts", "prisma/**/*.db.test.ts"],
+          include: ["src/**/*.db.test.ts", "prisma/**/*.db.test.ts", "scripts/**/*.db.test.ts"],
           globalSetup: ["./src/test/db-global-setup.ts"],
           setupFiles: ["./src/test/setup-ai-fetch.ts"],
           // The files share one database, so they run one at a time.
