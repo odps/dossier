@@ -68,7 +68,10 @@ for (const [network, prefix] of [
 for (const [network, prefix] of [
   ["::", 128],
   ["::1", 128],
+  // IPv4 addresses inside IPv6 ones: NAT64, its local-use range and 6to4.
   ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["2002::", 16],
   ["100::", 64],
   ["2001:db8::", 32],
   ["fc00::", 7],
@@ -109,8 +112,8 @@ type Response = { status: number; headers: http.IncomingHttpHeaders; body: Buffe
 
 const USER_AGENT = `Mozilla/5.0 (compatible; Dossier/${appVersion}; self-hosted job search)`;
 
-/** One request, with the guarded lookup, a time limit and a size limit. */
-function request(url: URL, lookup: LookupFunction, timeoutMs: number, userAgent: string): Promise<Response> {
+/** One request, with the guarded lookup, a time limit and a size limit; `signal` ends it, connection included. */
+function request(url: URL, lookup: LookupFunction, timeoutMs: number, userAgent: string, signal: AbortSignal): Promise<Response> {
   return new Promise((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     const outgoing = client.get(
@@ -124,6 +127,7 @@ function request(url: URL, lookup: LookupFunction, timeoutMs: number, userAgent:
           "accept-language": "en;q=0.9, *;q=0.5",
         },
         timeout: timeoutMs,
+        signal,
       },
       (incoming) => {
         const encoding = String(incoming.headers["content-encoding"] ?? "").toLowerCase();
@@ -210,16 +214,27 @@ export async function fetchHtml(
       deadline += Date.now() - asked;
     }
     let response: Response;
+    // (Xperia fork) Past the deadline the request itself ends too, rather than go on downloading for nobody.
+    const late = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       response = await Promise.race([
-        request(url, lookup, timeoutMs, userAgent),
-        new Promise<never>((_, reject) => setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), Math.max(0, deadline - Date.now())).unref()),
+        request(url, lookup, timeoutMs, userAgent, late.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }));
+            late.abort();
+          }, Math.max(0, deadline - Date.now()));
+          timer.unref();
+        }),
       ]);
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === "EPRIVATE") return { ok: false, error: FETCH_MESSAGES.privateAddress };
       if (code === "ETOOBIG") return { ok: false, error: FETCH_MESSAGES.tooBig };
       return { ok: false, error: FETCH_MESSAGES.unreachable };
+    } finally {
+      clearTimeout(timer);
     }
 
     const location = response.headers.location;

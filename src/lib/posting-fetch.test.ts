@@ -29,7 +29,7 @@ const posting = {
 describe("isPublicAddress (E7-8)", () => {
   it("allows the internet and refuses private, local and reserved networks", () => {
     for (const address of ["93.184.216.34", "8.8.8.8", "2606:4700::1111"]) expect(isPublicAddress(address), address).toBe(true);
-    for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "not an ip"]) {
+    for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "2002:a00:1::1", "not an ip"]) {
       expect(isPublicAddress(address), address).toBe(false);
     }
   });
@@ -99,6 +99,8 @@ describe("what isn't a posting (#232)", () => {
 describe("fetchPosting (E7-8)", () => {
   let server: Server;
   let base = "";
+  let drip: ReturnType<typeof setInterval> | undefined;
+  let dropped = 0;
   // Tests serve pages on localhost, which the real lookup refuses.
   const lookup: LookupFunction = (hostname, options, callback) => dnsLookup(hostname, options, callback);
 
@@ -122,6 +124,14 @@ describe("fetchPosting (E7-8)", () => {
           response.writeHead(200, { "content-type": "text/html" });
           for (let i = 0; i < 300; i++) response.write("x".repeat(10_000));
           return response.end();
+        case "/drip":
+          // Never ends: its connection tells when the reader left.
+          response.writeHead(200, { "content-type": "text/html" });
+          drip = setInterval(() => response.write("x"), 20);
+          return void response.on("close", () => {
+            clearInterval(drip);
+            dropped += 1;
+          });
         case "/slow":
           return void setTimeout(() => response.writeHead(200, { "content-type": "text/html" }).end(html), 1500);
         default:
@@ -147,6 +157,11 @@ describe("fetchPosting (E7-8)", () => {
     expect(await fetchPosting(`${base}/pdf`, { lookup })).toEqual({ ok: false, error: FETCH_MESSAGES.notPage });
     expect(await fetchPosting(`${base}/huge`, { lookup })).toEqual({ ok: false, error: FETCH_MESSAGES.tooBig });
     expect(await fetchPosting(`${base}/slow`, { lookup, timeoutMs: 300 })).toEqual({ ok: false, error: FETCH_MESSAGES.unreachable });
+  });
+
+  it("ends the request itself once the time is up, even while the page keeps coming (Xperia fork)", async () => {
+    expect(await fetchPosting(`${base}/drip`, { lookup, timeoutMs: 200 })).toEqual({ ok: false, error: FETCH_MESSAGES.unreachable });
+    await expect.poll(() => dropped, { timeout: 1000 }).toBe(1);
   });
 
   it("asks whether it may open the address and each one it's sent on to, before opening it (Xperia fork)", async () => {
