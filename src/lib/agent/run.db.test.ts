@@ -57,7 +57,7 @@ const fake = vi.hoisted(() => ({
   extra: [] as ("JSEARCH" | "ADZUNA" | "FREEHIRE" | "ARBEITSAGENTUR")[],
   ai: true,
   failOn: null as string | null,
-  onScore: (() => {}) as (title: string) => void,
+  onScore: (() => {}) as (title: string) => unknown,
 }));
 vi.mock("@/lib/job-search", () => ({
   // Each portal gives the same postings as its own.
@@ -79,7 +79,7 @@ vi.mock("@/lib/job-search/config", () => ({
 }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => fake.ai }));
 // (Xperia fork) What's found out about a posting before it's scored, without reaching a site: its text, as whole as a test says, and whether it's open.
-const web = vi.hoisted(() => ({ texts: {} as Record<string, string>, states: {} as Record<string, "open" | "closed" | "unknown">, checked: [] as string[], lookedFor: 0, incomplete: false, budget: { search: (): boolean => true, prepare: (): boolean => true } }));
+const web = vi.hoisted(() => ({ texts: {} as Record<string, string>, states: {} as Record<string, "open" | "closed" | "unknown">, checked: [] as string[], lookedFor: 0, incomplete: false, budget: { search: (): boolean => true, prepare: (): boolean => true }, realBudget: false }));
 vi.mock("@/lib/job-search/enrich", () => ({
   needsText: () => web.incomplete,
   textOf: (posting: FoundPosting) => (posting.description ? "full" : "none"),
@@ -98,7 +98,10 @@ vi.mock("@/lib/job-search/open-check", async (original) => ({
 }));
 // (Xperia fork) The questions about skills after a run, by profile.
 vi.mock("@/lib/questions/skills", () => ({ askAboutRepeatedSkills: vi.fn(async () => 0) }));
-vi.mock("@/lib/ai/budget", () => ({ automaticAiBudget: async (part: "search" | "prepare") => ({ spent: 0, limit: 20, allowedNow: 20, ok: web.budget[part]() }) }));
+vi.mock("@/lib/ai/budget", async (original) => {
+  const { automaticAiBudget } = await original<typeof import("@/lib/ai/budget")>();
+  return { automaticAiBudget: async (...asked: Parameters<typeof automaticAiBudget>) => (web.realBudget ? automaticAiBudget(...asked) : { spent: 0, limit: 20, allowedNow: 20, ok: web.budget[asked[0]]() }) };
+});
 vi.mock("@/lib/ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai")>()),
   getAiProvider: async () =>
@@ -106,7 +109,7 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
       reply: async (call) => {
         const { factorsAnswer, scoredPosting } = await import("@/test/scoring");
         const { title } = scoredPosting(call);
-        fake.onScore(title);
+        await fake.onScore(title);
         if (title === fake.failOn) return "not json at all";
         // 100, 71 or 8 (E25).
         return factorsAnswer(call, /senior/i.test(title) ? "high" : /designer/i.test(title) ? "mid" : "low");
@@ -149,11 +152,43 @@ const context = (abort?: AbortController): JobContext & { steps: string[] } => {
 beforeEach(async () => {
   await resetDatabase(prisma());
   Object.assign(fake, { postings: page, searches: 0, source: "JSEARCH", extra: [], ai: true, failOn: null, onScore: () => {} });
-  Object.assign(web, { texts: {}, states: {}, checked: [], lookedFor: 0, incomplete: false, budget: { search: () => true, prepare: () => true } });
+  Object.assign(web, { texts: {}, states: {}, checked: [], lookedFor: 0, incomplete: false, budget: { search: () => true, prepare: () => true }, realBudget: false });
   await saveSettings({ agentEnabled: true });
   await prisma().agentSearch.create({ data: { name: "My search", query } });
 });
 afterAll(() => prisma().$disconnect());
+
+describe("the month's budget during a run (Xperia fork)", () => {
+  // The real one, with what each score costs written down as it's asked, as the providers do.
+  const spendWhenScoring = (inputTokens: number) => {
+    web.realBudget = true;
+    fake.onScore = async () => void (await prisma().aiUsage.create({ data: { task: "score-posting", provider: "OPENAI", model: "m", inputTokens, outputTokens: 0 } }));
+  };
+  const started = () => new Date();
+
+  it("stops scoring once the run itself has spent what searches may", async () => {
+    // A euro a score, with less than one for searching.
+    await saveSettings({ agentEnabled: true, aiMonthlyBudget: 1, aiPriceInput: 1, aiPriceOutput: 1 });
+    spendWhenScoring(1_000_000);
+    const result = await runAgentScan({ manual: true }, context(), started());
+    expect(result).toMatchObject({ scored: 1, message: expect.stringContaining("AI budget for searching is used up") });
+    expect(await prisma().aiUsage.count()).toBe(1);
+  });
+
+  it("starts no draft once the run has spent the month's money", async () => {
+    await saveSettings({ agentEnabled: true, agentAutoDraft: true, agentMaxDrafts: 3, agentMinOdds: 1, aiMonthlyBudget: 1, aiPriceInput: 1, aiPriceOutput: 1 });
+    fake.postings = [page[0]];
+    spendWhenScoring(1_000_000);
+    expect(await runAgentScan({ manual: true }, context(), started())).toMatchObject({ scored: 1, drafted: 0 });
+  });
+
+  it("starts that draft when there's money left", async () => {
+    await saveSettings({ agentEnabled: true, agentAutoDraft: true, agentMaxDrafts: 3, agentMinOdds: 1, aiMonthlyBudget: 1, aiPriceInput: 1, aiPriceOutput: 1 });
+    fake.postings = [page[0]];
+    spendWhenScoring(0);
+    expect(await runAgentScan({ manual: true }, context(), started())).toMatchObject({ scored: 1, drafted: 1 });
+  });
+});
 
 describe("runAgentScan (E16-3)", () => {
   it("runs recurring searches with FreeHire under the same request budget", async () => {

@@ -600,7 +600,8 @@ async function evaluateAgentPostings(postings: readonly FoundPosting[], context:
     try {
       if (!isKnown(posting)) {
         if (asking >= cap || looked >= cap * LOOKS_PER_SCORE || overBudget) continue;
-        if (!(await automaticAiBudget("search", now)).ok) {
+        // Asked as of this moment, not of the run's start: what the run itself has spent counts.
+        if (!(await automaticAiBudget("search")).ok) {
           overBudget = true;
           continue;
         }
@@ -681,7 +682,7 @@ async function evaluateAgentPostings(postings: readonly FoundPosting[], context:
     const closed = await closedAmong(best);
     // Drafts it prepares on its own say so when they're ready (E26-6).
     for (const candidate of best.filter((entry) => !closed.has(postingKey(entry))).slice(0, settings.agentMaxDrafts)) {
-      if (!(await automaticAiBudget("prepare", now)).ok) break;
+      if (!(await automaticAiBudget("prepare")).ok) break;
       await startJob(agentDraftJob, { candidateId: candidate.id, auto: true }, { key: draftJobKey(candidate.id) });
       drafted += 1;
     }
