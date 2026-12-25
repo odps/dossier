@@ -38,7 +38,7 @@ function unauthorized(origin: string): Response {
 
 /** Who's asking: the gateway's account, or an app with one of Dossier's own access tokens; null for neither. */
 async function callerOf(request: Request): Promise<{ caller: Caller; token: string } | null> {
-  const user = gatewayUser(request.headers, { requireKey: true });
+  const user = gatewayUser(request.headers);
   if (user) return { caller: { via: "gateway", user }, token: "gateway" };
   const token = /^Bearer\s+(\S.*)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   const access = await verifyAccessToken(token);

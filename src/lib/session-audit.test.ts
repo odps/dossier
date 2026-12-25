@@ -32,7 +32,7 @@ const OPEN_ROUTES = new Set([
   "src/app/api/desktop/browser-sign-in/route.ts",
   // (Xperia fork) The homeserver's gateway collects the notifications for its
   // Telegram bot, server to server, with no session: it checks the gateway's
-  // key and account instead (gatewayUser with requireKey).
+  // key and account instead (gatewayUser).
   "src/app/api/avisos/route.ts",
 ]);
 
@@ -93,7 +93,7 @@ describe("session checks (E11-5)", () => {
   });
 
   it("(Xperia fork) checks the gateway's key in the notifications route itself", () => {
-    expect(read("src/app/api/avisos/route.ts")).toContain("if (!gatewayUser(request.headers, { requireKey: true })) {");
+    expect(read("src/app/api/avisos/route.ts")).toContain("if (!gatewayUser(request.headers)) {");
   });
 
   it("defines every route handler with route()", () => {

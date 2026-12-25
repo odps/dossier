@@ -30,6 +30,16 @@ describe("parseEnv", () => {
     expect(problems({ ...valid, DOSSIER_API_URL: "ftp://example.com" })).toEqual(["DOSSIER_API_URL must be an http:// or https:// URL."]);
   });
 
+  it("doesn't trust the homeserver's gateway without its key (Xperia fork)", () => {
+    for (const DOSSIER_PROXY_SECRET of [undefined, "", " "]) {
+      expect(problems({ ...valid, DOSSIER_TRUST_PROXY_AUTH: "1", DOSSIER_PROXY_SECRET })).toEqual([expect.stringMatching(/^DOSSIER_TRUST_PROXY_AUTH is 1, but DOSSIER_PROXY_SECRET is not set\./)]);
+    }
+    // Next to the other problems, and never with the key's value.
+    expect(problems({ DOSSIER_TRUST_PROXY_AUTH: "1" })).toHaveLength(4);
+    expect(() => parseEnv({ ...valid, DOSSIER_TRUST_PROXY_AUTH: "1", DOSSIER_PROXY_SECRET: "k".repeat(64) })).not.toThrow();
+    expect(() => parseEnv(valid)).not.toThrow();
+  });
+
   it("accepts the required variables and fills in defaults", () => {
     expect(parseEnv(valid)).toEqual({
       ...valid,

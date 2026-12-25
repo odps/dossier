@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { z } from "zod";
 
+import { gatewayProblem } from "@/lib/auth/gateway";
 import { isPasswordHash } from "@/lib/auth/password-hash";
 
 const SECRET_MIN_LENGTH = 32;
@@ -224,8 +225,10 @@ export class EnvError extends Error {
 /** Validates the environment. Messages name the variable and how to fix it, never its value. */
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = schema.safeParse(source);
-  if (!result.success) {
-    throw new EnvError(result.error.issues.map((issue) => issue.message));
+  // (Xperia fork) Trusting the gateway's header takes the key that proves it's the gateway.
+  const gateway = gatewayProblem(source);
+  if (!result.success || gateway) {
+    throw new EnvError([...(result.success ? [] : result.error.issues.map((issue) => issue.message)), ...(gateway ? [gateway] : [])]);
   }
   return result.data;
 }

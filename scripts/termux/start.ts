@@ -21,6 +21,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { gatewayProblem } from "../../src/lib/auth/gateway";
 import { hashPassword } from "../../src/lib/auth/password-hash";
 
 import { migrate, MigrationError } from "./migrate";
@@ -63,6 +64,10 @@ function withSchema(url: string, schema: string): string {
 }
 
 async function main() {
+  // Before anything is touched: the server itself checks it too (src/lib/env.ts).
+  const problem = gatewayProblem(process.env);
+  if (problem) fail(problem);
+
   const dataDir = path.resolve(process.env.DOSSIER_DATA_DIR || path.join(here, "data"));
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const url = process.env.DATABASE_URL;

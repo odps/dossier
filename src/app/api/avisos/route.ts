@@ -11,7 +11,7 @@ import { collectHomeserverNotices } from "@/lib/notifications/notify";
  */
 export async function GET(request: Request): Promise<Response> {
   const headers = { "cache-control": "no-store" };
-  if (!gatewayUser(request.headers, { requireKey: true })) {
+  if (!gatewayUser(request.headers)) {
     return Response.json({ error: "Only the homeserver's gateway collects these." }, { status: 401, headers });
   }
   try {
