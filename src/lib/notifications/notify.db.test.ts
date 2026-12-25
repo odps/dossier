@@ -60,6 +60,41 @@ describe("channels (E26-2, E26-3)", () => {
   });
 });
 
+describe("a channel's secret when the channel moves (Xperia fork)", () => {
+  const secretOf = async (id: string) => {
+    const { secretEnc } = await prisma().notificationChannel.findUniqueOrThrow({ where: { id } });
+    return secretEnc && decryptSecret(NOTIFICATION_SECRET, secretEnc);
+  };
+  const keep = { action: "keep" } as const;
+
+  it("stays for the same server and goes when the server changes", async () => {
+    const email = { host: "smtp.example.com", port: 587, user: "me", from: "a@b.c", to: "d@e.f" };
+    const inbox = { type: "EMAIL" as const, name: "Inbox" };
+    const { id } = await saveChannel({ ...inbox, config: email, secret: { action: "set", value: "pw" } });
+    expect(await saveChannel({ id, ...inbox, config: { ...email, host: "SMTP.example.com", to: "x@y.z" }, secret: keep })).toMatchObject({ hasSecret: true });
+    expect(await secretOf(id)).toBe("pw");
+    expect(await saveChannel({ id, ...inbox, config: { ...email, host: "smtp.elsewhere.example" }, secret: keep })).toMatchObject({ hasSecret: false });
+    expect(await secretOf(id)).toBeNull();
+    // Another port is another server too, and a new password goes with the new server.
+    await saveChannel({ id, ...inbox, config: email, secret: { action: "set", value: "new" } });
+    expect(await secretOf(id)).toBe("new");
+    expect(await saveChannel({ id, ...inbox, config: { ...email, port: 2525 }, secret: keep })).toMatchObject({ hasSecret: false });
+
+    const ntfy = { type: "NTFY" as const, name: "Phone" };
+    const phone = await saveChannel({ ...ntfy, config: { server: "https://ntfy.example/", topic: "a" }, secret: { action: "set", value: "tk" } });
+    expect(await saveChannel({ id: phone.id, ...ntfy, config: { server: "https://ntfy.example", topic: "b" }, secret: keep })).toMatchObject({ hasSecret: true });
+    expect(await saveChannel({ id: phone.id, ...ntfy, config: { server: "http://ntfy.example", topic: "b" }, secret: keep })).toMatchObject({ hasSecret: false });
+  });
+
+  it("leaves a webhook its signing secret, which is never sent, and a channel its type", async () => {
+    const hook = await webhook();
+    const secret = await webhookSecret(hook.id);
+    await saveChannel({ id: hook.id, type: "WEBHOOK", name: "n8n", config: { url: "https://other.example/hook" }, secret: keep });
+    expect(await webhookSecret(hook.id)).toBe(secret);
+    await expect(saveChannel({ id: hook.id, type: "NTFY", name: "n8n", config: { server: "https://ntfy.sh", topic: "t" }, secret: keep })).rejects.toThrow();
+  });
+});
+
 describe("emit (E26-1)", () => {
   it("queues one delivery for each channel that wants the event, with the link made absolute", async () => {
     await saveSettings({ lastOrigin: "https://dossier.example" });

@@ -58,6 +58,26 @@ export function ntfyWarning(config: NtfyConfig, hasToken: boolean): string | nul
   return !hasToken && (host === "ntfy.sh" || host.endsWith(".ntfy.sh")) ? NTFY_PUBLIC_WARNING : null;
 }
 
+/**
+ * (Xperia fork) Whether a channel's secret would still go to the server it was
+ * given for: an SMTP password belongs to its host and port, an ntfy token to
+ * its server's origin. The rest, such as another topic or recipient, keeps it.
+ * A webhook's secret only signs, and never leaves Dossier. An address that
+ * can't be read is another server.
+ */
+export function sameTarget(type: ChannelType, before: unknown, after: ChannelConfig): boolean {
+  if (type === "EMAIL") {
+    const saved = emailConfigSchema.safeParse(before);
+    const { host, port } = after as EmailConfig;
+    return saved.success && saved.data.host.toLowerCase() === host.toLowerCase() && saved.data.port === port;
+  }
+  if (type === "NTFY") {
+    const saved = ntfyConfigSchema.safeParse(before);
+    return saved.success && new URL(saved.data.server).origin === new URL((after as NtfyConfig).server).origin;
+  }
+  return true;
+}
+
 /** "smtp.example.com → me@example.com": a channel in a line. */
 export function channelSummary(type: ChannelType, config: ChannelConfig): string {
   if (type === "EMAIL") return `${(config as EmailConfig).host} → ${(config as EmailConfig).to}`;

@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, NOTIFICATION_SECRET, SecretUnreadable } from "@/lib/secrets";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 
-import { channelSummary, configSchemas, ntfyWarning, type ChannelConfig, type ChannelType, type ChannelView, type DeliveryView, type NtfyConfig } from "./channels";
+import { channelSummary, configSchemas, ntfyWarning, sameTarget, type ChannelConfig, type ChannelType, type ChannelView, type DeliveryView, type NtfyConfig } from "./channels";
 import { EVENT_NAMES, EVENTS, eventOn, type EventName } from "./events";
 
 // Settings → Notifications' channels (E26-2) and grid (E26-3): what the
@@ -68,10 +68,14 @@ export type SecretChange = { action: "keep" } | { action: "set"; value: string }
 
 /**
  * Adds a channel, or changes one; returns its view. A new webhook gets its
- * signing secret here. Each event starts at its default.
+ * signing secret here. Each event starts at its default. (Xperia fork) A
+ * secret belongs to the server it was given for: sent to another one
+ * (sameTarget) it's removed unless a new one comes along, as the AI key is,
+ * and the view says there's none.
  */
 export async function saveChannel(input: { id?: string; type: ChannelType; name: string; config: ChannelConfig; secret: SecretChange }): Promise<ChannelView> {
-  const config = configSchemas[input.type].parse(input.config) as Prisma.InputJsonValue;
+  const settled = configSchemas[input.type].parse(input.config);
+  const config = settled as Prisma.InputJsonValue;
   const secretEnc =
     input.secret.action === "set"
       ? encryptSecret(NOTIFICATION_SECRET, input.secret.value)
@@ -79,8 +83,13 @@ export async function saveChannel(input: { id?: string; type: ChannelType; name:
         ? null
         : undefined;
   if (input.id) {
-    const row = await prisma.notificationChannel.update({ where: { id: input.id }, data: { name: input.name, config, ...(secretEnc === undefined ? {} : { secretEnc }) } });
-    return view(row);
+    const { id } = input;
+    return prisma.$transaction(async (tx) => {
+      // The type is chosen once: its settings would mean nothing to another.
+      const current = await tx.notificationChannel.findUniqueOrThrow({ where: { id, type: input.type }, select: { config: true } });
+      const kept = secretEnc === undefined && !sameTarget(input.type, current.config, settled) ? null : secretEnc;
+      return view(await tx.notificationChannel.update({ where: { id }, data: { name: input.name, config, ...(kept === undefined ? {} : { secretEnc: kept }) } }));
+    });
   }
   const sort = ((await prisma.notificationChannel.aggregate({ _max: { sort: true } }))._max.sort ?? -1) + 1;
   const row = await prisma.notificationChannel.create({

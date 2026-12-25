@@ -45,6 +45,22 @@ describe("Settings → Notifications (E26)", () => {
     expect(await screen.findByRole("heading", { name: "Phone" })).toBeInTheDocument();
   });
 
+  it("asks for the secret again when the channel moves to another server (Xperia fork)", async () => {
+    const user = userEvent.setup();
+    const phone: ChannelView = { ...hook, type: "NTFY", name: "Phone", config: { server: "https://ntfy.example", topic: "mine" }, summary: "https://ntfy.example/mine" };
+    render(<NotificationsSection initial={{ channels: [phone], log: [] }} />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const token = screen.getByLabelText("Access token (optional)");
+    expect(token).toHaveAttribute("placeholder", "Saved · type a new one to replace it");
+    await user.clear(screen.getByLabelText("Server"));
+    await user.type(screen.getByLabelText("Server"), "https://ntfy.sh");
+    expect(token).not.toHaveAttribute("placeholder");
+    expect(screen.getByText(/The saved one was for the other server/)).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Anyone who knows this topic can read these messages.");
+    await user.type(token, "tk_2");
+    expect(screen.queryByText(/The saved one was for the other server/)).not.toBeInTheDocument();
+  });
+
   it("shows events as rows and channels as columns, each cell a switch", async () => {
     const user = userEvent.setup();
     render(<NotificationsSection initial={{ channels: [hook], log: [] }} />);

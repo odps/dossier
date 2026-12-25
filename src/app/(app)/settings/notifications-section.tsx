@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/cn";
-import { CHANNEL_INFO, CHANNEL_TYPES, ntfyWarning, type ChannelType, type ChannelView, type DeliveryView, type EmailConfig, type NtfyConfig, type WebhookConfig } from "@/lib/notifications/channels";
+import { CHANNEL_INFO, CHANNEL_TYPES, configSchemas, ntfyWarning, sameTarget, type ChannelType, type ChannelView, type DeliveryView, type EmailConfig, type NtfyConfig, type WebhookConfig } from "@/lib/notifications/channels";
 import { EVENT_NAMES, EVENTS, type EventName } from "@/lib/notifications/events";
 
 import {
@@ -120,19 +120,23 @@ function ChannelForm({ channel, onSaved, onCancel }: { channel: ChannelView | nu
   const [saving, setSaving] = useState(false);
   const patch = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }));
   const secretLabel = CHANNEL_INFO[draft.type].secret;
-  const warning = draft.type === "NTFY" ? ntfyWarning({ server: draft.server, topic: draft.topic }, Boolean(draft.secret.trim()) || Boolean(channel?.hasSecret)) : null;
+  const config =
+    draft.type === "EMAIL"
+      ? { host: draft.host, port: draft.port, user: draft.user, from: draft.from, to: draft.to }
+      : draft.type === "WEBHOOK"
+        ? { url: draft.url }
+        : draft.type === "HOMESERVER"
+          ? {}
+          : { server: draft.server, topic: draft.topic };
+  // (Xperia fork) The saved secret doesn't follow the channel to another server (saveChannel): it's asked for again.
+  const settled = configSchemas[draft.type].safeParse(config);
+  const keepsSecret = Boolean(channel?.hasSecret) && (!settled.success || sameTarget(draft.type, channel?.config, settled.data));
+  const losesSecret = Boolean(channel?.hasSecret) && !keepsSecret && !draft.secret.trim();
+  const warning = draft.type === "NTFY" ? ntfyWarning({ server: draft.server, topic: draft.topic }, Boolean(draft.secret.trim()) || keepsSecret) : null;
 
   const save = async () => {
     setSaving(true);
     setError(null);
-    const config =
-      draft.type === "EMAIL"
-        ? { host: draft.host, port: draft.port, user: draft.user, from: draft.from, to: draft.to }
-        : draft.type === "WEBHOOK"
-          ? { url: draft.url }
-          : draft.type === "HOMESERVER"
-            ? {}
-            : { server: draft.server, topic: draft.topic };
     const secret = CHANNEL_INFO[draft.type].secret && draft.secret.trim() ? { action: "set" as const, value: draft.secret } : { action: "keep" as const };
     const result = await track(saveNotificationChannel({ id: channel?.id, type: draft.type, name: draft.name, config, secret }));
     setSaving(false);
@@ -189,8 +193,8 @@ function ChannelForm({ channel, onSaved, onCancel }: { channel: ChannelView | nu
             label={draft.type === "NTFY" ? `${secretLabel} (optional)` : secretLabel}
             type="password"
             autoComplete="off"
-            placeholder={channel?.hasSecret ? "Saved · type a new one to replace it" : undefined}
-            hint="Stored encrypted on your server, and never shown again."
+            placeholder={keepsSecret ? "Saved · type a new one to replace it" : undefined}
+            hint={losesSecret ? "The saved one was for the other server and won't go to this one: type it again." : "Stored encrypted on your server, and never shown again."}
             value={draft.secret}
             onChange={(event) => patch({ secret: event.target.value })}
           />
