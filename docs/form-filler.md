@@ -14,7 +14,7 @@ Reglas que no cambian:
 
 ## Instalación
 
-En Dossier, abre **Form filler** en la barra lateral (`/tools/form-filler`). Ábrelo desde la dirección pública, `https://xperia-web.tail36c376.ts.net:8443/`, y no desde `127.0.0.1`: el bookmarklet guarda la dirección desde la que lo instalaste.
+En Dossier, abre **Form filler** en la barra lateral (`/tools/form-filler`). Ábrelo desde la dirección pública, `https://homeserver.example.ts.net:8443/`, y no desde `127.0.0.1`: el bookmarklet guarda la dirección desde la que lo instalaste.
 
 - **Chrome o Edge en el ordenador.** Muestra la barra de marcadores (Ctrl+Mayús+B) y arrastra a ella el botón «Fill with Dossier».
 - **Chrome en Android** (no admite extensiones):

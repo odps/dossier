@@ -9,12 +9,15 @@ Copia de [AienTech/dossier](https://github.com/AienTech/dossier) (AGPL-3.0) que 
 | `src/lib/database.ts` | Carga el adaptador de SQLite solo si se usa SQLite: su módulo nativo (better-sqlite3) no existe para Android. Admite `?schema=` y `?pool_max=` en `DATABASE_URL` para usar un esquema propio dentro de un PostgreSQL compartido. |
 | `src/lib/pdf/render.ts` | `DOSSIER_CHROMIUM_PATH` y `DOSSIER_CHROMIUM_ARGS`: usa el Chromium del sistema (el de Termux) en lugar del de Playwright. |
 | `src/lib/ai/providers/openai-compatible.ts` | `DOSSIER_AI_REASONING_EFFORT` (p. ej. `high` con gpt-5.4 en Azure) para escribir y puntuar, y `DOSSIER_AI_REASONING_EFFORT_READING` (`low` por defecto) para las tareas de lectura. Solo con el proveedor OpenAI. |
-| `src/proxy.ts` | Con `DOSSIER_TRUST_PROXY_AUTH=1`, una petición que trae `X-Auth-User` de la pasarela abre sesión sin la contraseña de Dossier. Con `DOSSIER_PROXY_SECRET`, solo si además trae la clave de la pasarela en `X-HS-Proxy-Key` (en Android cualquier app llega a 127.0.0.1). |
-| `src/lib/auth/gateway.ts`, `src/app/api/mcp/route.ts` | `/api/mcp` acepta las peticiones que autentica la pasarela (X-Auth-User con la clave en X-HS-Proxy-Key; sin `DOSSIER_PROXY_SECRET` no abre MCP). La pasarela lleva ahí los tokens Bearer. |
+| `src/proxy.ts` | Con `DOSSIER_TRUST_PROXY_AUTH=1`, una petición que trae `X-Auth-User` de la pasarela abre sesión sin la contraseña de Dossier. Solo si además trae la clave de la pasarela (`DOSSIER_PROXY_SECRET`) en `X-HS-Proxy-Key`, porque en Android cualquier app llega a 127.0.0.1. Sin esa clave no se fía de nadie y no arranca. |
+| `src/lib/auth/gateway.ts`, `src/app/api/mcp/route.ts` | `/api/mcp` acepta las peticiones que autentica la pasarela (X-Auth-User con la clave en X-HS-Proxy-Key). La pasarela lleva ahí los tokens Bearer. |
 | `src/lib/notifications`, `src/app/api/avisos/route.ts` | Canal de avisos «Homeserver» (migración `20261216100000_homeserver_notices`). Sus avisos no se envían: esperan en el registro de entregas a que la pasarela los recoja cada minuto en `GET /api/avisos` y los mande por Telegram, como con las demás apps de la suite. Se entregan una vez y caducan a las 24 h. Solo responde con la clave de la pasarela y su usuario (`X-Forwarded-For` no sirve para distinguir: Next.js lo añade siempre). |
 | `next.config.ts` | `Cross-Origin-Opener-Policy: unsafe-none` solo en `/fill`, la ventana del rellenador de formularios, que necesita hablar con la página que la abre. |
-| `scripts/termux/start.ts` | El arranque en Termux. Fija `PLAYWRIGHT_BROWSERS_PATH`, porque Playwright no arranca en Android sin ella, y limita las conexiones a 4 (`pool_max`, `DOSSIER_DB_POOL_MAX`). Crea `DOSSIER_SECRET` y `DOSSIER_PASSWORD` (en `DOSSIER_DATA_DIR/credentials.json`, 0600). Aplica las migraciones sin el CLI de Prisma, con el mismo registro `_prisma_migrations`. Después carga los temas y arranca el servidor. |
-| `.github/workflows/termux.yml` | Con un tag `xperia-v<versión>.<n>`, publica `dossier-termux.tar.gz`, todo JavaScript y sin módulos nativos. |
+| `scripts/termux/start.ts` | El arranque en Termux. Fija `PLAYWRIGHT_BROWSERS_PATH`, porque Playwright no arranca en Android sin ella, y limita las conexiones a 4 (`pool_max`, `DOSSIER_DB_POOL_MAX`). Crea `DOSSIER_SECRET` y `DOSSIER_PASSWORD` (en `DOSSIER_DATA_DIR/credentials.json`, 0600). Aplica las migraciones sin el CLI de Prisma, con el mismo registro `_prisma_migrations` (`migrate.ts`): cada una y su registro van en una sola transacción, así que un fallo o un corte no deja nada a medias y tanto esta versión como la anterior vuelven a arrancar. Rechaza las migraciones que no admiten transacción (`CREATE INDEX CONCURRENTLY`…). Después carga los temas y arranca el servidor. |
+| `.github/workflows/termux.yml` | Con un tag `xperia-v<versión>.<n>`, publica `dossier-termux.tar.gz`, todo JavaScript y sin módulos nativos, si antes pasan lint, tipos y todos los tests con PostgreSQL. |
+| `src/lib/connector/outside.ts`, `settings-tools.ts` | Por MCP, el texto de las ofertas sale marcado como ajeno, y lo que decide adónde van los datos y el dinero solo se cambia en la web. Ver `docs/mcp.md`. |
+| `src/lib/pdf/render.ts`, `src/lib/jobs/zip-pdfs.ts` | 60 s como mucho por PDF; si Chromium se cuelga, se mata y el siguiente PDF abre otro. Hasta 20 en espera. |
+| `src/lib/notifications` | El secreto de un canal se borra si cambia su servidor, y el correo por SMTP exige TLS en todos los puertos. |
 
 ## Variables en el homeserver
 
@@ -26,7 +29,7 @@ Las pone el updater del homeserver en el servicio `dossier`:
 - `DOSSIER_TELEMETRY=off`
 - `DOSSIER_JOBS_ARBEITSAGENTUR=off`: se usa sin permiso de la agencia.
 - `DOSSIER_CHROMIUM_PATH`, `DOSSIER_CHROMIUM_ARGS=--no-sandbox`
-- `DOSSIER_PROXY_SECRET`: la clave de la pasarela, leída al arrancar de `~/srv/env/proxy.key`.
+- `DOSSIER_PROXY_SECRET`: la clave de la pasarela, leída al arrancar de `~/srv/env/proxy.key`. Obligatoria: sin ella no arranca.
 - IA: `DOSSIER_AI_PROVIDER=openai`, `DOSSIER_AI_MODEL=gpt-5.4`, `DOSSIER_AI_REASONING_EFFORT=high`, `DOSSIER_AI_TIMEOUT_SECONDS=300`; `DOSSIER_AI_URL` y `DOSSIER_AI_KEY` se leen al arrancar del fichero del asistente (el mismo Azure que Talia).
 
 ## Mejoras del producto
@@ -52,7 +55,7 @@ Migración `20261218100000_studies_and_preparation` (aditiva: 5 columnas en `Pos
 - **Ready to validate** (`/queue`, con contador en el menú y tarjeta en el panel): arriba las preguntas, debajo una tarjeta por candidatura con su nota, avisos, dudas, cambios del revisor, preguntas difíciles y respuestas editables. «Open the form» abre la web de la empresa y valida; con el bookmarklet nuevo, el formulario se rellena solo, una vez y en las 24 h siguientes, solo en su origen real. Al volver, «Did you send it?»: es lo único que marca una candidatura como enviada. Dossier nunca envía nada.
 - **Gasto de IA en euros.** Tope mensual y precios por millón de tokens en Ajustes → AI; cuenta todo el consumo, también el que pides tú, pero solo frena lo que Dossier hace por su cuenta, y las búsquedas usan como mucho el 60 %. `/usage` muestra lo gastado en el mes.
 - **Datos.** La revisión, las respuestas y las preguntas van cifradas con `DOSSIER_SECRET` y se borran 90 días después de enviar o cerrar la candidatura; las respuestas recordadas de formularios, al año de guardarlas. No se exportan: al restaurar una copia se pierden las respuestas recordadas y lo preparado (lo confirmado queda como hechos del perfil).
-- **Herramientas MCP.** `dossier_settings_get` y `dossier_settings_update` leen y cambian los ajustes nuevos, y el grupo `usage` da el gasto del mes.
+- **Herramientas MCP.** `dossier_settings_get` y `dossier_settings_update` leen y cambian los ajustes nuevos, salvo el tope y los precios, que solo se cambian en la web; el grupo `usage` da el gasto del mes.
 
 ### Ajustes nuevos
 
@@ -75,10 +78,10 @@ En el código nacen apagados o prudentes; se activan al desplegar.
 Con el OK del usuario y en este orden:
 
 1. Copia de seguridad de la base de datos.
-2. Desplegar con todo como viene. La migración solo añade columnas y tablas; si fallara en el móvil, `start.ts` hace ROLLBACK pero la deja marcada y hay que arreglarla a mano.
+2. Desplegar con todo como viene. La migración solo añade columnas y tablas; si fallara en el móvil, no queda nada de ella.
 3. Reinstalar el bookmarklet (Form filler): el antiguo sigue funcionando, pero no rellena solo ni elige en los desplegables modernos.
 4. Repuntuar 15-20 ofertas ya estudiadas con gpt-5.4 y comparar con la nota esperada: los umbrales salen de juicios de Claude.
-5. Poner el tope en 20 € y los precios reales, `agentBacklogDay` en domingo y `prepareApplications` en `auto` (en Ajustes o con `dossier_settings_update`).
+5. Poner el tope en 20 € y los precios reales, `agentBacklogDay` en domingo y `prepareApplications` en `auto` (los dos últimos, también con `dossier_settings_update`).
 6. Tras una semana, `agentAutoDraft` con 1 borrador al día y `agentMinOdds` en 6.
 7. Mirar el gasto en `/usage` tras 5 candidaturas preparadas antes de subir cupos.
 8. Probar el bookmarklet en un Greenhouse y un Ashby reales, sin enviar, con el usuario delante.
@@ -92,7 +95,7 @@ git merge upstream/main     # o el tag de la versión: git merge v1.16.0
 
 Después:
 
-1. Pasar los tests.
+1. Pasar los tests (el workflow `Termux` los repite y no publica si fallan).
 2. Publicar un tag nuevo, como `xperia-v1.16.0.1`.
 3. Actualizar en el homeserver el tag y el SHA-256 de `deploy/apps.json`.
 

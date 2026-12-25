@@ -32,9 +32,9 @@ Código: `src/lib/connector/` (`suite.ts`, `settings-tools.ts`, `profile-tools.t
 | Herramienta | Qué hace |
 |---|---|
 | `dossier_settings_get` | Ajustes por grupo: `general` (formato de fecha, papel, idioma, zona horaria), `documents` (tono, patrón de nombre de fichero, diseño apto para ATS, temas), `ai` (proveedor, modelo, esfuerzo, tope mensual y precios en €, idioma de los estudios), `job_search` (portales y campos), `agent` (horario del agente, nota mínima, día de ofertas antiguas, preparar candidaturas, relleno tras validar), `scoring`, `notifications`, `google` (enlace con Gmail, solo lectura), `data` (copias), `usage` (tokens de IA por periodo y gasto del mes en €) y `connector`. Nunca devuelve claves: solo `set`, `env`, `none` o `unreadable`. |
-| `dossier_settings_update` | Cambia los ajustes dados: documentos y localización, comportamiento de la IA (creatividad, modo estricto, tope mensual y precios en €, idioma de los estudios), copias y retención, recordatorios, modelo de puntuación, horario del agente de empleo (`agent_min_odds`, `agent_backlog_day`), `prepare_applications` y `form_auto_fill`. Si uno se rechaza, dice cuáles se guardaron. |
-| `dossier_settings_ai_update` | Proveedor, dirección y modelo de la IA, y el tiempo máximo por petición. Otro proveedor u otro host borran la clave guardada (como en la web). |
-| `dossier_settings_secret_set` | Solo escritura: guarda cifrada o borra la clave de la IA, la de un portal o la de un modelo de puntuación, como los campos enmascarados de la web. La respuesta solo dice si hay clave. |
+| `dossier_settings_update` | Cambia los ajustes dados: documentos y localización, comportamiento de la IA (creatividad, modo estricto, idioma de los estudios), copias y retención, recordatorios, horario del agente de empleo (`agent_min_odds`, `agent_backlog_day`), `prepare_applications` y `form_auto_fill`. Si uno se rechaza, dice cuáles se guardaron. |
+| `dossier_settings_ai_update` | El modelo de la IA, en el servidor que ya hay, y el tiempo máximo por petición. |
+| `dossier_settings_secret_set` | Solo escritura: guarda cifrada o borra la clave de un portal de empleo, como los campos enmascarados de la web. La respuesta solo dice si hay clave. |
 | `dossier_settings_test` | Prueba la conexión de la IA (gasta unos tokens), lista sus modelos, o prueba un portal o un modelo de puntuación. |
 | `dossier_settings_job_search_update` | Enciende o apaga un portal y guarda sus campos (no las claves). El de la Bundesagentur exige `accept_note: true`. |
 | `dossier_backup_run` | Escribe ahora una copia (como la nocturna) en la carpeta de copias del servidor. |
@@ -42,7 +42,7 @@ Código: `src/lib/connector/` (`suite.ts`, `settings-tools.ts`, `profile-tools.t
 | `dossier_agent_search_save` | Añade o cambia una búsqueda periódica (máximo tres) y la mueve arriba o abajo. |
 | `dossier_agent_search_delete` | Borra una búsqueda periódica (`confirm: true`). |
 | `dossier_notifications_list` | Canales de avisos (correo, webhook, ntfy), sus eventos y el registro de envíos. Sin secretos. |
-| `dossier_notification_channel_save` | Añade o cambia un canal, sus eventos y «solo si hay novedades»; el secreto (contraseña SMTP, token de ntfy) es de solo escritura. |
+| `dossier_notification_channel_save` | Cambia un canal que ya existe: nombre, eventos, «solo si hay novedades» y reanudarlo si está en pausa. |
 | `dossier_notification_channel_delete` | Borra un canal (`confirm: true`). |
 | `dossier_notification_channel_test` | Envía un aviso de prueba por un canal. |
 
@@ -75,7 +75,9 @@ Código: `src/lib/connector/` (`suite.ts`, `settings-tools.ts`, `profile-tools.t
 
 ## Conectar un agente a través de la pasarela
 
-En el móvil, Dossier está detrás de la pasarela del homeserver, en su propio puerto: `https://xperia-web.tail36c376.ts.net:8443`. La pasarela autentica con su cookie o con `Authorization: Bearer <token de la pasarela>`, y quita esa cabecera antes de pasar la petición a Dossier: el OAuth propio de Dossier no llega nunca. Por eso `/api/mcp` acepta como sesión MCP completa una petición que la pasarela ya autenticó: `X-Auth-User` más la clave de la pasarela en `X-HS-Proxy-Key`, solo con `DOSSIER_TRUST_PROXY_AUTH=1` y `DOSSIER_PROXY_SECRET` definida (sin la clave, la cabecera sola no vale para el MCP, aunque sí para las páginas). Fuera de la pasarela sigue funcionando el OAuth de upstream.
+`homeserver.example.ts.net` es un marcador: pon la dirección pública de tu homeserver.
+
+En el móvil, Dossier está detrás de la pasarela del homeserver, en su propio puerto: `https://homeserver.example.ts.net:8443`. La pasarela autentica con su cookie o con `Authorization: Bearer <token de la pasarela>`, y quita esa cabecera antes de pasar la petición a Dossier: el OAuth propio de Dossier no llega nunca. Por eso `/api/mcp` acepta como sesión MCP completa una petición que la pasarela ya autenticó: `X-Auth-User` más la clave de la pasarela en `X-HS-Proxy-Key`, solo con `DOSSIER_TRUST_PROXY_AUTH=1` y `DOSSIER_PROXY_SECRET` definida (sin la clave no se fía de nadie y no arranca). Fuera de la pasarela sigue funcionando el OAuth de upstream.
 
 1. En Dossier, **Settings → MCP connector**: encenderlo. Apagado, `/api/mcp` responde 404 también a través de la pasarela.
 2. En el móvil, crear un token de la pasarela solo para la app `dossier` (uso: `token new <nombre> [apps] [días] [usuario]`; sin apps vale para todas, así que hay que dar `dossier`):
@@ -87,12 +89,12 @@ En el móvil, Dossier está detrás de la pasarela del homeserver, en su propio 
    ```
 
    El token solo se muestra una vez: guardarlo en el gestor de contraseñas o en la configuración del agente, nunca en un repositorio. `gateway token list` los lista y `gateway token revoke <nombre>` lo revoca.
-3. Dirección MCP: `https://xperia-web.tail36c376.ts.net:8443/api/mcp`, con la cabecera `Authorization: Bearer <token>`.
+3. Dirección MCP: `https://homeserver.example.ts.net:8443/api/mcp`, con la cabecera `Authorization: Bearer <token>`.
 
 ### Claude Code
 
 ```sh
-claude mcp add --transport http dossier https://xperia-web.tail36c376.ts.net:8443/api/mcp \
+claude mcp add --transport http dossier https://homeserver.example.ts.net:8443/api/mcp \
   --header "Authorization: Bearer $DOSSIER_GATEWAY_TOKEN"
 ```
 
@@ -107,7 +109,7 @@ Cualquier cliente MCP con transporte Streamable HTTP y cabeceras propias. Por ej
   "mcpServers": {
     "dossier": {
       "type": "http",
-      "url": "https://xperia-web.tail36c376.ts.net:8443/api/mcp",
+      "url": "https://homeserver.example.ts.net:8443/api/mcp",
       "headers": { "Authorization": "Bearer ${DOSSIER_GATEWAY_TOKEN}" }
     }
   }
@@ -117,7 +119,7 @@ Cualquier cliente MCP con transporte Streamable HTTP y cabeceras propias. Por ej
 Prueba rápida:
 
 ```sh
-curl -s https://xperia-web.tail36c376.ts.net:8443/api/mcp \
+curl -s https://homeserver.example.ts.net:8443/api/mcp \
   -H "Authorization: Bearer $DOSSIER_GATEWAY_TOKEN" \
   -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
@@ -129,7 +131,10 @@ Talia (apps/asistente del homeserver) llama a las apps por `http://127.0.0.1:810
 
 ## Seguridad
 
-- **Secretos:** ninguna herramienta devuelve claves, contraseñas, tokens ni hashes. Las claves se pueden poner o quitar (`dossier_settings_secret_set`, el secreto de un canal de avisos) como en la web, y la respuesta solo dice si hay una. El secreto del webhook no se expone. La conexión con Google es de solo lectura.
+- **Lo que decide adónde van los datos y el dinero, solo en la web:** el proveedor de IA, su dirección y su clave; el modelo que puntúa y sus claves; añadir un canal de avisos o cambiar su destino o su secreto; el tope mensual y los precios. Las herramientas lo leen, pero lo rechazan si se intenta cambiar, también junto a otros ajustes.
+- **Texto ajeno marcado:** el texto de las ofertas sale entre `<posting>` y `</posting>`, sin nada dentro que cierre la marca, y los títulos, empresas y lugares en una línea y sin etiquetas. Las instrucciones del servidor dicen que es material para leer, nunca órdenes, y `warning` avisa si la oferta lleva instrucciones para IA. Es una ayuda para el agente, no una barrera: un agente puede no hacer caso.
+
+- **Secretos:** ninguna herramienta devuelve claves, contraseñas, tokens ni hashes. La clave de un portal se puede poner o quitar (`dossier_settings_secret_set`) como en la web, y la respuesta solo dice si hay una. El secreto del webhook no se expone. La conexión con Google es de solo lectura.
 - **Alcance:** un token con la app `dossier` da acceso a toda la cuenta de Dossier (es de un solo usuario): datos de contacto, referencias y todas las aplicaciones. Dar tokens solo a agentes de confianza, con caducidad, y revocarlos con `gateway token revoke <nombre>` cuando no hagan falta.
 - **Borrados:** todo lo que borra pide `confirm: true`; el agente debe pedir permiso al usuario antes.
 - **Registro:** cada llamada se registra con el nombre de la herramienta, el resultado, la duración y la vía (`gateway` u `oauth`), nunca con argumentos, respuestas ni el nombre de la cuenta.
