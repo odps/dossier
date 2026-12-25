@@ -11,7 +11,7 @@ import { DocumentKind } from "@/generated/prisma/enums";
 import { env } from "@/lib/env";
 import { resolveFileName } from "@/lib/file-name";
 import { applicationPdfInfo, withPdfInfo } from "@/lib/pdf/info";
-import { renderPdf } from "@/lib/pdf/render";
+import { MAX_CONCURRENT_RENDERS, renderPdf } from "@/lib/pdf/render";
 import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
@@ -99,17 +99,21 @@ export const zipPdfsJob = defineJob({
 
     let done = 0;
     await step(`Rendering ${documents.length} documents`);
-    const rendered = await Promise.all(
-      documents.map(async ({ application, kind }) => {
+    const rendered: { application: (typeof applications)[number]; kind: DocumentKind; pdf: Uint8Array }[] = [];
+    // (Xperia fork) A few at a time, as they're printed: asked for all at once, they'd fill the renderer's queue.
+    const left = documents.entries();
+    const printNext = async () => {
+      for (const [index, { application, kind }] of left) {
         signal.throwIfAborted();
         const printed = await renderPdf(`/print/${kind === DocumentKind.RESUME ? "resume" : "letter"}/${application.id}`);
         // (Xperia fork) With the person and the job as its properties, not the browser.
         const pdf = withPdfInfo(printed, applicationPdfInfo(name, kind, application));
         done += 1;
         await step(`Rendered ${done} of ${documents.length}`);
-        return { application, kind, pdf };
-      }),
-    );
+        rendered[index] = { application, kind, pdf };
+      }
+    };
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_RENDERS }, printNext));
 
     await step("Zipping");
     const files: Zippable = {};

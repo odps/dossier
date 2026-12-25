@@ -18,7 +18,7 @@ vi.mock("@/lib/prisma", async () => {
 });
 const dataDir = vi.hoisted(() => ({ path: "" }));
 vi.mock("@/lib/env", () => ({ env: { get DOSSIER_DATA_DIR() { return dataDir.path; } } }));
-vi.mock("@/lib/pdf/render", () => ({ renderPdf: vi.fn(async (page: string) => new TextEncoder().encode(`%PDF ${page}`)) }));
+vi.mock("@/lib/pdf/render", () => ({ MAX_CONCURRENT_RENDERS: 2, renderPdf: vi.fn(async (page: string) => new TextEncoder().encode(`%PDF ${page}`)) }));
 vi.mock("@/lib/profile-data", () => ({ loadProfileName: async () => "Jane Doe" }));
 vi.mock("./runner", () => ({ defineJob: <T,>(definition: T) => definition }));
 
@@ -63,6 +63,19 @@ describe("zipPdfsJob (E10-5)", () => {
     expect(new TextDecoder().decode(zip["Ledgerly/Jane_Doe_Designer_CV.pdf"])).toBe("%PDF /print/resume/a1");
     expect(steps).toEqual(["Rendering 5 documents", ...[1, 2, 3, 4, 5].map((n) => `Rendered ${n} of 5`), "Zipping"]);
     expect(await countTailoredDocuments()).toBe(5);
+  });
+
+  it("asks for a few at a time, so many documents never fill the renderer's queue (Xperia fork)", async () => {
+    let printing = 0;
+    let most = 0;
+    vi.mocked(renderPdf).mockImplementation(async (page) => {
+      most = Math.max(most, ++printing);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      printing -= 1;
+      return new TextEncoder().encode(`%PDF ${page}`);
+    });
+    expect(await zipPdfsJob.run({}, context)).toMatchObject({ documents: 5 });
+    expect(most).toBe(2);
   });
 
   it("clears out zips nobody collected", async () => {
